@@ -14,7 +14,7 @@ One entry for each pull request. At most five open ones for you at a time.
 
 **CC BY:** anybody may use it for anything and has to name you.
 
-A merged pull request puts the files in this repo. That is not a listing. Two readers then look at exactly those files, and a maintainer decides where they aren't sure. We promise no time and no yes.
+Your gift is read, and then the owner of this repo approves it themselves. That can take a while. A merged pull request puts the files in this repo. That is not a listing. Two readers then look at exactly those files, and a maintainer decides where they aren't sure. We promise no time and no yes.
 
 Fields and limits: [docs/entry.md](docs/entry.md). What we take and don't: [docs/rules.md](docs/rules.md). `maker` is your GitHub name, without `@`.
 
