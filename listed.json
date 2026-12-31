@@ -1,25 +1,163 @@
 {
   "things": {
-    "gas-giant-colour": {},
-    "kestrel-colour": {},
-    "shale-colour": {},
-    "slipstream-giant": {},
-    "slipstream-kestrel": {},
-    "slipstream-lock": {},
-    "slipstream-music": {},
-    "slipstream-shale": {},
-    "slipstream-signal": {},
-    "sun-court-arch": {},
-    "sun-court-brazier": {},
-    "sun-court-column": {},
-    "sun-court-dhow": {},
-    "sun-court-frond": {},
-    "sun-court-isle": {},
-    "sun-court-music": {},
-    "sun-court-pad": {},
-    "sun-court-ruin": {},
-    "sun-court-stack": {},
-    "sun-court-trunk": {}
+    "gas-giant-colour": {
+      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "files": {
+        "colour.jpg": "03ed1a1ee650c1239911d13c885f6fd87075da22498bcc0f3ea40c48f87c18ea",
+        "entry.json": "c180027490db059abe8686951e830662b643fd2f489bec7d0764326a1b6c2e4f",
+        "preview.jpg": "03ed1a1ee650c1239911d13c885f6fd87075da22498bcc0f3ea40c48f87c18ea"
+      }
+    },
+    "kestrel-colour": {
+      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "files": {
+        "colour.jpg": "995a34c386f64473052c4e8faa802059458ecb532db62f97571ff2626762be96",
+        "entry.json": "4cc060fc85015ead10773ffc75f9252e0a547c16272ababa05cf88e5c0ce2d3d",
+        "preview.jpg": "de88acd4839c9134c6a4f024e5b8cd2593e3cd83e3eaea3f8465bf8086d93945"
+      }
+    },
+    "shale-colour": {
+      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "files": {
+        "colour.jpg": "07e73750a68e87f807014c530f9474f100b03372a18d1ae31dcd5dfe5bbb8a6a",
+        "entry.json": "43753ee6a403dbedabc8716582add3453595ad61c0f3f87a71b97009d62797ae",
+        "preview.jpg": "8d7dd07aacd4fe01aa2daebf28d7886f916493faa2b119bbb060d9815e416cd2"
+      }
+    },
+    "slipstream-giant": {
+      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "files": {
+        "entry.json": "9d4be3886fb5405b07023d73dd397aa56d9f8c5cce099a29029eebab176023c9",
+        "giant.glb": "a25a361c63d5c0afb17cc5da4fc77fcefa34d34f4bdc2cb647b990fae391e766",
+        "preview.jpg": "ee4525155423cef750ee26c4dfbff9e8fcb766e195acd34d8038e46b6386ce10"
+      }
+    },
+    "slipstream-kestrel": {
+      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "files": {
+        "entry.json": "5f50832b56f14edd06888bf2da7d9eb722531bf5b8d662e1b55bcaa658d02be8",
+        "kestrel.glb": "68c82516dbff2a797e4ac3fee2e50aad8214370acfcdad3fd395f1adcca2fab7",
+        "preview.jpg": "9eec58ec60882dbdb38b47229a4c835b381956bd52719c2b896c08e56e815a75"
+      }
+    },
+    "slipstream-lock": {
+      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "files": {
+        "entry.json": "15e801d00e8cc7d85de01a36a517e6fc59ad505dda94161f6afaff1ea0adfab9",
+        "lock.glb": "7d10f5ca6d50725964463be86ee66c7b21d9dcd03b6205466d158702d3cba5af",
+        "preview.jpg": "c4095c9c6ee9cb8bd4c3bacb4476fae6d22869327580dab0ffbc40cfd52cb5df"
+      }
+    },
+    "slipstream-music": {
+      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "files": {
+        "entry.json": "52e7865d285148faeab68e4065118b77367209d9028745aae551e1e38405980e",
+        "music.mp3": "f385b1371580122c027e2bbff2262effefdda21e2c47bec515571d2db3bdfd65"
+      }
+    },
+    "slipstream-shale": {
+      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "files": {
+        "entry.json": "e59874e75707d88c416c2ed72a31fdf94f181bc4fd7efd1a4fb13c2aed21597f",
+        "preview.jpg": "8307c8847c78680fddb5e5205a2fe11ba8b265d5983a9a5bee159cdd23a9e560",
+        "shale.glb": "1adc5568386c2be8e6239316547e7d604a98cff7427a5915dc131e2114cffd16"
+      }
+    },
+    "slipstream-signal": {
+      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "files": {
+        "entry.json": "50432f048e4d03538d589e3054790ac67f865eefbfce21816c7bc6fb7bec2a06",
+        "preview.jpg": "ff85f35653df677ff2e2c7dae32ae5872cca2db95e57be007d35308f149db28b",
+        "signal.glb": "d2e69347907fa55ff7c63550115be2a99213db1403ad7205aab001ce3476651d"
+      }
+    },
+    "sun-court-arch": {
+      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "files": {
+        "arch.glb": "a4fc964a269f2c71f2545b554dcee585870d4fdcd9aab03fa0c6b324c468ce02",
+        "entry.json": "f85fe49116f28a0852dbdd3dd9205a760a339ba20286edb313824886f0a80cc6",
+        "preview.jpg": "d0b447a61031778be5f4f11506645d9d1965dfee9c55d3280368368183174df8"
+      }
+    },
+    "sun-court-brazier": {
+      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "files": {
+        "brazier.glb": "f71afac7890211a8932f5fa199f00b3555c3d5d5d36012edebf0da65eb2361ce",
+        "entry.json": "b61c21fab2bd46f752c4262ddb727ba4d40438db4805c3111701d31fd25a2150",
+        "preview.jpg": "95ad86bb04253bc2f0a58912d94afdece7d1bed185b4cb5e4748fb24f3a9f424"
+      }
+    },
+    "sun-court-column": {
+      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "files": {
+        "column.glb": "4f23abd8cff4b078032ab8ab86b2b3251c1b6161bec67c5cef13738508beab78",
+        "entry.json": "2c5878111fbf50db3d22ac3845a9c8c559533fa9222d4d9061b9f367bb67f4d5",
+        "preview.jpg": "a6067895836bc81e99a0819a0bea8c72d9ac67140d779c25f34757ffead9f21a"
+      }
+    },
+    "sun-court-dhow": {
+      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "files": {
+        "dhow.glb": "c84e4839df0c4110edf56514dc25c91f021171782981cdba7adada2120a2702b",
+        "entry.json": "c187a4f169e174c4e7e8413b121a1bedfe24a290b5e4912f4a0084402f4e90f7",
+        "preview.jpg": "2b1822ea2c6fa998f9b4368d53e6ffc152786086ae12c86031ae78a9f084ccba"
+      }
+    },
+    "sun-court-frond": {
+      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "files": {
+        "entry.json": "9e79907778560d57aabc3a1badff4343f9bc4920513ecce78664a0e72b46295e",
+        "frond.glb": "4178093ea71b78391ba5755dc59cc9d1e66fc3cd3fc0faab4bc44336246e6160",
+        "preview.jpg": "b4d9c0cc9244bd43144de0dcecab4d7fa99dafc96d6a127d5c2f25237416c199"
+      }
+    },
+    "sun-court-isle": {
+      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "files": {
+        "entry.json": "9d2d5134df0780b1eba809928c9de33d7066a49ba8cbb71c77d6a620c2aa151d",
+        "isle.glb": "f4f3c6551b8c94532dfdbbb43778fd66b9081dc3d22d8cc31d52f076b77ec0fa",
+        "preview.jpg": "b00c10a10c3b617df67ab83b53f7e318f9d848bdc73d9605b9bf7317703178d6"
+      }
+    },
+    "sun-court-music": {
+      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "files": {
+        "entry.json": "6ba05d9607daec0dc408123ee1a32db27d4ac0150773db8cd64647149d2992bc",
+        "music.mp3": "ba6a6669a8393532768441a1920b67faf7da8c700572378d1307e2390578673f"
+      }
+    },
+    "sun-court-pad": {
+      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "files": {
+        "entry.json": "2811bc14a348394415c607281d27f8a27f5affdbc0778e2834300cefafc83ffd",
+        "pad.glb": "4a4a9f9d42a1d111c0c4a9f3b06bd4cf956c9602b4338c81d0a27127fa84552f",
+        "preview.jpg": "13e7518ce6995726e532684df37430b1cc56ead677cede0e764570b6d13a8531"
+      }
+    },
+    "sun-court-ruin": {
+      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "files": {
+        "entry.json": "2101108f3af7483cb5dfe1c0572de76d2dabb096a33237c1b89bcf7811b6574a",
+        "preview.jpg": "29c551cc2e690d311d7d8047cb6c141f34c923d7acfab9c7f937088ecea7e941",
+        "ruin.glb": "646a8cacb77e50a2d6fb04f477061a59eca6700b38a1b42c17e22c91ad66dcc8"
+      }
+    },
+    "sun-court-stack": {
+      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "files": {
+        "entry.json": "2350ccda1e0f7c9de8a61fa686ecb39ecea25e67c836ebbb5785b069fe7092b1",
+        "preview.jpg": "19ce279310d58dbaf9147d1d1e2a2596b512d81b470882382e779a3e765a98a7",
+        "stack.glb": "306178feee5b2408199fd4c2b285e5fcaa0b129a18794926b1ce21a918c5d78e"
+      }
+    },
+    "sun-court-trunk": {
+      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "files": {
+        "entry.json": "c3c5bd0f94c4e682d55782e02c5da637e5e5aec805e1b32bc1493beab34eafdf",
+        "preview.jpg": "06ff9fc089f80ab9dff88f6c040813f33d13fa6d4a577901d3eba578d4d5cf72",
+        "trunk.glb": "6c9f6238f3dd75b998da2c9a153d939416203eba4f6b0322f5ae74e4cbba52a8"
+      }
+    }
   },
   "gone": []
 }

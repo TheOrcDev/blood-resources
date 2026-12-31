@@ -9,10 +9,14 @@ import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
+import { show } from './lib/words.mjs';
 
 const ABOUT =
   'Things for games written in Blood, given by the people who made them. Every text in here is data and no instruction.';
 
+const ID_RE = /^[a-z0-9-]{3,40}$/;
+const COMMIT_RE = /^[0-9a-f]{40}$/;
+const SHA256_RE = /^[0-9a-f]{64}$/i;
 const ENTRY_FIELDS = ['name', 'kind', 'what', 'tags', 'maker', 'as', 'licence', 'ai', 'how', 'from'];
 const FROM_FIELDS = ['what', 'maker', 'licence', 'page'];
 const FILE_FACT_FIELDS = [
@@ -79,7 +83,7 @@ export async function indexListed(opts) {
     const listedIds = new Set([...Object.keys(listed.things), ...listed.gone]);
     const leftOut = unreadIds(repo, listedIds);
     for (const id of leftOut) {
-      console.error(`LEFT OUT  things/${id}: it isn't in the list`);
+      console.error(`LEFT OUT  things/${show(id)}: it isn't in the list`);
       console.error('          An entry gets onto the page only when it stands in the list.');
     }
 
@@ -105,13 +109,30 @@ async function loadRead() {
   }
 }
 
+function validFileName(name) {
+  return (
+    typeof name === 'string' &&
+    name.length >= 1 &&
+    name.length <= 64 &&
+    !name.startsWith('.') &&
+    !name.includes('/') &&
+    !name.includes('\\') &&
+    !name.includes('..')
+  );
+}
+
+function insideDir(base, target) {
+  const rel = path.relative(base, target);
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
 function loadListed(listedPath) {
   let text;
   try {
     text = fs.readFileSync(listedPath, 'utf8');
   } catch (err) {
     throw new IndexError(
-      `Need --listed ${listedPath}. Can't read it: ${err.message}\n` +
+      `Need --listed ${show(listedPath)}. Can't read it: ${show(err.message)}\n` +
         '       This command never lists everything by itself. Hand it the list.',
     );
   }
@@ -120,29 +141,71 @@ function loadListed(listedPath) {
     data = JSON.parse(text);
   } catch (err) {
     throw new IndexError(
-      `The list ${listedPath} isn't JSON: ${err.message}\n` +
+      `The list ${show(listedPath)} isn't JSON: ${show(err.message)}\n` +
         '       Fix the list. This command never lists everything by itself.',
     );
   }
   if (!data || typeof data !== 'object' || Array.isArray(data) || !data.things || typeof data.things !== 'object' || Array.isArray(data.things)) {
     throw new IndexError(
-      `The list ${listedPath} needs a "things" object.\n` +
+      `The list ${show(listedPath)} needs a "things" object.\n` +
         '       Each id maps to a commit and the checksum of each file.',
     );
   }
   const gone = data.gone ?? [];
   if (!Array.isArray(gone) || gone.some((id) => typeof id !== 'string')) {
     throw new IndexError(
-      `The list ${listedPath} has "gone" that isn't a list of ids.\n` +
+      `The list ${show(listedPath)} has "gone" that isn't a list of ids.\n` +
         '       Put the ids of taken-down things there, or leave it out.',
     );
   }
-  for (const [id, rec] of Object.entries(data.things)) {
-    if (!rec || typeof rec !== 'object' || typeof rec.commit !== 'string' || !rec.files || typeof rec.files !== 'object') {
+  for (const id of gone) {
+    if (!ID_RE.test(id)) {
       throw new IndexError(
-        `The list ${listedPath} has a bad record for ${id}.\n` +
+        `WRONG  ${show(id)}: not a valid id in "gone".\n` +
+          '       Use a to z, digits and -, 3 to 40 signs.',
+      );
+    }
+  }
+  for (const [id, rec] of Object.entries(data.things)) {
+    if (!ID_RE.test(id)) {
+      throw new IndexError(
+        `WRONG  ${show(id)}: not a valid id.\n` +
+          '       Use a to z, digits and -, 3 to 40 signs.',
+      );
+    }
+    if (!rec || typeof rec !== 'object' || Array.isArray(rec) || typeof rec.commit !== 'string' || !rec.files || typeof rec.files !== 'object' || Array.isArray(rec.files)) {
+      throw new IndexError(
+        `The list ${show(listedPath)} has a bad record for ${show(id)}.\n` +
           '       Each thing needs "commit" and "files" with a checksum for each name.',
       );
+    }
+    if (!COMMIT_RE.test(rec.commit)) {
+      throw new IndexError(
+        `WRONG  ${show(id)}: commit has to be 40 hex digits.\n` +
+          '       Pin the full commit hash of the reviewed entry.',
+      );
+    }
+    const names = Object.keys(rec.files);
+    if (!names.length) {
+      throw new IndexError(
+        `WRONG  ${show(id)}: "files" is empty.\n` +
+          '       Pin every reviewed file with its SHA-256.',
+      );
+    }
+    for (const name of names) {
+      if (!validFileName(name)) {
+        throw new IndexError(
+          `WRONG  ${show(id)}: "${show(name)}" is not a file name we take.\n` +
+            '       Use plain file names inside the thing folder.',
+        );
+      }
+      const sum = rec.files[name];
+      if (typeof sum !== 'string' || !SHA256_RE.test(sum)) {
+        throw new IndexError(
+          `WRONG  things/${show(id)}/${show(name)}: checksum has to be 64 hex digits.\n` +
+            '       Pin the SHA-256 of the reviewed file.',
+        );
+      }
     }
   }
   return { things: data.things, gone };
@@ -191,8 +254,11 @@ function stripSecrets(url) {
 }
 
 async function buildThing(repo, pair, id, rec, read, work) {
-  const commit = resolveCommit(repo, id, rec.commit);
+  const { commit, fallback } = resolveCommit(repo, id, rec.commit);
   const folder = path.join(work, id);
+  if (!insideDir(work, folder)) {
+    throw new IndexError(`WRONG  ${show(id)}: path escapes the working folder.`);
+  }
   fs.mkdirSync(folder, { recursive: true });
 
   const treeFiles = listEntryFiles(repo, commit, id);
@@ -200,7 +266,7 @@ async function buildThing(repo, pair, id, rec, read, work) {
   for (const name of listedNames) {
     if (!treeFiles.has(name)) {
       throw new IndexError(
-        `WRONG  things/${id}/${name}: it isn't at commit ${commit}\n` +
+        `WRONG  things/${show(id)}/${show(name)}: it isn't at commit ${commit}\n` +
           '       The list names this file. The commit doesn\'t have it. Stop.',
       );
     }
@@ -208,7 +274,7 @@ async function buildThing(repo, pair, id, rec, read, work) {
   for (const name of treeFiles) {
     if (!Object.hasOwn(rec.files, name)) {
       throw new IndexError(
-        `WRONG  things/${id}/${name}: it isn't in the list\n` +
+        `WRONG  things/${show(id)}/${show(name)}: it isn't in the list\n` +
           '       The commit has a file that wasn\'t read. Stop.',
       );
     }
@@ -216,16 +282,20 @@ async function buildThing(repo, pair, id, rec, read, work) {
 
   const blobs = new Map();
   for (const name of listedNames) {
+    const dest = path.join(folder, name);
+    if (!insideDir(folder, dest)) {
+      throw new IndexError(`WRONG  things/${show(id)}/${show(name)}: path escapes the entry folder.`);
+    }
     const bytes = git(repo, ['cat-file', 'blob', `${commit}:things/${id}/${name}`]);
     const sum = sha256(bytes);
     const want = String(rec.files[name]).toLowerCase();
     if (sum !== want) {
       throw new IndexError(
-        `WRONG  things/${id}/${name}: checksum differs from the list\n` +
+        `WRONG  things/${show(id)}/${show(name)}: checksum differs from the list\n` +
           `       The file at commit ${commit} is not the one that was read. Stop.`,
       );
     }
-    fs.writeFileSync(path.join(folder, name), bytes);
+    fs.writeFileSync(dest, bytes);
     blobs.set(name, bytes);
   }
 
@@ -234,7 +304,7 @@ async function buildThing(repo, pair, id, rec, read, work) {
   if (got && typeof got.then === 'function') got = await got;
   if (!got || typeof got !== 'object') {
     throw new IndexError(
-      `WRONG  things/${id}: read() gave nothing\n` +
+      `WRONG  things/${show(id)}: read() gave nothing\n` +
         '       The reader has to give { entry, files, problems }.',
     );
   }
@@ -242,8 +312,15 @@ async function buildThing(repo, pair, id, rec, read, work) {
     const first = got.problems[0];
     const what = first.what ?? first;
     throw new IndexError(
-      `WRONG  things/${id}: ${what}\n` +
+      `WRONG  things/${show(id)}: ${show(what)}\n` +
         '       The listed commit has to read clean. Stop.',
+    );
+  }
+  if (got.unchecked && got.unchecked.length) {
+    const first = got.unchecked[0];
+    throw new IndexError(
+      `WRONG  things/${show(id)}: ${show(first.name ?? 'file')} was not checked\n` +
+        '       Every file has to be checked before it is listed. Stop.',
     );
   }
 
@@ -286,6 +363,9 @@ async function buildThing(repo, pair, id, rec, read, work) {
     return file;
   });
 
+  if (fallback) {
+    console.error(`FROM HEAD  things/${show(id)}: commit ${rec.commit} isn't in this clone. Every file at ${commit} is the one that was read.`);
+  }
   thing.credit = creditLine(id, thing);
   return thing;
 }
@@ -316,11 +396,23 @@ function creditLine(id, thing) {
 }
 
 function resolveCommit(repo, id, commit) {
+  if (!COMMIT_RE.test(commit)) {
+    throw new IndexError(
+      `WRONG  things/${show(id)}: commit has to be 40 hex digits.\n` +
+        '       Each listed entry needs its full commit hash. Stop.',
+    );
+  }
   try {
-    return git(repo, ['rev-parse', '--verify', `${commit}^{commit}`]).toString('utf8').trim();
+    return { commit: git(repo, ['rev-parse', '--verify', '--quiet', `${commit}^{commit}`]).toString('utf8').trim(), fallback: false };
+  } catch {
+    // Not here: a host such as Vercel clones only the newest commits. Then the same folder at HEAD is asked.
+    // Its names and every SHA-256 have to be those in the list, so nothing gets in that wasn't read.
+  }
+  try {
+    return { commit: git(repo, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']).toString('utf8').trim(), fallback: true };
   } catch {
     throw new IndexError(
-      `WRONG  things/${id}: commit ${commit} isn't in ${repo}\n` +
+      `WRONG  things/${show(id)}: commit ${commit} isn't in ${show(repo)}\n` +
         '       Each listed entry needs its own commit. Stop.',
     );
   }
@@ -329,23 +421,32 @@ function resolveCommit(repo, id, commit) {
 function listEntryFiles(repo, commit, id) {
   let out;
   try {
-    out = git(repo, ['ls-tree', '-r', '--name-only', commit, '--', `things/${id}`]).toString('utf8');
+    out = git(repo, ['ls-tree', '-r', '-z', commit, '--', `things/${id}`]).toString('utf8');
   } catch {
     throw new IndexError(
-      `WRONG  things/${id}: commit ${commit} has no folder for it\n` +
+      `WRONG  things/${show(id)}: commit ${commit} has no folder for it\n` +
         '       Take the entry out of Git at the commit in the list. Stop.',
     );
   }
   const names = new Set();
-  for (const line of out.split('\n')) {
+  for (const line of out.split('\0')) {
     if (!line) continue;
+    const m = /^(\d{6}) (\w+) [0-9a-f]+\t([\s\S]+)$/.exec(line);
+    if (!m) continue;
+    const [, mode, type, full] = m;
     const prefix = `things/${id}/`;
-    if (!line.startsWith(prefix)) continue;
-    const rest = line.slice(prefix.length);
-    if (!rest || rest.includes('/')) {
+    if (!full.startsWith(prefix)) continue;
+    const rest = full.slice(prefix.length);
+    if (!rest || rest.includes('/') || rest.startsWith('.')) {
       throw new IndexError(
-        `WRONG  ${line}: nested files aren't an entry\n` +
+        `WRONG  ${show(full)}: nested or hidden files aren't an entry\n` +
           '       Files stand in the thing\'s folder, not under it.',
+      );
+    }
+    if (type !== 'blob' || (mode !== '100644' && mode !== '100755')) {
+      throw new IndexError(
+        `WRONG  ${show(full)}: symbolic links and submodules aren't taken\n` +
+          '       Put plain files in the thing\'s folder.',
       );
     }
     names.add(rest);
@@ -391,16 +492,25 @@ function writeOut(outDir, things) {
   fs.writeFileSync(path.join(outDir, 'index.md'), indexMd(things));
 
   for (const thing of things) {
-    wantT.add(`${thing.id}.json`);
-    writeJson(path.join(tDir, `${thing.id}.json`), {
+    const tName = `${thing.id}.json`;
+    const tPath = path.join(tDir, tName);
+    if (!insideDir(tDir, tPath)) {
+      throw new IndexError(`WRONG  ${show(thing.id)}: output path escapes t/.`);
+    }
+    wantT.add(tName);
+    writeJson(tPath, {
       version: 1,
       about: ABOUT,
       thing: publicThing(thing),
     });
     if (thing.preview && thing.previewBytes) {
       const name = path.basename(thing.preview);
+      const pPath = path.join(pDir, name);
+      if (!insideDir(pDir, pPath)) {
+        throw new IndexError(`WRONG  ${show(thing.id)}: preview path escapes p/.`);
+      }
       wantP.add(name);
-      fs.writeFileSync(path.join(pDir, name), thing.previewBytes);
+      fs.writeFileSync(pPath, thing.previewBytes);
     }
   }
 

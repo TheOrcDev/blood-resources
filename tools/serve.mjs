@@ -39,8 +39,13 @@ function inside(root, file) {
   return rel && !rel.startsWith("..") && !path.isAbsolute(rel);
 }
 
+function hasDotPart(relPath) {
+  return relPath.split("/").some((part) => part.startsWith("."));
+}
+
 export function createServer(dir) {
   const root = path.resolve(dir);
+  const realRoot = fs.realpathSync(root);
   return http.createServer((req, res) => {
     const url = new URL(req.url || "/", "http://127.0.0.1");
     let rel;
@@ -51,25 +56,49 @@ export function createServer(dir) {
       res.end("Bad path\n");
       return;
     }
+    if (rel.includes("\0") || rel.includes("\\")) {
+      res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Bad path\n");
+      return;
+    }
     if (rel === "/") rel = "/index.html";
-    const file = path.normalize(path.join(root, rel));
-    if (!inside(root, file) || path.basename(file).startsWith(".")) {
+    if (hasDotPart(rel)) {
       res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
       res.end("Not found\n");
       return;
     }
-    fs.stat(file, (err, st) => {
-      if (err || !st.isFile()) {
+    const file = path.normalize(path.join(root, rel));
+    if (!inside(root, file)) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Not found\n");
+      return;
+    }
+    fs.lstat(file, (err, st) => {
+      if (err || st.isSymbolicLink() || !st.isFile()) {
         res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
         res.end("Not found\n");
         return;
       }
-      res.writeHead(200, {
-        "Content-Type": typeOf(file),
-        "Content-Length": st.size,
-        "Cache-Control": "no-store",
+      fs.realpath(file, (realErr, realFile) => {
+        if (realErr || !inside(realRoot, realFile)) {
+          res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+          res.end("Not found\n");
+          return;
+        }
+        res.writeHead(200, {
+          "Content-Type": typeOf(realFile),
+          "Content-Length": st.size,
+          "Cache-Control": "no-store",
+        });
+        const stream = fs.createReadStream(realFile);
+        stream.on("error", () => {
+          if (!res.headersSent) {
+            res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+          }
+          res.end();
+        });
+        stream.pipe(res);
       });
-      fs.createReadStream(file).pipe(res);
     });
   });
 }
@@ -132,6 +161,6 @@ async function main() {
   await listen(got.dir, { port: got.port });
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   main();
 }

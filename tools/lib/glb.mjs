@@ -10,6 +10,11 @@ const MAX_TRIANGLES = 200_000;
 const MAX_JSON = 1_000_000;
 const MAX_DEPTH = 32;
 const MAX_WORD = 64;
+const MAX_NODES = 10_000;
+const MAX_ITEMS = 10_000;
+const MAX_IMAGES = 64;
+const MAX_POINTS = 1_000_000;
+const MAX_PRIMITIVES = 20_000;
 const MAX_METRES = 50;
 const FOOT_SLACK = 0.01;
 const ALLOWED_EXTENSIONS = new Set([
@@ -128,7 +133,13 @@ function parseGlb(bytes) {
   let binChunk = null;
   let bins = 0;
   let at = 12;
+  let chunkCount = 0;
   while (at + 8 <= limit) {
+    chunkCount += 1;
+    if (chunkCount > 16) {
+      problems.push(problem('it has too many parts', 'Export a plain .glb: only the description and one binary part.'));
+      return { problems };
+    }
     const long = b.readUInt32LE(at);
     const kind = b.readUInt32LE(at + 4);
     if (long > limit - (at + 8)) {
@@ -154,7 +165,10 @@ function parseGlb(bytes) {
     problems.push(problem('it has no description in it', 'Export the model as glTF binary (.glb).'));
     return { problems };
   }
-  if (jsonChunk.length > MAX_JSON) problems.push(problem(`its description is ${(jsonChunk.length / 1e6).toFixed(1)} MB, and 1 MB is the limit`, 'Take unused names, extras and comments out of the export.'));
+  if (jsonChunk.length > MAX_JSON) {
+    problems.push(problem(`its description is ${(jsonChunk.length / 1e6).toFixed(1)} MB, and 1 MB is the limit`, 'Take unused names, extras and comments out of the export.'));
+    return { problems };
+  }
   let json;
   try {
     json = JSON.parse(jsonChunk.toString('utf8'));
@@ -170,6 +184,7 @@ function parseGlb(bytes) {
 }
 
 function walkStrings(value, path, depth, ctx) {
+  if (ctx.tooDeep) return;
   if (depth > MAX_DEPTH) {
     ctx.tooDeep = true;
     return;
@@ -201,6 +216,30 @@ function unknownKeys(obj, allowed, where, problems) {
 
 function refuseExtension(where, name, problems) {
   if (!ALLOWED_EXTENSIONS.has(name)) problems.push(problem(`${where} uses ${name}, which is not taken`, 'Export with only KHR_materials_specular, KHR_texture_transform or KHR_mesh_quantization.'));
+}
+
+function checkCounts(json, problems) {
+  const limits = [
+    ['nodes', MAX_NODES],
+    ['images', MAX_IMAGES],
+    ['meshes', MAX_ITEMS],
+    ['accessors', MAX_ITEMS],
+    ['bufferViews', MAX_ITEMS],
+    ['materials', MAX_ITEMS],
+    ['textures', MAX_ITEMS],
+    ['samplers', MAX_ITEMS],
+    ['animations', MAX_ITEMS],
+    ['skins', MAX_ITEMS],
+    ['scenes', MAX_ITEMS],
+  ];
+  let over = false;
+  for (const [key, max] of limits) {
+    if (Array.isArray(json[key]) && json[key].length > max) {
+      problems.push(problem(`it has ${json[key].length} ${key}, and ${max} is the limit`, 'Make the file simpler.'));
+      over = true;
+    }
+  }
+  return over;
 }
 
 function checkSchema(json, problems) {
@@ -475,23 +514,37 @@ function triangleCount(prim, json, binLen) {
   return 0;
 }
 
-function readPositions(accessor, json, bin) {
+function visitPositions(accessor, accessorIndex, json, bin, limit, onPoint, problems) {
   const fit = accessorFit(accessor, json.bufferViews ?? [], bin.length);
-  if (!fit || fit.error) return null;
+  if (!fit || fit.error) return { ok: true, count: 0 };
   const { wide, count } = fit;
-  if (wide !== 3) return null;
-  if (fit.zeros) return Array.from({ length: count }, () => [0, 0, 0]);
-  const view = new DataView(bin.buffer, bin.byteOffset, bin.length);
-  const out = [];
-  for (let i = 0; i < count; i++) {
-    const p = [];
-    for (let k = 0; k < 3; k++) {
-      const x = view[fit.get](fit.from + i * fit.stride + k * fit.size, true);
-      p.push(fit.normalized ? Math.max(-1, x / fit.full) : x);
+  if (wide !== 3) return { ok: true, count: 0 };
+  if (fit.zeros) {
+    if (count > MAX_POINTS) {
+      problems.push(problem(`accessors[${accessorIndex}] has ${count} points, and ${MAX_POINTS} is the limit`, 'Make the mesh simpler.'));
+      return { ok: false, count: 0 };
     }
-    out.push(p);
+    if (count > 0) onPoint(0, 0, 0);
+    return { ok: true, count: count > 0 ? 1 : 0 };
   }
-  return out;
+  if (count > limit) {
+    problems.push(problem(`it has more than ${MAX_POINTS} points`, 'Make the mesh simpler.'));
+    return { ok: false, count: 0 };
+  }
+  const view = new DataView(bin.buffer, bin.byteOffset, bin.length);
+  for (let i = 0; i < count; i++) {
+    const base = fit.from + i * fit.stride;
+    let x = view[fit.get](base, true);
+    let y = view[fit.get](base + fit.size, true);
+    let z = view[fit.get](base + fit.size * 2, true);
+    if (fit.normalized) {
+      x = Math.max(-1, x / fit.full);
+      y = Math.max(-1, y / fit.full);
+      z = Math.max(-1, z / fit.full);
+    }
+    onPoint(x, y, z);
+  }
+  return { ok: true, count };
 }
 
 function beginnings(json) {
@@ -508,51 +561,136 @@ function measure(json, bin, problems) {
   let triangles = 0;
   const box = { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] };
   let points = 0;
+  let aborted = false;
+  // Everything that is read counts against a limit, also what gives no point and no triangle.
+  let readPoints = 0;
+  let readPrimitives = 0;
+  const tooManyPrimitives = () => {
+    readPrimitives += 1;
+    if (readPrimitives <= MAX_PRIMITIVES) return false;
+    problems.push(problem(`its nodes draw more than ${MAX_PRIMITIVES} parts of meshes`, 'Join parts that share a material, and use fewer nodes.'));
+    aborted = true;
+    return true;
+  };
+
+  const parents = new Map();
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i];
+    if (!isPlain(node)) continue;
+    for (const child of node.children ?? []) {
+      if (!inRange(child, nodes)) continue;
+      if (parents.has(child)) {
+        problems.push(problem(`nodes[${child}] has more than one parent`, 'Give each node at most one parent.'));
+        return { triangles: 0, metres: [0, 0, 0], lowest: 0, longest: 0, points: 0, aborted: true };
+      }
+      parents.set(child, i);
+    }
+  }
+
+  const roots = beginnings(json);
+  const seenRoots = new Set();
+  for (const r of roots) {
+    if (seenRoots.has(r)) {
+      problems.push(problem(`nodes[${r}] is listed twice in the scene`, 'List each root node once.'));
+      return { triangles: 0, metres: [0, 0, 0], lowest: 0, longest: 0, points: 0, aborted: true };
+    }
+    seenRoots.add(r);
+  }
+
+  const visited = new Set();
+  const binSlice = bin.subarray(0, binLen);
 
   const walk = (i, above, stack) => {
-    if (!inRange(i, nodes)) return;
+    if (aborted || !inRange(i, nodes)) return;
     if (stack.has(i)) {
       problems.push(problem(`nodes[${i}] is in a ring`, 'Break the cycle in the node tree.'));
       return;
     }
+    if (visited.has(i)) {
+      problems.push(problem(`nodes[${i}] has more than one parent`, 'Give each node at most one parent.'));
+      aborted = true;
+      return;
+    }
     const node = nodes[i];
     if (!isPlain(node)) return;
+    visited.add(i);
     stack.add(i);
     const m = times(above, Array.isArray(node.matrix) || node.translation || node.rotation || node.scale ? placeOf(node) : identity());
     if (node.mesh !== undefined && inRange(node.mesh, meshes)) {
       usedMeshes.add(node.mesh);
       const mesh = meshes[node.mesh];
       for (const prim of mesh.primitives ?? []) {
+        if (tooManyPrimitives()) break;
         triangles += triangleCount(prim, json, binLen);
-        const pos = own(json.accessors, prim.attributes?.POSITION);
-        const pts = pos ? readPositions(pos, json, bin.subarray(0, binLen)) : null;
-        if (pts) {
-          for (const [x, y, z] of pts) {
-            const q = [0, 1, 2].map((r) => m[r] * x + m[4 + r] * y + m[8 + r] * z + m[12 + r]);
-            if (!q.every(Number.isFinite)) continue;
-            points += 1;
-            for (let k = 0; k < 3; k++) {
-              box.lo[k] = Math.min(box.lo[k], q[k]);
-              box.hi[k] = Math.max(box.hi[k], q[k]);
+        if (triangles > MAX_TRIANGLES) {
+          aborted = true;
+          break;
+        }
+        const posIndex = prim.attributes?.POSITION;
+        const pos = own(json.accessors, posIndex);
+        if (pos) {
+          let broken = false;
+          const got = visitPositions(pos, posIndex, json, binSlice, MAX_POINTS - readPoints, (x, y, z) => {
+            const q0 = m[0] * x + m[4] * y + m[8] * z + m[12];
+            const q1 = m[1] * x + m[5] * y + m[9] * z + m[13];
+            const q2 = m[2] * x + m[6] * y + m[10] * z + m[14];
+            if (!Number.isFinite(q0) || !Number.isFinite(q1) || !Number.isFinite(q2)) {
+              broken = true;
+              return;
             }
+            points += 1;
+            if (q0 < box.lo[0]) box.lo[0] = q0;
+            if (q0 > box.hi[0]) box.hi[0] = q0;
+            if (q1 < box.lo[1]) box.lo[1] = q1;
+            if (q1 > box.hi[1]) box.hi[1] = q1;
+            if (q2 < box.lo[2]) box.lo[2] = q2;
+            if (q2 > box.hi[2]) box.hi[2] = q2;
+          }, problems);
+          readPoints += got.count;
+          if (broken) {
+            problems.push(problem(`nodes[${i}] has points that are no real numbers`, 'Export the mesh again: each position has to be a number.'));
+            aborted = true;
+            break;
+          }
+          if (!got.ok) {
+            aborted = true;
+            break;
           }
         }
       }
     }
-    for (const child of node.children ?? []) walk(child, m, stack);
+    if (!aborted) {
+      for (const child of node.children ?? []) {
+        if (aborted) break;
+        walk(child, m, stack);
+      }
+    }
     stack.delete(i);
   };
 
-  for (const i of beginnings(json)) walk(i, identity(), new Set());
-  for (const [i, mesh] of meshes.entries()) {
-    if (usedMeshes.has(i)) continue;
-    for (const prim of mesh.primitives ?? []) triangles += triangleCount(prim, json, binLen);
+  for (const i of roots) {
+    if (aborted) break;
+    walk(i, identity(), new Set());
+  }
+  if (!aborted) {
+    for (const [i, mesh] of meshes.entries()) {
+      if (usedMeshes.has(i)) continue;
+      for (const prim of mesh.primitives ?? []) {
+        if (tooManyPrimitives()) break;
+        triangles += triangleCount(prim, json, binLen);
+        if (triangles > MAX_TRIANGLES) {
+          aborted = true;
+          break;
+        }
+      }
+      if (aborted) break;
+    }
   }
 
   const metres = points ? box.hi.map((h, k) => round(h - box.lo[k])) : [0, 0, 0];
   const lowest = points ? box.lo[1] : 0;
   const longest = points ? Math.max(...box.hi.map((h, k) => h - box.lo[k])) : 0;
-  return { triangles, metres, lowest, longest, points };
+  return { triangles, metres, lowest, longest, points, aborted };
 }
 
 function sliceView(json, bin, index) {
@@ -575,6 +713,10 @@ function lookAtPictures(json, bin, name, opts, problems, looks) {
     const bytes = image.bufferView !== undefined ? sliceView(json, bin, image.bufferView) : null;
     if (!bytes) {
       problems.push(problem(`${where} has no bytes inside the file`, 'Put the picture in the .glb buffer, with no uri.'));
+      continue;
+    }
+    if (image.mimeType !== undefined && image.mimeType !== 'image/png' && image.mimeType !== 'image/jpeg') {
+      problems.push(problem(`${where} is ${image.mimeType}, and only PNG or JPEG is taken inside a model`, 'Save the picture inside the .glb as PNG or JPEG.'));
       continue;
     }
     let result;
@@ -640,6 +782,7 @@ export function look(bytes, name, opts = {}) {
     const raw = Buffer.from(bytes);
     if (raw.length > MAX_BYTES) {
       problems.push(problem(`it is ${(raw.length / 1e6).toFixed(1)} MB, and 4 MB is the limit`, 'Make its pictures smaller.'));
+      return { facts, looks, problems };
     }
     const parsed = parseGlb(raw);
     problems.push(...parsed.problems);
@@ -648,7 +791,11 @@ export function look(bytes, name, opts = {}) {
     const { json, bin } = parsed;
     const ctx = { strings: [], extras: [], uris: [], extensionUses: [], tooDeep: false };
     walkStrings(json, '', 1, ctx);
-    if (ctx.tooDeep) problems.push(problem(`its description is nested deeper than ${MAX_DEPTH}`, 'Flatten extras and unused objects, or export again from a simpler tool.'));
+    if (ctx.tooDeep) {
+      problems.push(problem(`its description is nested deeper than ${MAX_DEPTH}`, 'Flatten extras and unused objects, or export again from a simpler tool.'));
+      return { facts, looks, problems };
+    }
+    if (checkCounts(json, problems)) return { facts, looks, problems };
     for (const where of ctx.extras) problems.push(problem(`${where} has extras`, 'Take extras out, or run the check with --clean.'));
     for (const where of ctx.uris) problems.push(problem(`${where} is a uri, and none are taken (also not data:)`, 'Export one .glb with everything inside, and no uri fields.'));
     for (const [where, ext] of ctx.extensionUses) refuseExtension(where, ext, problems);

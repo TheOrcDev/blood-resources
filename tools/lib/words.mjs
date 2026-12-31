@@ -58,7 +58,7 @@ export function signs(text) {
 }
 
 const LINK = /https?:\/\/|ftp:\/\/|www\./i;
-const MD_LINK = /\[[^\]]*]\([^)]+\)/;
+const MD_LINK = /\[[^\]\[]*\]\([^)]+\)/;
 
 /** True when the words hold an address. `page` is allowed to; the rest are not. */
 export function hasLink(text) {

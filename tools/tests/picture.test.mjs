@@ -709,3 +709,93 @@ test('clean does not make the picture anew', () => {
   const again = makePng({ wide: 8, high: 8, idat });
   assert.deepEqual(Buffer.from(out.bytes), again);
 });
+
+test('a picture inside a model is judged by its bytes, not by its name', () => {
+  noProblems(inside(makePng({ wide: 64, high: 64 }), 'image 0'));
+  noProblems(inside(makeJpeg({ wide: 64, high: 64 }), 'image 1'));
+  noProblems(inside(makePng({ wide: 32, high: 32 }), 'skin'));
+  noProblems(inside(makeJpeg({ wide: 32, high: 32 }), ''));
+  has(inside(makeWebp({ wide: 64, high: 64 }), 'image 0'), /WebP is only for a preview/);
+});
+
+test('JPEG APP0 and APP14 must match their header, size and count', () => {
+  const badApp0 = makeJpeg({
+    wide: 8,
+    high: 8,
+    beforeSos: [jpegSeg(0xe0, Buffer.from('NOTJFIF-extra-words-here'))],
+  });
+  has(thing(badApp0, 'a.jpg'), /APP0/);
+  const cleanApp0 = clean(badApp0);
+  noProblems(thing(cleanApp0.bytes, 'a.jpg'));
+
+  const thumbApp0 = Buffer.from([
+    0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0, 0, 0,
+  ]);
+  const withThumb = Buffer.concat([
+    Buffer.from([0xff, 0xd8]),
+    jpegSeg(0xe0, thumbApp0),
+    makeJpeg({ wide: 8, high: 8 }).subarray(2 + 18),
+  ]);
+  has(thing(withThumb, 'thumb.jpg'), /APP0/);
+
+  const badApp14 = makeJpeg({
+    wide: 8,
+    high: 8,
+    beforeSos: [jpegSeg(0xee, Buffer.from('not-adobe-header-payload'))],
+  });
+  has(thing(badApp14, 'b.jpg'), /APP14/);
+  const cleanApp14 = clean(badApp14);
+  noProblems(thing(cleanApp14.bytes, 'b.jpg'));
+
+  const adobe = Buffer.from([
+    0x41, 0x64, 0x6f, 0x62, 0x65, 0x00, 0x64, 0x00, 0x00, 0x00, 0x00, 0x00,
+  ]);
+  const twoApp14 = makeJpeg({
+    wide: 8,
+    high: 8,
+    beforeSos: [jpegSeg(0xee, adobe), jpegSeg(0xee, adobe)],
+  });
+  has(thing(twoApp14, 'two14.jpg'), /more than one APP14/);
+  const cleanTwo14 = clean(twoApp14);
+  noProblems(thing(cleanTwo14.bytes, 'two14.jpg'));
+});
+
+test('a second SOF in JPEG or a second IHDR in PNG is refused', () => {
+  const tinySof = Buffer.from([8, 0, 16, 0, 16, 1, 1, 0x11, 0]);
+  const twoSof = makeJpeg({
+    wide: 5000,
+    high: 5000,
+    beforeSos: [jpegSeg(0xc0, tinySof)],
+  });
+  const rJpeg = thing(twoSof, 'two-sof.jpg');
+  has(rJpeg, /more than one frame header/);
+  has(rJpeg, /4096/);
+  assert.equal(rJpeg.facts.wide, 5000);
+
+  const tinyIhdr = Buffer.alloc(13);
+  tinyIhdr.writeUInt32BE(16, 0);
+  tinyIhdr.writeUInt32BE(16, 4);
+  tinyIhdr[8] = 8;
+  tinyIhdr[9] = 2;
+  const twoIhdr = makePng({
+    wide: 5000,
+    high: 5000,
+    extra: [{ type: 'IHDR', data: tinyIhdr }],
+  });
+  const rPng = thing(twoIhdr, 'two-ihdr.png');
+  has(rPng, /more than one IHDR header/);
+  has(rPng, /4096/);
+  assert.equal(rPng.facts.wide, 5000);
+});
+
+test('a WebP is as big as the picture in it, whatever its header says', () => {
+  const says = (chunks) => preview(makeWebp({ chunks }), 'preview.webp');
+  const lying = says([webpChunk('VP8X', vp8xPayload(960, 720, 0)), webpChunk('VP8 ', vp8Payload(16000, 16000))]);
+  has(lying, /says it is 960 by 720, but its picture is 16000 by 16000/);
+  assert.equal(lying.facts.wide, 16000);
+  const two = says([webpChunk('VP8 ', vp8Payload(960, 720)), webpChunk('VP8 ', vp8Payload(16000, 16000))]);
+  has(two, /more than one picture/);
+  assert.equal(two.facts.wide, 16000);
+  has(says([webpChunk('VP8X', vp8xPayload(960, 720, 0))]), /no size/);
+  noProblems(says([webpChunk('VP8X', vp8xPayload(960, 720, 0)), webpChunk('VP8 ', vp8Payload(960, 720))]));
+});

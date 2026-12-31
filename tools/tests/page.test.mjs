@@ -511,3 +511,79 @@ test("a card without JavaScript still has Download as a link", () => {
   assert.doesNotMatch(html, /\sstyle=/);
 });
 
+test("dollar patterns in entry text stay plain text and never expand page markup", () => {
+  const dir = tmp("dollar");
+  const weird = "price $` $& $' $$ end";
+  const index = {
+    version: 1,
+    about: weird,
+    things: [
+      {
+        id: "dollar-thing",
+        name: weird,
+        kind: "model",
+        what: weird,
+        tags: ["stone"],
+        maker: "your-github-name",
+        licence: "CC0-1.0",
+        ai: "none",
+        how: weird,
+        from: [],
+        files: [
+          {
+            name: "box.glb",
+            bytes: 12,
+            url: "https://example.com/box.glb",
+            sha256: "a".repeat(64),
+          },
+        ],
+      },
+    ],
+  };
+  const indexPath = path.join(dir, "index.json");
+  fs.writeFileSync(indexPath, JSON.stringify(index));
+  const out = path.join(dir, "out");
+  build({ index: indexPath, out });
+  const html = htmlOf(out);
+  assert.equal((html.match(/<!doctype html>/gi) || []).length, 1);
+  assert.equal((html.match(/<head>/gi) || []).length, 1);
+  assert.ok(html.includes(esc(weird)));
+});
+
+test("serve.mjs refuses dot folders and symbolic links outside the folder", async () => {
+  const parent = tmp("serve-sec");
+  const out = path.join(parent, "site");
+  const secret = path.join(parent, "secret.txt");
+  fs.writeFileSync(secret, "private\n");
+  build({ index: path.join(root, "samples/index.json"), out });
+  fs.mkdirSync(path.join(out, ".git"), { recursive: true });
+  fs.writeFileSync(path.join(out, ".git", "config"), "hidden\n");
+  fs.symlinkSync(secret, path.join(out, "link.txt"));
+
+  const server = createServer(out);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  try {
+    const dotDir = await fetch("http://127.0.0.1:" + port + "/.git/config");
+    assert.equal(dotDir.status, 404);
+    const sym = await fetch("http://127.0.0.1:" + port + "/link.txt");
+    assert.equal(sym.status, 404);
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("page.mjs refuses symbolic links inside the preview folder", () => {
+  const dir = tmp("page-link");
+  const target = path.join(dir, "secret.jpg");
+  fs.writeFileSync(target, "secret");
+  fs.mkdirSync(path.join(dir, "p"), { recursive: true });
+  fs.symlinkSync(target, path.join(dir, "p", "mossy-boulder.jpg"));
+  fs.copyFileSync(path.join(root, "samples/index.json"), path.join(dir, "index.json"));
+  const out = path.join(dir, "out");
+  const r = runPage(["--index", path.join(dir, "index.json"), "--out", out]);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /symbolic link/i);
+});
+

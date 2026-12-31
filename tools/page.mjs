@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { show } from "./lib/words.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");
@@ -304,13 +305,29 @@ function copyFile(from, to) {
 }
 
 function copyDir(from, to) {
-  if (!fs.existsSync(from)) return;
+  let rootStat;
+  try {
+    rootStat = fs.lstatSync(from);
+  } catch {
+    return;
+  }
+  if (rootStat.isSymbolicLink()) {
+    fail("Refusing symbolic link: " + show(from));
+  }
+  if (!rootStat.isDirectory()) return;
   fs.mkdirSync(to, { recursive: true });
   for (const name of fs.readdirSync(from)) {
+    if (name.startsWith(".")) {
+      fail("Refusing hidden entry: " + show(name));
+    }
     const src = path.join(from, name);
     const dest = path.join(to, name);
-    if (fs.statSync(src).isDirectory()) copyDir(src, dest);
-    else copyFile(src, dest);
+    const st = fs.lstatSync(src);
+    if (st.isSymbolicLink()) {
+      fail("Refusing symbolic link: " + show(src));
+    }
+    if (st.isDirectory()) copyDir(src, dest);
+    else if (st.isFile()) copyFile(src, dest);
   }
 }
 
@@ -367,11 +384,11 @@ export function build({ index, out, src }) {
   if (!page.includes("<!--about-->") || !page.includes("<!--things-->") || !page.includes("<!--kinds-->")) {
     fail(framePath + " is missing <!--about-->, <!--things--> or <!--kinds-->. Put those markers back so the list can go in.");
   }
-  page = page.replace("<!--about-->", esc(about));
-  page = page.replace("<!--kinds-->", kindsBar(data.things));
-  page = page.replace("<!--things-->", cards);
-  page = page.replace("<!--extra-css-->", extraTags(srcDir, "css"));
-  page = page.replace("<!--extra-js-->", extraTags(srcDir, "js"));
+  page = page.replace("<!--extra-css-->", () => extraTags(srcDir, "css"));
+  page = page.replace("<!--extra-js-->", () => extraTags(srcDir, "js"));
+  page = page.replace("<!--kinds-->", () => kindsBar(data.things));
+  page = page.replace("<!--about-->", () => esc(about));
+  page = page.replace("<!--things-->", () => cards);
 
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(path.join(outDir, "index.html"), page);
