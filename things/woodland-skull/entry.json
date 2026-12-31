@@ -1,0 +1,13 @@
+{
+  "name": "Woodland skull",
+  "kind": "model",
+  "what": "An animal skull with buck teeth in old bone, about 80 centimetres high in the file, for a desk, a shelf or a forest floor. Scale it down.",
+  "maker": "TheOrcDev",
+  "as": "OrcDev",
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Shaped by a script that AI agents wrote (Claude, Gemini and Codex), with Bloodshot. No pictures or models by others.",
+  "tags": ["skull", "bone", "forest", "desk"],
+  "files": ["skull.glb"],
+  "from": []
+}
