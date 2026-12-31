@@ -262,6 +262,30 @@ export function cardHtml(thing, lazy) {
   return html;
 }
 
+function kindsBar(things) {
+  const have = new Set();
+  for (const thing of things) {
+    if (!thing || typeof thing !== "object" || thing.gone === true) continue;
+    const k = text(thing.kind);
+    if (k === "model" || k === "picture" || k === "sound" || k === "music") have.add(k);
+  }
+  const order = ["model", "picture", "sound", "music"];
+  const labels = { model: "Models", picture: "Pictures", sound: "Sounds", music: "Music" };
+  const buttons = [];
+  for (const k of order) {
+    if (!have.has(k)) continue;
+    buttons.push(
+      '<button type="button" class="kind-pick" data-kind="' +
+        k +
+        '" aria-pressed="false">' +
+        labels[k] +
+        "</button>"
+    );
+  }
+  if (!buttons.length) return "";
+  return '<div class="kinds" role="group" aria-label="Kind">' + buttons.join("") + "</div>";
+}
+
 function extraTags(src, kind) {
   const ext = kind === "css" ? ".css" : ".js";
   const open = kind === "css" ? '<link rel="stylesheet" href="' : '<script src="';
@@ -318,9 +342,11 @@ export function build({ index, out, src }) {
   }
   const cssPath = path.join(srcDir, "page.css");
   const jsPath = path.join(srcDir, "copy.js");
+  const kindJsPath = path.join(srcDir, "kind.js");
   const lookPath = path.join(srcDir, "look");
   if (!fs.existsSync(cssPath)) fail("Can't read " + cssPath + ": the page's letters and layout are missing.");
   if (!fs.existsSync(jsPath)) fail("Can't read " + jsPath + ": copy.js is missing.");
+  if (!fs.existsSync(kindJsPath)) fail("Can't read " + kindJsPath + ": kind.js is missing.");
   if (!fs.existsSync(lookPath)) fail("Can't read " + lookPath + ": the look of the site is missing.");
 
   const about = text(data.about);
@@ -338,10 +364,11 @@ export function build({ index, out, src }) {
   }
 
   let page = fs.readFileSync(framePath, "utf8");
-  if (!page.includes("<!--about-->") || !page.includes("<!--things-->")) {
-    fail(framePath + " is missing <!--about--> or <!--things-->. Put those markers back so the list can go in.");
+  if (!page.includes("<!--about-->") || !page.includes("<!--things-->") || !page.includes("<!--kinds-->")) {
+    fail(framePath + " is missing <!--about-->, <!--things--> or <!--kinds-->. Put those markers back so the list can go in.");
   }
   page = page.replace("<!--about-->", esc(about));
+  page = page.replace("<!--kinds-->", kindsBar(data.things));
   page = page.replace("<!--things-->", cards);
   page = page.replace("<!--extra-css-->", extraTags(srcDir, "css"));
   page = page.replace("<!--extra-js-->", extraTags(srcDir, "js"));
@@ -350,6 +377,7 @@ export function build({ index, out, src }) {
   fs.writeFileSync(path.join(outDir, "index.html"), page);
   copyFile(cssPath, path.join(outDir, "page.css"));
   copyFile(jsPath, path.join(outDir, "copy.js"));
+  copyFile(kindJsPath, path.join(outDir, "kind.js"));
   copyDir(lookPath, path.join(outDir, "look"));
 
   for (const name of EXTRAS) {

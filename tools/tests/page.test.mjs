@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { build, cardHtml, copyLine, esc } from "../page.mjs";
 import { createServer } from "../serve.mjs";
@@ -70,6 +70,7 @@ test("builds samples/index.json into a folder that works from a web server", () 
     "index.html",
     "page.css",
     "copy.js",
+    "kind.js",
     "look/look.css",
     "look/logo.svg",
     "look/blood-wide.webp",
@@ -89,6 +90,7 @@ test("builds samples/index.json into a folder that works from a web server", () 
   assert.match(html, /href="look\/look\.css"/);
   assert.match(html, /href="page\.css"/);
   assert.match(html, /src="copy\.js"/);
+  assert.match(html, /src="kind\.js"/);
   assert.doesNotMatch(html, /<style[\s>]/i);
   assert.doesNotMatch(html, /\sstyle=/i);
   assert.doesNotMatch(html, /<script(?![^>]*\ssrc=)/i);
@@ -272,6 +274,118 @@ test("every word from the list is written as text, including <script> and quotes
   assert.doesNotMatch(html, /<script>alert/);
   assert.doesNotMatch(html, /\sstyle=/);
   assert.doesNotMatch(html, /javascript:/);
+});
+
+test("kind buttons name the kinds that stand in the list, and leave every card in the HTML", () => {
+  const out = path.join(tmp("kinds"), "site");
+  build({ index: path.join(root, "samples/index.json"), out });
+  const html = htmlOf(out);
+  assert.match(html, /<div class="kinds" role="group" aria-label="Kind">/);
+  assert.match(
+    html,
+    /<button type="button" class="kind-pick" data-kind="model" aria-pressed="false">Models<\/button>/
+  );
+  assert.match(html, /data-kind="picture" aria-pressed="false">Pictures<\/button>/);
+  assert.match(html, /data-kind="sound" aria-pressed="false">Sounds<\/button>/);
+  assert.match(html, /data-kind="music" aria-pressed="false">Music<\/button>/);
+  assert.match(html, /<article class="thing" id="mossy-boulder"/);
+  assert.match(html, /<article class="thing" id="dry-clay"/);
+  assert.match(html, /<article class="thing" id="door-bolt"/);
+  assert.match(html, /<article class="thing" id="slow-river"/);
+  assert.doesNotMatch(html, /\shidden(="[^"]*")?[\s>]/);
+  assert.ok(fs.existsSync(path.join(out, "kind.js")));
+  const css = fs.readFileSync(path.join(out, "page.css"), "utf8");
+  assert.match(css, /\.kind-pick\[aria-pressed="true"\]/);
+});
+
+test("kind buttons omit Sounds and Music when the list has none", () => {
+  const dir = tmp("kind-skip");
+  const things = [
+    {
+      id: "only-rock",
+      name: "Only rock",
+      kind: "model",
+      maker: "someone",
+      licence: "CC0-1.0",
+      ai: "none",
+      files: [{ name: "a.glb", bytes: 1, url: "https://example.com/a.glb", sha256: "aa" }],
+    },
+    {
+      id: "only-pic",
+      name: "Only pic",
+      kind: "picture",
+      maker: "someone",
+      licence: "CC0-1.0",
+      ai: "none",
+      preview: "p/mossy-boulder.jpg",
+      files: [{ name: "a.jpg", bytes: 1, url: "https://example.com/a.jpg", sha256: "aa" }],
+    },
+  ];
+  const indexPath = path.join(dir, "index.json");
+  fs.mkdirSync(path.join(dir, "p"), { recursive: true });
+  fs.copyFileSync(path.join(root, "samples/p/mossy-boulder.jpg"), path.join(dir, "p/mossy-boulder.jpg"));
+  fs.writeFileSync(indexPath, JSON.stringify({ version: 1, about: "list", things }));
+  const out = path.join(dir, "out");
+  build({ index: indexPath, out });
+  const html = htmlOf(out);
+  assert.match(html, />Models<\/button>/);
+  assert.match(html, />Pictures<\/button>/);
+  assert.doesNotMatch(html, />Sounds<\/button>/);
+  assert.doesNotMatch(html, />Music<\/button>/);
+});
+
+test("kind.js reads #models from the hash and hides other kinds", async () => {
+  await import(pathToFileURL(path.join(root, "page/kind.js")).href);
+  const k = globalThis.bloodKind;
+  assert.ok(k);
+  assert.equal(k.kindFromHash("#models"), "model");
+  assert.equal(k.kindFromHash("pictures"), "picture");
+  assert.equal(k.kindFromHash("#sounds"), "sound");
+  assert.equal(k.kindFromHash("#music"), "music");
+  assert.equal(k.kindFromHash(""), "model");
+  assert.equal(
+    k.kindFromHash("#mossy-boulder", (id) => (id === "mossy-boulder" ? "model" : "")),
+    "model"
+  );
+  assert.equal(
+    k.kindFromHash("#dry-clay", (id) => (id === "dry-clay" ? "picture" : "")),
+    "picture"
+  );
+
+  const modelBtn = {
+    attrs: { "data-kind": "model", "aria-pressed": "false" },
+    getAttribute(n) {
+      return this.attrs[n];
+    },
+    setAttribute(n, v) {
+      this.attrs[n] = v;
+    },
+  };
+  const picBtn = {
+    attrs: { "data-kind": "picture", "aria-pressed": "false" },
+    getAttribute(n) {
+      return this.attrs[n];
+    },
+    setAttribute(n, v) {
+      this.attrs[n] = v;
+    },
+  };
+  const modelCard = { hidden: false, getAttribute: (n) => (n === "data-kind" ? "model" : null) };
+  const picCard = { hidden: false, getAttribute: (n) => (n === "data-kind" ? "picture" : null) };
+  const doc = {
+    getElementById: (id) => (id === "things" ? { querySelectorAll: () => [modelCard, picCard] } : null),
+    querySelectorAll: (sel) => (sel === ".kind-pick" ? [modelBtn, picBtn] : []),
+  };
+  k.apply(doc, "model");
+  assert.equal(modelCard.hidden, false);
+  assert.equal(picCard.hidden, true);
+  assert.equal(modelBtn.attrs["aria-pressed"], "true");
+  assert.equal(picBtn.attrs["aria-pressed"], "false");
+  k.apply(doc, "picture");
+  assert.equal(modelCard.hidden, true);
+  assert.equal(picCard.hidden, false);
+  assert.equal(modelBtn.attrs["aria-pressed"], "false");
+  assert.equal(picBtn.attrs["aria-pressed"], "true");
 });
 
 test("links find, hear and turn when those files stand in page/", () => {
