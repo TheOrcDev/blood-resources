@@ -603,7 +603,9 @@ test('exit code 0, 1 and 2', async () => {
     assert.equal(exitCode(r), 1);
   });
   await withFolder(modelFiles(), async (dir) => {
-    const r = await read(dir);
+    const r = await read(dir, {
+      modules: { 'glb.mjs': null, 'picture.mjs': STUBS['picture.mjs'], 'sound.mjs': STUBS['sound.mjs'] },
+    });
     assert.equal(exitCode(r), 2);
     assert.ok(r.unchecked.some((u) => /no check for models yet/.test(u.what)));
   });
@@ -622,13 +624,18 @@ test('CLI on the sample says boulder.glb and the preview are missing', () => {
   assert.doesNotMatch(ran.stdout, /\/workspace\//);
 });
 
-test('--clean says NOT CHECKED when a module is missing', async () => {
-  await withFolder(modelFiles(), async (dir) => {
-    const { code, out } = await capture(['--clean', dir], '/');
-    assert.equal(code, 2);
-    assert.match(out, /NOT CHECKED/);
-    assert.match(out, /no check for models yet/);
-  });
+test('--clean is not PASS when a file has no checker', async () => {
+  await withFolder(
+    {
+      ...modelFiles(),
+      'notes.txt': Buffer.from('not a thing file'),
+    },
+    async (dir) => {
+      const { code, out } = await capture(['--clean', dir], '/');
+      assert.equal(code, 2);
+      assert.doesNotMatch(out, /\bPASS\b/);
+    },
+  );
 });
 
 test('calls picture.mjs and sound.mjs by the ending of a file', async () => {
@@ -671,13 +678,12 @@ test('calls picture.mjs and sound.mjs by the ending of a file', async () => {
   );
 });
 
-test('CLI never prints PASS when a module is missing', async () => {
+test('CLI never prints PASS for a fake model', async () => {
   await withFolder(modelFiles(), async (dir) => {
     const { code, out } = await capture([dir], '/');
-    assert.equal(code, 2);
+    assert.equal(code, 1);
     assert.doesNotMatch(out, /\bPASS\b/);
-    assert.match(out, /NOT CHECKED/);
-    assert.match(out, /no check for models yet/);
+    assert.match(out, /WRONG/);
   });
 });
 

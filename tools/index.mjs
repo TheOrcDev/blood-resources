@@ -70,7 +70,7 @@ export async function indexListed(opts) {
             `       Pick one. A taken-down thing keeps its id and nothing else.`,
         );
       }
-      things.push(buildThing(repo, pair, id, rec, read, work));
+      things.push(await buildThing(repo, pair, id, rec, read, work));
     }
     for (const id of listed.gone) {
       things.push({ id, gone: true });
@@ -172,7 +172,7 @@ function stripSecrets(url) {
   return url.replace(/\/\/([^/@]+@)/, '//');
 }
 
-function buildThing(repo, pair, id, rec, read, work) {
+async function buildThing(repo, pair, id, rec, read, work) {
   const commit = resolveCommit(repo, id, rec.commit);
   const folder = path.join(work, id);
   fs.mkdirSync(folder, { recursive: true });
@@ -211,7 +211,9 @@ function buildThing(repo, pair, id, rec, read, work) {
     blobs.set(name, bytes);
   }
 
-  const got = read(folder);
+  // Production read() is async; tests may still pass a sync stub.
+  let got = read(folder);
+  if (got && typeof got.then === 'function') got = await got;
   if (!got || typeof got !== 'object') {
     throw new IndexError(
       `WRONG  things/${id}: read() gave nothing\n` +
