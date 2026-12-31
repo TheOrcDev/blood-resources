@@ -1,0 +1,18 @@
+{
+  "name": "Slipstream lock",
+  "kind": "model",
+  "what": "A square gate frame, about seven metres, for a lock in space.",
+  "maker": "TheOrcDev",
+  "licence": "CC-BY-4.0",
+  "ai": "none",
+  "how": "Shapes with Bloodshot, pictures by starters/art, for Slipstream.",
+  "tags": [
+    "gate",
+    "space",
+    "frame"
+  ],
+  "files": [
+    "lock.glb"
+  ],
+  "from": []
+}

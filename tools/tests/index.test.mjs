@@ -233,6 +233,31 @@ describe('tools/index.mjs', () => {
     assert.ok(!ids.includes('swapped-oak'));
   });
 
+  test('without origin, Vercel Git env still names the GitHub repo', async () => {
+    const repo = makeRepo();
+    git(repo.root, ['remote', 'remove', 'origin']);
+    const out = tmp('blood-idx-out-');
+    const listed = listedFor(repo, { 'changed-pine': pineRecord(repo) }, []);
+    const prevOwner = process.env.VERCEL_GIT_REPO_OWNER;
+    const prevSlug = process.env.VERCEL_GIT_REPO_SLUG;
+    process.env.VERCEL_GIT_REPO_OWNER = 'TheOrcDev';
+    process.env.VERCEL_GIT_REPO_SLUG = 'blood-resources';
+    try {
+      await indexListed({ listed, repo: repo.root, out, read: stubRead });
+    } finally {
+      if (prevOwner === undefined) delete process.env.VERCEL_GIT_REPO_OWNER;
+      else process.env.VERCEL_GIT_REPO_OWNER = prevOwner;
+      if (prevSlug === undefined) delete process.env.VERCEL_GIT_REPO_SLUG;
+      else process.env.VERCEL_GIT_REPO_SLUG = prevSlug;
+    }
+    const index = JSON.parse(fs.readFileSync(path.join(out, 'index.json'), 'utf8'));
+    const pine = index.things.find((t) => t.id === 'changed-pine');
+    assert.match(
+      pine.files[0].url,
+      new RegExp(`/TheOrcDev/blood-resources/${repo.commit1}/things/changed-pine/pine\\.glb$`),
+    );
+  });
+
   test('a thing changed after it was read is taken from its listed commit, never main', async () => {
     const repo = makeRepo();
     const out = tmp('blood-idx-out-');

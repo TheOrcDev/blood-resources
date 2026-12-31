@@ -70,7 +70,7 @@ export async function indexListed(opts) {
             `       Pick one. A taken-down thing keeps its id and nothing else.`,
         );
       }
-      things.push(buildThing(repo, pair, id, rec, read, work));
+      things.push(await buildThing(repo, pair, id, rec, read, work));
     }
     for (const id of listed.gone) {
       things.push({ id, gone: true });
@@ -148,31 +148,49 @@ function loadListed(listedPath) {
   return { things: data.things, gone };
 }
 
+function pairFromUrl(url) {
+  const m = String(url).match(/github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?$/i);
+  return m ? m[1] : null;
+}
+
+function pairFromEnv() {
+  const owner = process.env.VERCEL_GIT_REPO_OWNER;
+  const slug = process.env.VERCEL_GIT_REPO_SLUG;
+  if (owner && slug) return `${owner}/${slug}`;
+  const gh = process.env.GITHUB_REPOSITORY;
+  if (gh && /^[^/]+\/[^/]+$/.test(gh)) return gh;
+  return null;
+}
+
 function githubPair(repo) {
-  let url;
+  let url = '';
   try {
     url = git(repo, ['remote', 'get-url', 'origin']).toString('utf8').trim();
   } catch {
-    throw new IndexError(
-      `Need a GitHub remote named origin in ${repo}.\n` +
-        '       Set origin so file addresses can hold the entry\'s commit, never main.',
-    );
+    url = '';
   }
-  const m = url.match(/github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?$/i);
-  if (!m) {
+  if (url) {
+    const pair = pairFromUrl(url);
+    if (pair) return pair;
     throw new IndexError(
       `The remote origin isn't a GitHub address: ${stripSecrets(url)}\n` +
         '       Point origin at the GitHub repo.',
     );
   }
-  return m[1];
+  const fromEnv = pairFromEnv();
+  if (fromEnv) return fromEnv;
+  throw new IndexError(
+    `Need a GitHub remote named origin in ${repo}.\n` +
+      '       Set origin so file addresses can hold the entry\'s commit, never main.\n' +
+      '       On Vercel, VERCEL_GIT_REPO_OWNER and VERCEL_GIT_REPO_SLUG also work.',
+  );
 }
 
 function stripSecrets(url) {
   return url.replace(/\/\/([^/@]+@)/, '//');
 }
 
-function buildThing(repo, pair, id, rec, read, work) {
+async function buildThing(repo, pair, id, rec, read, work) {
   const commit = resolveCommit(repo, id, rec.commit);
   const folder = path.join(work, id);
   fs.mkdirSync(folder, { recursive: true });
@@ -211,7 +229,9 @@ function buildThing(repo, pair, id, rec, read, work) {
     blobs.set(name, bytes);
   }
 
-  const got = read(folder);
+  // Production read() is async; tests may still pass a sync stub.
+  let got = read(folder);
+  if (got && typeof got.then === 'function') got = await got;
   if (!got || typeof got !== 'object') {
     throw new IndexError(
       `WRONG  things/${id}: read() gave nothing\n` +

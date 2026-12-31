@@ -1,0 +1,6 @@
+{
+  "buildCommand": "node tools/build-site.mjs",
+  "outputDirectory": "out",
+  "installCommand": "echo skip",
+  "framework": null
+}

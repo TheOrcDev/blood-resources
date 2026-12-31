@@ -1,0 +1,18 @@
+{
+  "name": "Slipstream shale",
+  "kind": "model",
+  "what": "A near-belt rock of shale, about two metres, for an asteroid pass.",
+  "maker": "TheOrcDev",
+  "licence": "CC-BY-4.0",
+  "ai": "none",
+  "how": "Shapes with Bloodshot, pictures by starters/art, for Slipstream.",
+  "tags": [
+    "rock",
+    "space",
+    "asteroid"
+  ],
+  "files": [
+    "shale.glb"
+  ],
+  "from": []
+}

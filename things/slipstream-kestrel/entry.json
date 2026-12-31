@@ -1,0 +1,18 @@
+{
+  "name": "Slipstream kestrel",
+  "kind": "model",
+  "what": "A small fighter, about two metres, for near a gate in space.",
+  "maker": "TheOrcDev",
+  "licence": "CC-BY-4.0",
+  "ai": "none",
+  "how": "Shapes with Bloodshot, pictures by starters/art, for Slipstream.",
+  "tags": [
+    "ship",
+    "space",
+    "fighter"
+  ],
+  "files": [
+    "kestrel.glb"
+  ],
+  "from": []
+}
