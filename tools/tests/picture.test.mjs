@@ -1,0 +1,711 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { look, clean } from '../lib/picture.mjs';
+
+const PNG_SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+const CRC_TABLE = new Uint32Array(256);
+for (let n = 0; n < 256; n++) {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  CRC_TABLE[n] = c;
+}
+
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type, data) {
+  const d = Buffer.from(data);
+  const t = Buffer.from(type, 'ascii');
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(d.length);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(Buffer.concat([t, d])));
+  return Buffer.concat([len, t, d, crc]);
+}
+
+function makePng({
+  wide,
+  high,
+  colorType = 2,
+  extra = [],
+  afterIdat = [],
+  after = Buffer.alloc(0),
+  idat = Buffer.from([0x78, 0x01, 0x01, 0x00, 0x00, 0xff, 0xff, 0x00, 0x00, 0x00, 0x01]),
+} = {}) {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(wide, 0);
+  ihdr.writeUInt32BE(high, 4);
+  ihdr[8] = 8;
+  ihdr[9] = colorType;
+  const parts = [PNG_SIG, pngChunk('IHDR', ihdr)];
+  for (const e of extra) {
+    parts.push(typeof e === 'string' ? pngChunk(e, Buffer.alloc(1)) : pngChunk(e.type, e.data));
+  }
+  parts.push(pngChunk('IDAT', idat));
+  for (const e of afterIdat) {
+    parts.push(typeof e === 'string' ? pngChunk(e, Buffer.alloc(1)) : pngChunk(e.type, e.data));
+  }
+  parts.push(pngChunk('IEND', Buffer.alloc(0)));
+  if (after.length) parts.push(after);
+  return Buffer.concat(parts);
+}
+
+function jpegSeg(marker, payload) {
+  const p = Buffer.from(payload);
+  const len = p.length + 2;
+  return Buffer.concat([Buffer.from([0xff, marker, (len >> 8) & 0xff, len & 0xff]), p]);
+}
+
+function makeJpeg({
+  wide,
+  high,
+  beforeSos = [],
+  after = Buffer.alloc(0),
+} = {}) {
+  const app0 = Buffer.from([
+    0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00,
+  ]);
+  const sof = Buffer.from([
+    8,
+    (high >> 8) & 0xff,
+    high & 0xff,
+    (wide >> 8) & 0xff,
+    wide & 0xff,
+    1,
+    1,
+    0x11,
+    0,
+  ]);
+  const dqt = Buffer.concat([Buffer.from([0]), Buffer.alloc(64, 1)]);
+  const dht = Buffer.concat([Buffer.from([0]), Buffer.alloc(16, 0)]);
+  const sos = Buffer.from([1, 1, 0, 0, 0x3f, 0]);
+  return Buffer.concat([
+    Buffer.from([0xff, 0xd8]),
+    jpegSeg(0xe0, app0),
+    jpegSeg(0xdb, dqt),
+    jpegSeg(0xc0, sof),
+    jpegSeg(0xc4, dht),
+    ...beforeSos,
+    jpegSeg(0xda, sos),
+    Buffer.from([0xff, 0xd9]),
+    after,
+  ]);
+}
+
+function jpegWithBytes(total, { wide = 8, high = 8 } = {}) {
+  const head = makeJpeg({ wide, high });
+  const out = Buffer.alloc(total);
+  head.copy(out, 0, 0, head.length - 2);
+  out[total - 2] = 0xff;
+  out[total - 1] = 0xd9;
+  return out;
+}
+
+function makeExif({ orientation = 1, gps = false } = {}) {
+  const entries = gps ? 2 : 1;
+  const buf = Buffer.alloc(8 + 2 + entries * 12 + 4);
+  buf[0] = 0x49;
+  buf[1] = 0x49;
+  buf.writeUInt16LE(42, 2);
+  buf.writeUInt32LE(8, 4);
+  buf.writeUInt16LE(entries, 8);
+  buf.writeUInt16LE(0x0112, 10);
+  buf.writeUInt16LE(3, 12);
+  buf.writeUInt32LE(1, 14);
+  buf.writeUInt16LE(orientation, 18);
+  if (gps) {
+    buf.writeUInt16LE(0x8825, 22);
+    buf.writeUInt16LE(4, 24);
+    buf.writeUInt32LE(1, 26);
+    buf.writeUInt32LE(8 + 2 + entries * 12 + 4, 30);
+  }
+  return Buffer.concat([Buffer.from([0x45, 0x78, 0x69, 0x66, 0x00, 0x00]), buf]);
+}
+
+function iccApp2(profile, seq = 1, total = 1) {
+  const head = Buffer.concat([
+    Buffer.from('ICC_PROFILE\0', 'latin1'),
+    Buffer.from([seq, total]),
+  ]);
+  return jpegSeg(0xe2, Buffer.concat([head, profile]));
+}
+
+function webpChunk(type, data) {
+  const d = Buffer.from(data);
+  const h = Buffer.alloc(8);
+  h.write(type.padEnd(4, ' '), 0, 4, 'ascii');
+  h.writeUInt32LE(d.length, 4);
+  if (d.length & 1) return Buffer.concat([h, d, Buffer.from([0])]);
+  return Buffer.concat([h, d]);
+}
+
+function vp8Payload(wide, high) {
+  const d = Buffer.alloc(10);
+  d[3] = 0x9d;
+  d[4] = 0x01;
+  d[5] = 0x2a;
+  d.writeUInt16LE(wide & 0x3fff, 6);
+  d.writeUInt16LE(high & 0x3fff, 8);
+  return d;
+}
+
+function vp8xPayload(wide, high, flags) {
+  const d = Buffer.alloc(10);
+  d[0] = flags;
+  const wm = wide - 1;
+  const hm = high - 1;
+  d[4] = wm & 0xff;
+  d[5] = (wm >> 8) & 0xff;
+  d[6] = (wm >> 16) & 0xff;
+  d[7] = hm & 0xff;
+  d[8] = (hm >> 8) & 0xff;
+  d[9] = (hm >> 16) & 0xff;
+  return d;
+}
+
+function makeWebp({ wide, high, chunks, after = Buffer.alloc(0) } = {}) {
+  const body = chunks
+    ? Buffer.concat(chunks)
+    : webpChunk('VP8 ', vp8Payload(wide, high));
+  const riff = Buffer.alloc(12);
+  riff.write('RIFF', 0);
+  riff.writeUInt32LE(4 + body.length, 4);
+  riff.write('WEBP', 8);
+  return Buffer.concat([riff, body, after]);
+}
+
+function thing(bytes, name) {
+  return look(bytes, name, { kind: 'picture', role: 'thing' });
+}
+
+function preview(bytes, name) {
+  return look(bytes, name, { kind: 'model', role: 'preview' });
+}
+
+function inside(bytes, name) {
+  return look(bytes, name, { kind: 'model', role: 'inside' });
+}
+
+function whats(r) {
+  return r.problems.map((p) => p.what).join('\n');
+}
+
+function has(r, re) {
+  assert.ok(
+    r.problems.some((p) => re.test(p.what)),
+    `expected a problem matching ${re} in:\n${whats(r)}`,
+  );
+}
+
+function noProblems(r) {
+  assert.equal(r.problems.length, 0, whats(r));
+  for (const p of r.problems) assert.ok(p.fix);
+}
+
+function allHaveFix(r) {
+  for (const p of r.problems) {
+    assert.equal(typeof p.what, 'string');
+    assert.equal(typeof p.fix, 'string');
+    assert.ok(p.what.length);
+    assert.ok(p.fix.length);
+  }
+}
+
+test('a good PNG thing', () => {
+  const bytes = makePng({ wide: 8, high: 8 });
+  const r = thing(bytes, 'stone.png');
+  noProblems(r);
+  assert.equal(r.facts.wide, 8);
+  assert.equal(r.facts.high, 8);
+  assert.equal(r.facts.clear, false);
+  assert.deepEqual(r.looks, []);
+});
+
+test('a good JPEG thing', () => {
+  const bytes = makeJpeg({ wide: 16, high: 12 });
+  const r = thing(bytes, 'stone.jpg');
+  noProblems(r);
+  assert.equal(r.facts.wide, 16);
+  assert.equal(r.facts.high, 12);
+  assert.equal(r.facts.clear, false);
+});
+
+test('a good PNG preview', () => {
+  const bytes = makePng({ wide: 640, high: 480 });
+  const r = preview(bytes, 'preview.png');
+  noProblems(r);
+  assert.equal(r.facts.wide, 640);
+  assert.equal(r.facts.high, 480);
+});
+
+test('a good JPEG preview', () => {
+  const bytes = makeJpeg({ wide: 1280, high: 960 });
+  const r = preview(bytes, 'preview.jpg');
+  noProblems(r);
+  assert.equal(r.facts.wide, 1280);
+  assert.equal(r.facts.high, 960);
+});
+
+test('a good WebP preview', () => {
+  const bytes = makeWebp({ wide: 640, high: 480 });
+  const r = preview(bytes, 'preview.webp');
+  noProblems(r);
+  assert.equal(r.facts.wide, 640);
+  assert.equal(r.facts.high, 480);
+  assert.equal(r.facts.clear, false);
+});
+
+test('PNG and JPEG for things and for previews, WebP for previews alone', () => {
+  noProblems(thing(makePng({ wide: 32, high: 32 }), 'a.png'));
+  noProblems(thing(makeJpeg({ wide: 32, high: 32 }), 'a.jpg'));
+  noProblems(preview(makePng({ wide: 800, high: 600 }), 'preview.png'));
+  noProblems(preview(makeJpeg({ wide: 800, high: 600 }), 'preview.jpg'));
+  noProblems(preview(makeWebp({ wide: 800, high: 600 }), 'preview.webp'));
+
+  const webp = makeWebp({ wide: 32, high: 32 });
+  const asThing = thing(webp, 'a.webp');
+  has(asThing, /WebP is only for a preview/);
+  allHaveFix(asThing);
+
+  const asInside = inside(webp, 'tex.webp');
+  has(asInside, /WebP is only for a preview/);
+  allHaveFix(asInside);
+
+  noProblems(inside(makePng({ wide: 64, high: 64 }), 'tex.png'));
+  noProblems(inside(makeJpeg({ wide: 64, high: 64 }), 'tex.jpg'));
+});
+
+test('it tells the type by what is inside, and says so when the name says something else', () => {
+  const png = makePng({ wide: 8, high: 8 });
+  const jpeg = makeJpeg({ wide: 8, high: 8 });
+  const webp = makeWebp({ wide: 640, high: 480 });
+
+  const a = thing(png, 'stone.jpg');
+  has(a, /stone\.jpg/);
+  has(a, /PNG/);
+  allHaveFix(a);
+
+  const b = thing(jpeg, 'stone.png');
+  has(b, /stone\.png/);
+  has(b, /JPEG/);
+  allHaveFix(b);
+
+  const c = preview(webp, 'preview.jpg');
+  has(c, /preview\.jpg/);
+  has(c, /WebP/);
+  allHaveFix(c);
+
+  const unknown = thing(Buffer.from('hello'), 'a.png');
+  has(unknown, /not a PNG, JPEG or WebP/);
+  allHaveFix(unknown);
+});
+
+test('it refuses more than 4096 a side', () => {
+  const r = thing(makePng({ wide: 4097, high: 10 }), 'big.png');
+  has(r, /4097 by 10/);
+  has(r, /4096/);
+  allHaveFix(r);
+  assert.equal(r.facts.wide, 4097);
+  noProblems(thing(makePng({ wide: 4096, high: 4096 }), 'ok.png'));
+});
+
+test('it refuses more than 2048 a side for the role inside', () => {
+  const r = inside(makeJpeg({ wide: 2049, high: 8 }), 'tex.jpg');
+  has(r, /2049 by 8/);
+  has(r, /2048/);
+  has(r, /in a model/);
+  allHaveFix(r);
+  noProblems(inside(makeJpeg({ wide: 2048, high: 2048 }), 'tex.jpg'));
+  noProblems(inside(makePng({ wide: 2048, high: 1 }), 'tex.png'));
+});
+
+test('it refuses a preview that is not four to three', () => {
+  const r = preview(makePng({ wide: 800, high: 800 }), 'preview.png');
+  has(r, /800 by 800/);
+  has(r, /four wide to three high/);
+  allHaveFix(r);
+  noProblems(preview(makePng({ wide: 640, high: 480 }), 'preview.png'));
+});
+
+test('it refuses a preview not 640 to 1280 wide', () => {
+  const small = preview(makeJpeg({ wide: 636, high: 477 }), 'preview.jpg');
+  has(small, /636 wide/);
+  has(small, /640 to 1280/);
+  allHaveFix(small);
+
+  const big = preview(makeJpeg({ wide: 1284, high: 963 }), 'preview.jpg');
+  has(big, /1284 wide/);
+  allHaveFix(big);
+});
+
+test('it refuses a preview over 300 KB', () => {
+  const bytes = makePng({
+    wide: 640,
+    high: 480,
+    idat: Buffer.alloc(300 * 1024),
+  });
+  assert.ok(bytes.length > 300 * 1024);
+  const r = preview(bytes, 'preview.png');
+  has(r, /300 KB is the limit/);
+  allHaveFix(r);
+});
+
+test('only named PNG parts may be there', () => {
+  const bad = thing(
+    makePng({
+      wide: 8,
+      high: 8,
+      extra: [{ type: 'tEXt', data: Buffer.from('title\0hi') }],
+    }),
+    'a.png',
+  );
+  has(bad, /comment/);
+  allHaveFix(bad);
+
+  const exif = thing(
+    makePng({
+      wide: 8,
+      high: 8,
+      extra: [{ type: 'eXIf', data: makeExif() }],
+    }),
+    'a.png',
+  );
+  has(exif, /camera data/);
+
+  const allowed = makePng({
+    wide: 8,
+    high: 8,
+    extra: [
+      { type: 'gAMA', data: Buffer.from([0, 0, 0xb1, 0x8f]) },
+      { type: 'sRGB', data: Buffer.from([0]) },
+      { type: 'pHYs', data: Buffer.from([0, 0, 0x0b, 0x13, 0, 0, 0x0b, 0x13, 1]) },
+      { type: 'cHRM', data: Buffer.alloc(32) },
+      {
+        type: 'iCCP',
+        data: Buffer.concat([Buffer.from('ICC\0'), Buffer.from([0]), Buffer.alloc(8)]),
+      },
+    ],
+  });
+  noProblems(thing(allowed, 'a.png'));
+});
+
+test('PNG tRNS means the picture can be seen through', () => {
+  const r = thing(
+    makePng({
+      wide: 8,
+      high: 8,
+      extra: [{ type: 'tRNS', data: Buffer.from([0, 0]) }],
+    }),
+    'a.png',
+  );
+  noProblems(r);
+  assert.equal(r.facts.clear, true);
+
+  const rgba = thing(makePng({ wide: 8, high: 8, colorType: 6 }), 'a.png');
+  noProblems(rgba);
+  assert.equal(rgba.facts.clear, true);
+});
+
+test('only named JPEG parts may be there', () => {
+  const com = thing(
+    makeJpeg({
+      wide: 8,
+      high: 8,
+      beforeSos: [jpegSeg(0xfe, Buffer.from('hi'))],
+    }),
+    'a.jpg',
+  );
+  has(com, /comment/);
+  allHaveFix(com);
+
+  const app1 = thing(
+    makeJpeg({
+      wide: 8,
+      high: 8,
+      beforeSos: [jpegSeg(0xe1, makeExif())],
+    }),
+    'a.jpg',
+  );
+  has(app1, /camera data/);
+
+  const place = thing(
+    makeJpeg({
+      wide: 8,
+      high: 8,
+      beforeSos: [jpegSeg(0xe1, makeExif({ gps: true }))],
+    }),
+    'a.jpg',
+  );
+  has(place, /place/);
+
+  const adobe = Buffer.from([
+    0x41, 0x64, 0x6f, 0x62, 0x65, 0x00, 0x64, 0x00, 0x00, 0x00, 0x00, 0x00,
+  ]);
+  const ok = makeJpeg({
+    wide: 8,
+    high: 8,
+    beforeSos: [iccApp2(Buffer.alloc(32)), jpegSeg(0xee, adobe)],
+  });
+  noProblems(thing(ok, 'a.jpg'));
+});
+
+test('only named WebP parts may be there', () => {
+  const bad = preview(
+    makeWebp({
+      wide: 640,
+      high: 480,
+      chunks: [
+        webpChunk('VP8X', vp8xPayload(640, 480, 0x08)),
+        webpChunk('VP8 ', vp8Payload(640, 480)),
+        webpChunk('EXIF', makeExif()),
+      ],
+    }),
+    'preview.webp',
+  );
+  has(bad, /camera data/);
+  allHaveFix(bad);
+
+  const xmp = preview(
+    makeWebp({
+      wide: 640,
+      high: 480,
+      chunks: [
+        webpChunk('VP8X', vp8xPayload(640, 480, 0x04)),
+        webpChunk('VP8 ', vp8Payload(640, 480)),
+        webpChunk('XMP ', Buffer.from('<x/>')),
+      ],
+    }),
+    'preview.webp',
+  );
+  has(xmp, /extra words/);
+
+  const ok = preview(
+    makeWebp({
+      wide: 640,
+      high: 480,
+      chunks: [
+        webpChunk('VP8X', vp8xPayload(640, 480, 0x30)),
+        webpChunk('ICCP', Buffer.alloc(8)),
+        webpChunk('ALPH', Buffer.alloc(4)),
+        webpChunk('VP8 ', vp8Payload(640, 480)),
+      ],
+    }),
+    'preview.webp',
+  );
+  noProblems(ok);
+  assert.equal(ok.facts.clear, true);
+});
+
+test('a colour profile has at most 64 KB', () => {
+  const png = thing(
+    makePng({
+      wide: 8,
+      high: 8,
+      extra: [
+        {
+          type: 'iCCP',
+          data: Buffer.concat([
+            Buffer.from('ICC\0'),
+            Buffer.from([0]),
+            Buffer.alloc(64 * 1024 + 1),
+          ]),
+        },
+      ],
+    }),
+    'a.png',
+  );
+  has(png, /colour profile/);
+  has(png, /64 KB/);
+  allHaveFix(png);
+
+  const pngOk = thing(
+    makePng({
+      wide: 8,
+      high: 8,
+      extra: [
+        {
+          type: 'iCCP',
+          data: Buffer.concat([
+            Buffer.from('ICC\0'),
+            Buffer.from([0]),
+            Buffer.alloc(64 * 1024),
+          ]),
+        },
+      ],
+    }),
+    'a.png',
+  );
+  noProblems(pngOk);
+
+  const jpeg = thing(
+    makeJpeg({
+      wide: 8,
+      high: 8,
+      beforeSos: [
+        iccApp2(Buffer.alloc(40000), 1, 2),
+        iccApp2(Buffer.alloc(30000), 2, 2),
+      ],
+    }),
+    'a.jpg',
+  );
+  has(jpeg, /colour profile/);
+
+  const webp = preview(
+    makeWebp({
+      wide: 640,
+      high: 480,
+      chunks: [
+        webpChunk('VP8X', vp8xPayload(640, 480, 0x20)),
+        webpChunk('ICCP', Buffer.alloc(64 * 1024 + 1)),
+        webpChunk('VP8 ', vp8Payload(640, 480)),
+      ],
+    }),
+    'preview.webp',
+  );
+  has(webp, /colour profile/);
+});
+
+test('clean takes out a place, camera data and comments', () => {
+  const png = makePng({
+    wide: 8,
+    high: 8,
+    extra: [{ type: 'tEXt', data: Buffer.from('Comment\0hi') }],
+  });
+  has(thing(png, 'a.png'), /comment/);
+  const pngOut = clean(png);
+  assert.ok(pngOut.removed.includes('a comment'));
+  noProblems(thing(pngOut.bytes, 'a.png'));
+
+  const jpeg = makeJpeg({
+    wide: 8,
+    high: 8,
+    beforeSos: [
+      jpegSeg(0xe1, makeExif({ orientation: 1, gps: true })),
+      jpegSeg(0xfe, Buffer.from('hi')),
+    ],
+  });
+  has(thing(jpeg, 'a.jpg'), /camera data/);
+  has(thing(jpeg, 'a.jpg'), /place/);
+  const jpegOut = clean(jpeg);
+  assert.ok(jpegOut.removed.includes('camera data'));
+  assert.ok(jpegOut.removed.includes('a comment'));
+  assert.equal(jpegOut.left.length, 0);
+  noProblems(thing(jpegOut.bytes, 'a.jpg'));
+
+  const webp = makeWebp({
+    wide: 640,
+    high: 480,
+    chunks: [
+      webpChunk('VP8X', vp8xPayload(640, 480, 0x08)),
+      webpChunk('VP8 ', vp8Payload(640, 480)),
+      webpChunk('EXIF', makeExif({ orientation: 1 })),
+    ],
+  });
+  has(preview(webp, 'preview.webp'), /camera data/);
+  const webpOut = clean(webp);
+  assert.ok(webpOut.removed.includes('camera data'));
+  noProblems(preview(webpOut.bytes, 'preview.webp'));
+});
+
+test('clean leaves JPEG camera data when it says which way up the picture is', () => {
+  const jpeg = makeJpeg({
+    wide: 8,
+    high: 8,
+    beforeSos: [jpegSeg(0xe1, makeExif({ orientation: 6 }))],
+  });
+  has(thing(jpeg, 'a.jpg'), /camera data/);
+  const out = clean(jpeg);
+  assert.ok(out.left.some((x) => /way up/.test(x)));
+  assert.ok(!out.removed.includes('camera data'));
+  has(thing(out.bytes, 'a.jpg'), /camera data/);
+});
+
+test('it refuses bytes after the end', () => {
+  const png = makePng({ wide: 8, high: 8, after: Buffer.from('TAIL') });
+  has(thing(png, 'a.png'), /after the end/);
+  allHaveFix(thing(png, 'a.png'));
+  const pngOut = clean(png);
+  assert.ok(pngOut.removed.includes('bytes after the end'));
+  noProblems(thing(pngOut.bytes, 'a.png'));
+
+  const jpeg = makeJpeg({ wide: 8, high: 8, after: Buffer.from([0, 1, 2, 3]) });
+  has(thing(jpeg, 'a.jpg'), /after the end/);
+  const jpegOut = clean(jpeg);
+  noProblems(thing(jpegOut.bytes, 'a.jpg'));
+
+  const webp = makeWebp({
+    wide: 640,
+    high: 480,
+    after: Buffer.from('xxxx'),
+  });
+  has(preview(webp, 'preview.webp'), /after the end/);
+  const webpOut = clean(webp);
+  noProblems(preview(webpOut.bytes, 'preview.webp'));
+});
+
+test('it refuses pictures that move', () => {
+  const apng = makePng({
+    wide: 8,
+    high: 8,
+    extra: [{ type: 'acTL', data: Buffer.from([0, 0, 0, 2, 0, 0, 0, 0]) }],
+  });
+  has(thing(apng, 'a.png'), /moves/);
+  allHaveFix(thing(apng, 'a.png'));
+
+  const webp = makeWebp({
+    wide: 640,
+    high: 480,
+    chunks: [
+      webpChunk('VP8X', vp8xPayload(640, 480, 0x02)),
+      webpChunk('ANIM', Buffer.alloc(6)),
+      webpChunk('ANMF', Buffer.alloc(16)),
+      webpChunk('VP8 ', vp8Payload(640, 480)),
+    ],
+  });
+  has(preview(webp, 'preview.webp'), /moves/);
+  const left = clean(webp);
+  assert.ok(left.left.some((x) => /moving/.test(x)));
+});
+
+test('it does not unpack a picture that claims a huge size', () => {
+  const t0 = Date.now();
+  const bytes = makePng({ wide: 1_000_000_000, high: 1_000_000_000 });
+  const r = thing(bytes, 'huge.png');
+  assert.ok(Date.now() - t0 < 1000);
+  assert.equal(r.facts.wide, 1_000_000_000);
+  has(r, /4096/);
+});
+
+test('it does not trust a length in the file', () => {
+  const b = Buffer.alloc(20);
+  PNG_SIG.copy(b, 0);
+  b.writeUInt32BE(0xfffffff0, 8);
+  b.write('IHDR', 12);
+  assert.doesNotThrow(() => thing(b, 'x.png'));
+  const r = thing(b, 'x.png');
+  has(r, /longer than the file|cut off|no PNG header|no picture data/i);
+  allHaveFix(r);
+});
+
+test('it refuses a thing over 4 MB', () => {
+  const bytes = jpegWithBytes(4 * 1024 * 1024 + 1);
+  const r = thing(bytes, 'big.jpg');
+  has(r, /4 MB is the limit/);
+  allHaveFix(r);
+});
+
+test('clean does not make the picture anew', () => {
+  const idat = Buffer.from([9, 8, 7, 6, 5, 4, 3, 2]);
+  const bytes = makePng({
+    wide: 8,
+    high: 8,
+    extra: [{ type: 'tEXt', data: Buffer.from('k\0v') }],
+    idat,
+  });
+  const out = clean(bytes);
+  const again = makePng({ wide: 8, high: 8, idat });
+  assert.deepEqual(Buffer.from(out.bytes), again);
+});
