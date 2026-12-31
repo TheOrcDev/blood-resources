@@ -50,7 +50,11 @@ function byteRange(header, size) {
   let start = m[1] === "" ? NaN : Number(m[1]);
   let end = m[2] === "" ? NaN : Number(m[2]);
   if (!Number.isInteger(start) && !Number.isInteger(end)) return null;
-  if (!Number.isInteger(start)) start = size - end;
+  if (!Number.isInteger(start)) {
+    // "bytes=-10" asks for the last ten.
+    start = Math.max(0, size - end);
+    end = size - 1;
+  }
   if (!Number.isInteger(end)) end = size - 1;
   if (start < 0 || end < start || start >= size) return null;
   if (end >= size) end = size - 1;
@@ -116,6 +120,10 @@ export function createServer(dir) {
         }
         headers["Content-Length"] = end - start + 1;
         res.writeHead(status, headers);
+        if (st.size === 0) {
+          res.end();
+          return;
+        }
         const stream = fs.createReadStream(realFile, { start, end });
         stream.on("error", () => {
           if (!res.headersSent) {
