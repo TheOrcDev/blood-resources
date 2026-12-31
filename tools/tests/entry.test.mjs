@@ -553,7 +553,8 @@ test('only folders in things/ are entries; README.md is passed over', async () =
     const { out, code } = await capture([], repo);
     assert.equal(code, 1);
     assert.match(out, /1 entry/);
-    assert.doesNotMatch(out, /README/);
+    assert.match(out, /things\/notes\.txt: it is no folder/);
+    assert.doesNotMatch(out, /things\/README/);
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
@@ -605,7 +606,8 @@ test('--json prints the same shape as read', async () => {
   await withFolder(modelFiles(), async (dir) => {
     const { code, out } = await capture([dir, '--json'], '/');
     const body = JSON.parse(out);
-    assert.ok(body.entry);
+    // The model in it is a made-up one, so the entry is refused and not handed on.
+    assert.equal(body.entry, null);
     assert.ok(Array.isArray(body.files));
     assert.ok(Array.isArray(body.problems));
     assert.equal(typeof code, 'number');

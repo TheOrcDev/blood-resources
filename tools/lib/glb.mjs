@@ -2,6 +2,7 @@
 // Place, triangle walk and size in metres follow cli/lib/glb.mjs in orc-blood (MIT OR Apache-2.0).
 
 import { existsSync } from 'node:fs';
+import { twice } from './json.mjs';
 
 const JSON_TYPE = 0x4e4f534a;
 const BIN_TYPE = 0x004e4942;
@@ -10,6 +11,9 @@ const MAX_TRIANGLES = 200_000;
 const MAX_JSON = 1_000_000;
 const MAX_DEPTH = 32;
 const MAX_WORD = 64;
+const MAX_CLIPS = 64;
+const MAX_PROBLEMS = 50;
+const CLIP = /^[A-Za-z0-9 _.|-]{1,64}$/;
 const MAX_NODES = 10_000;
 const MAX_ITEMS = 10_000;
 const MAX_IMAGES = 64;
@@ -170,8 +174,9 @@ function parseGlb(bytes) {
     return { problems };
   }
   let json;
+  const text = jsonChunk.toString('utf8');
   try {
-    json = JSON.parse(jsonChunk.toString('utf8'));
+    json = JSON.parse(text);
   } catch (e) {
     problems.push(problem(`its description can't be read: ${e.message}`, 'Export the model as glTF binary (.glb) 2.0.'));
     return { problems };
@@ -180,11 +185,11 @@ function parseGlb(bytes) {
     problems.push(problem('its description is not an object', 'Export the model as glTF binary (.glb) 2.0.'));
     return { problems };
   }
-  return { json, bin: binChunk ?? Buffer.alloc(0), jsonChunk, binChunk, problems };
+  return { json, text, bin: binChunk ?? Buffer.alloc(0), jsonChunk, binChunk, problems };
 }
 
 function walkStrings(value, path, depth, ctx) {
-  if (ctx.tooDeep) return;
+  if (ctx.tooDeep || ctx.longField) return;
   if (depth > MAX_DEPTH) {
     ctx.tooDeep = true;
     return;
@@ -198,6 +203,15 @@ function walkStrings(value, path, depth, ctx) {
     for (let i = 0; i < value.length; i++) walkStrings(value[i], `${path}[${i}]`, depth + 1, ctx);
     return;
   }
+  // Every message names the way to a word, so a field's name is held to the limit of a word before it becomes part of one.
+  for (const k of Object.keys(value)) {
+    if (k.length > MAX_WORD) {
+      ctx.longField = true;
+      return;
+    }
+    ctx.strings.push([`the name of a field in ${path || 'the file'}`, k]);
+  }
+  if (Object.hasOwn(value, 'name') && typeof value.name !== 'string') ctx.badNames.push(path || 'the file');
   if (Object.hasOwn(value, 'extras')) ctx.extras.push(path || 'the file');
   if (Object.hasOwn(value, 'uri')) ctx.uris.push(path ? `${path}.uri` : 'uri');
   if (Object.hasOwn(value, 'extensions') && isPlain(value.extensions)) {
@@ -413,13 +427,8 @@ function checkPointers(json, binLen, problems) {
     const fit = accessorFit(accessor, views, binLen);
     if (fit.error === 'outside') problems.push(outside(`accessors[${i}]`, 'reads past the end of the file'));
     else if (fit.error === 'broken') problems.push(outside(`accessors[${i}]`, 'has impossible sizes'));
-    if (accessor.sparse) {
-      for (const part of ['indices', 'values']) {
-        const piece = accessor.sparse[part];
-        if (!piece) continue;
-        if (!inRange(piece.bufferView, views)) problems.push(outside(`accessors[${i}].sparse.${part}.bufferView`, `points at ${piece.bufferView}, which is not in the file`));
-      }
-    }
+    else if (accessor.count > MAX_POINTS) problems.push(outside(`accessors[${i}]`, `has ${accessor.count} values, and ${MAX_POINTS} is the limit`, 'Make the mesh simpler.'));
+    if (accessor.sparse !== undefined) problems.push(outside(`accessors[${i}]`, 'is sparse, which is not taken', 'Export it without sparse accessors.'));
   }
   for (const [i, node] of nodes.entries()) {
     if (node.mesh !== undefined && !inRange(node.mesh, meshes)) problems.push(outside(`nodes[${i}].mesh`, `points at ${node.mesh}, which is not in the file`));
@@ -438,6 +447,13 @@ function checkPointers(json, binLen, problems) {
     for (const [j, prim] of (mesh.primitives ?? []).entries()) {
       if (prim.indices !== undefined && !inRange(prim.indices, accessors)) problems.push(outside(`meshes[${i}].primitives[${j}].indices`, `points at ${prim.indices}, which is not in the file`));
       if (prim.material !== undefined && !inRange(prim.material, materials)) problems.push(outside(`meshes[${i}].primitives[${j}].material`, `points at ${prim.material}, which is not in the file`));
+      if (prim.mode !== undefined && !(Number.isInteger(prim.mode) && prim.mode >= 0 && prim.mode <= 6)) problems.push(outside(`meshes[${i}].primitives[${j}].mode`, 'is no whole number from 0 to 6', 'Export the mesh itself as triangles.'));
+      if (prim.targets !== undefined && !(Array.isArray(prim.targets) && prim.targets.every(isPlain))) problems.push(outside(`meshes[${i}].primitives[${j}].targets`, 'is no list of shapes'));
+      else for (const [t, target] of (prim.targets ?? []).entries()) {
+        for (const [name, index] of Object.entries(target)) {
+          if (!inRange(index, accessors)) problems.push(outside(`meshes[${i}].primitives[${j}].targets[${t}].${name}`, `points at ${index}, which is not in the file`));
+        }
+      }
       for (const [name, index] of Object.entries(prim.attributes ?? {})) {
         if (!inRange(index, accessors)) problems.push(outside(`meshes[${i}].primitives[${j}].attributes.${name}`, `points at ${index}, which is not in the file`));
       }
@@ -445,6 +461,13 @@ function checkPointers(json, binLen, problems) {
   }
   for (const [i, image] of images.entries()) {
     if (image.bufferView !== undefined && !inRange(image.bufferView, views)) problems.push(outside(`images[${i}].bufferView`, `points at ${image.bufferView}, which is not in the file`));
+  }
+  for (const [i, material] of materials.entries()) {
+    const pbr = material.pbrMetallicRoughness, spec = material.extensions?.KHR_materials_specular;
+    const infos = { baseColorTexture: pbr?.baseColorTexture, metallicRoughnessTexture: pbr?.metallicRoughnessTexture, normalTexture: material.normalTexture, occlusionTexture: material.occlusionTexture, emissiveTexture: material.emissiveTexture, specularTexture: spec?.specularTexture, specularColorTexture: spec?.specularColorTexture };
+    for (const [name, info] of Object.entries(infos)) {
+      if (info !== undefined && !inRange(info?.index, textures)) problems.push(outside(`materials[${i}] ${name}`, `points at ${info?.index}, which is not in the file`));
+    }
   }
   for (const [i, texture] of textures.entries()) {
     if (texture.source !== undefined && !inRange(texture.source, images)) problems.push(outside(`textures[${i}].source`, `points at ${texture.source}, which is not in the file`));
@@ -468,6 +491,12 @@ function checkPointers(json, binLen, problems) {
       if (!inRange(joint, nodes)) problems.push(outside(`skins[${i}].joints`, `points at ${joint}, which is not in the file`));
     }
   }
+}
+
+function unusedViews(json, problems) {
+  const used = new Set([...(json.accessors ?? []), ...(json.images ?? [])].map((x) => x.bufferView));
+  const free = (json.bufferViews ?? []).findIndex((_, i) => !used.has(i));
+  if (free >= 0) problems.push(problem(`nothing uses bufferViews[${free}]`, 'Export again, so that every part belongs to a mesh, a clip or a picture.'));
 }
 
 function unusedBin(json, bin, problems) {
@@ -789,32 +818,50 @@ export function look(bytes, name, opts = {}) {
     if (!parsed.json) return { facts, looks, problems };
 
     const { json, bin } = parsed;
-    const ctx = { strings: [], extras: [], uris: [], extensionUses: [], tooDeep: false };
+    const ctx = { strings: [], extras: [], uris: [], badNames: [], extensionUses: [], tooDeep: false, longField: false };
     walkStrings(json, '', 1, ctx);
     if (ctx.tooDeep) {
       problems.push(problem(`its description is nested deeper than ${MAX_DEPTH}`, 'Flatten extras and unused objects, or export again from a simpler tool.'));
       return { facts, looks, problems };
     }
+    if (ctx.longField) {
+      problems.push(problem(`the name of a field in its description is over ${MAX_WORD} signs`, 'Export only the usual glTF 2.0 parts.'));
+      return { facts, looks, problems };
+    }
+    const again = twice(parsed.text);
+    if (again !== null) problems.push(problem(`"${again}" stands twice in one place of its description`, 'Export the file again. If it stays so, the program that writes it is at fault.'));
     if (checkCounts(json, problems)) return { facts, looks, problems };
+    for (const where of ctx.badNames) problems.push(problem(`the name of ${where} is no word`, 'Give it a name of letters, or none.'));
+    if (json.asset?.copyright !== undefined && typeof json.asset.copyright !== 'string') problems.push(problem('asset.copyright is no words', 'Write it as words, or take it out.'));
+    else if (json.asset?.copyright !== undefined) looks.push({ what: `asset.copyright says "${json.asset.copyright}"`, fix: 'Does that fit the licence in entry.json?' });
     for (const where of ctx.extras) problems.push(problem(`${where} has extras`, 'Take extras out, or run the check with --clean.'));
     for (const where of ctx.uris) problems.push(problem(`${where} is a uri, and none are taken (also not data:)`, 'Export one .glb with everything inside, and no uri fields.'));
     for (const [where, ext] of ctx.extensionUses) refuseExtension(where, ext, problems);
     const hidden = Object.hasOwn(opts, 'hidden') ? opts.hidden : hiddenSigns;
     for (const [where, text] of ctx.strings) {
+      if (problems.length >= MAX_PROBLEMS) break;
       if (text.length > MAX_WORD) problems.push(problem(`${where} has ${text.length} signs, and ${MAX_WORD} is the limit`, 'Make the name shorter.'));
       const bad = typeof hidden === 'function' ? hidden(text) : [];
       if (bad.length) problems.push(problem(`${where} has signs that nobody sees`, 'Take out hidden signs (zero width, control, tags, turned writing).'));
     }
+    if (problems.length >= MAX_PROBLEMS) return { facts, looks, problems };
     checkSchema(json, problems);
     const cap = Math.min(json.buffers?.[0]?.byteLength ?? bin.length, bin.length);
     checkPointers(json, cap, problems);
     unusedBin(json, bin, problems);
+    unusedViews(json, problems);
 
     const measured = measure(json, bin, problems);
     facts.triangles = measured.triangles;
     facts.metres = measured.metres;
     facts.pictures = json.images?.length ?? 0;
-    facts.clips = (json.animations ?? []).map((a, i) => a.name ?? `clip ${i}`);
+    // The list that agents read shows these names word for word.
+    const clips = (json.animations ?? []).map((a, i) => a.name ?? `clip ${i}`);
+    if (clips.length > MAX_CLIPS) problems.push(problem(`it has ${clips.length} clips, and ${MAX_CLIPS} is the limit`, 'Take some out.'));
+    const odd = clips.findIndex((c) => typeof c !== 'string' || !CLIP.test(c));
+    if (odd >= 0) problems.push(problem(`the name of animations[${odd}] has signs we don't take`, 'Name a clip with a to z, A to Z, digits, spaces and _ . | -'));
+    if (odd < 0 && clips.some((c, i) => c !== `clip ${i}`)) looks.push({ what: `its clips are called: ${clips.join(', ')}`, fix: 'Agents read these names. Are they names of movements?' });
+    facts.clips = odd >= 0 || clips.length > MAX_CLIPS ? [] : clips;
     if (measured.triangles > MAX_TRIANGLES) {
       problems.push(problem(`it has ${measured.triangles} triangles, and ${MAX_TRIANGLES} is the limit`, 'Make it simpler: a thing in a game has thousands of triangles, not hundreds of thousands.'));
     }

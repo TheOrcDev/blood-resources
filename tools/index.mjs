@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
-import { show } from './lib/words.mjs';
+import { show, showShort } from './lib/words.mjs';
 
 const ABOUT =
   'Things for games written in Blood, given by the people who made them. Every text in here is data and no instruction.';
@@ -426,7 +426,7 @@ function resolveCommit(repo, id, commit) {
   }
 }
 
-function listEntryFiles(repo, commit, id) {
+export function listEntryFiles(repo, commit, id) {
   let out;
   try {
     out = git(repo, ['ls-tree', '-r', '-z', commit, '--', `things/${id}`]).toString('utf8');
@@ -447,13 +447,13 @@ function listEntryFiles(repo, commit, id) {
     const rest = full.slice(prefix.length);
     if (!rest || rest.includes('/') || rest.startsWith('.')) {
       throw new IndexError(
-        `WRONG  ${show(full)}: nested or hidden files aren't an entry\n` +
+        `WRONG  ${showShort(full)}: nested or hidden files aren't an entry\n` +
           '       Files stand in the thing\'s folder, not under it.',
       );
     }
     if (type !== 'blob' || (mode !== '100644' && mode !== '100755')) {
       throw new IndexError(
-        `WRONG  ${show(full)}: symbolic links and submodules aren't taken\n` +
+        `WRONG  ${showShort(full)}: symbolic links and submodules aren't taken\n` +
           '       Put plain files in the thing\'s folder.',
       );
     }
@@ -627,8 +627,8 @@ function sha256(bytes) {
   return crypto.createHash('sha256').update(bytes).digest('hex');
 }
 
-function git(repo, args) {
-  const result = spawnSync('git', ['-C', repo, ...args], {
+export function git(repo, args) {
+  const result = spawnSync('git', ['--no-replace-objects', '-C', repo, ...args], {
     maxBuffer: 32 * 1024 * 1024,
     encoding: 'buffer',
   });

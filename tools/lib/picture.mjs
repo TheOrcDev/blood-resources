@@ -14,6 +14,9 @@ const PNG_OK = new Set([
   'IDAT',
   'IEND',
 ]);
+// How long each of these parts is. Longer, it would carry something else.
+const PNG_LONG = { gAMA: 4, cHRM: 32, sRGB: 1, pHYs: 9, IEND: 0 };
+const MOST_SCANS = 100;
 const PNG_MOVE = new Set(['acTL', 'fcTL', 'fdAT']);
 const PNG_WORDS = new Set(['tEXt', 'zTXt', 'iTXt']);
 const WEBP_OK = new Set(['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ICCP']);
@@ -292,6 +295,7 @@ function readPng(bytes) {
   let sawIEND = false;
   let moving = false;
   let extra = [];
+  const once = new Set();
   let icc = 0;
   let iccpCount = 0;
   let i = 8;
@@ -325,6 +329,15 @@ function readPng(bytes) {
       problems.push(
         issue('the PNG does not begin with IHDR', 'Save the picture again'),
       );
+    }
+
+    if (Object.hasOwn(PNG_LONG, type)) {
+      if (length !== PNG_LONG[type] || once.has(type)) {
+        problems.push(
+          issue(`its ${type} part is there twice or has the wrong length`, 'Save the picture again'),
+        );
+      }
+      once.add(type);
     }
 
     if (type === 'IHDR') {
@@ -598,7 +611,13 @@ function readJpeg(bytes) {
     extra.push(jpegMarkerName(m, part.payload));
   }
 
-  if (wide === 0 && high === 0 && !walk.cut && !walk.bad) {
+  const scans = walk.parts.filter((part) => part.marker === 0xda).length;
+  if (scans > MOST_SCANS) {
+    problems.push(
+      issue(`it is painted in ${scans} rounds, and ${MOST_SCANS} is the limit`, 'Save the picture again'),
+    );
+  }
+  if ((wide === 0 || high === 0) && !walk.cut && !walk.bad) {
     problems.push(
       issue('it has no size', 'Save it as a real JPEG'),
     );

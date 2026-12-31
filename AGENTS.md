@@ -13,4 +13,18 @@ Read `README.md`, then the issue you work on, then `docs/entry.md`.
 - No keys, no mail addresses and no folders of your computer in files or messages. What was in a commit once stays in its history.
 - Open pull requests as drafts, one issue each. Say what you tested and what you didn't.
 
+## For those who look at a gift
+Stay on a clean, new `main`, and take the pull request as data only. Never check it out and never run a file of it.
+
+```sh
+git fetch origin main
+git switch --detach origin/main
+git fetch origin pull/NUMBER/head
+git rev-parse FETCH_HEAD             # the COMMIT, the same one that GitHub shows
+node tools/check-gift.mjs COMMIT
+gh pr merge NUMBER --merge --match-head-commit COMMIT
+```
+
+It reads the one folder of that commit through Git, puts it into an empty place and runs the check of `main` on it. It stops if one of its commits changes anything else or is a merge, and if the thing is there already. Merge only the hash that was checked. No tool can know whether `maker` is the one who opened the pull request and whether `as` is their own name: look at that yourself.
+
 When you help somebody to give a thing, ask them how it was made and which licence they want. Guess neither.

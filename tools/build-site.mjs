@@ -53,6 +53,21 @@ function copyDir(from, to) {
   }
 }
 
+/**
+ * Everything in the finished folder goes online, so it has to begin empty. Our own `out/` is taken away first, or only the link
+ * if it is one. A folder that somebody named by hand is never emptied: it has to be empty already.
+ */
+function freshFolder(outDir, ours) {
+  if (ours) {
+    fs.rmSync(outDir, { recursive: true, force: true });
+    return;
+  }
+  const st = fs.lstatSync(outDir, { throwIfNoEntry: false });
+  if (!st) return;
+  if (!st.isDirectory()) throw new IndexError(`WRONG  ${show(outDir)}: it is no folder, or a link to one. Name a new folder.`);
+  if (fs.readdirSync(outDir).length) throw new IndexError(`WRONG  ${show(outDir)}: it isn't empty. Name a new folder, or empty this one.`);
+}
+
 export async function buildSite({ listed, out, repo, read } = {}) {
   const targetRepo = path.resolve(repo || root);
   const listedPath = path.resolve(targetRepo, listed || 'listed.json');
@@ -63,6 +78,7 @@ export async function buildSite({ listed, out, repo, read } = {}) {
     const opts = { listed: listedPath, repo: targetRepo, out: site };
     if (read) opts.read = read;
     await indexListed(opts);
+    freshFolder(outDir, !out);
     buildPage({ index: path.join(site, 'index.json'), out: outDir });
     fs.copyFileSync(path.join(site, 'index.json'), path.join(outDir, 'index.json'));
     fs.copyFileSync(path.join(site, 'index.md'), path.join(outDir, 'index.md'));
