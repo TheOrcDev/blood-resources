@@ -1,0 +1,25 @@
+{
+  "things": {
+    "gas-giant-colour": {},
+    "kestrel-colour": {},
+    "shale-colour": {},
+    "slipstream-giant": {},
+    "slipstream-kestrel": {},
+    "slipstream-lock": {},
+    "slipstream-music": {},
+    "slipstream-shale": {},
+    "slipstream-signal": {},
+    "sun-court-arch": {},
+    "sun-court-brazier": {},
+    "sun-court-column": {},
+    "sun-court-dhow": {},
+    "sun-court-frond": {},
+    "sun-court-isle": {},
+    "sun-court-music": {},
+    "sun-court-pad": {},
+    "sun-court-ruin": {},
+    "sun-court-stack": {},
+    "sun-court-trunk": {}
+  },
+  "gone": []
+}

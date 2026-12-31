@@ -1,0 +1,18 @@
+{
+  "name": "Sun Court ruin",
+  "kind": "model",
+  "what": "A broken stone ruin, about three metres high, for a dry shore.",
+  "maker": "TheOrcDev",
+  "licence": "CC-BY-4.0",
+  "ai": "none",
+  "how": "Made from formulas with starters/art in orc-blood, for Sun Court.",
+  "tags": [
+    "ruin",
+    "stone",
+    "court"
+  ],
+  "files": [
+    "ruin.glb"
+  ],
+  "from": []
+}

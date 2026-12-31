@@ -1,0 +1,18 @@
+{
+  "name": "Sun Court isle",
+  "kind": "model",
+  "what": "A small rocky isle, about nine metres across, for a harbour.",
+  "maker": "TheOrcDev",
+  "licence": "CC-BY-4.0",
+  "ai": "none",
+  "how": "Made from formulas with starters/art in orc-blood, for Sun Court.",
+  "tags": [
+    "island",
+    "rock",
+    "water"
+  ],
+  "files": [
+    "isle.glb"
+  ],
+  "from": []
+}

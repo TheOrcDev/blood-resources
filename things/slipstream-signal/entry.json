@@ -1,0 +1,18 @@
+{
+  "name": "Slipstream signal",
+  "kind": "model",
+  "what": "A thin signal ring, about seven metres, for a beacon in space.",
+  "maker": "TheOrcDev",
+  "licence": "CC-BY-4.0",
+  "ai": "none",
+  "how": "Made with Bloodshot, without pictures, for Slipstream.",
+  "tags": [
+    "beacon",
+    "space",
+    "ring"
+  ],
+  "files": [
+    "signal.glb"
+  ],
+  "from": []
+}
