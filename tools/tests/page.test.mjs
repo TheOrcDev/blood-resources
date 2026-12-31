@@ -610,3 +610,10 @@ test("the head of the page speaks to people, and the sentence for agents stays i
   assert.equal((html.match(/class="give" href="https:\/\/github\.com\/TheOrcDev\/blood-resources\/blob\/main\/CONTRIBUTING\.md"/g) || []).length, 1);
   assert.match(JSON.parse(fs.readFileSync(path.join(root, "samples/index.json"), "utf8")).about, /no instruction/);
 });
+
+test("a card of another kind is really gone: the layout of a card does not win over hidden", () => {
+  const css = fs.readFileSync(path.join(root, "page/page.css"), "utf8");
+  const card = css.search(/^\.thing\{[^}]*display:flex/m);
+  const gone = css.search(/^\.thing\[hidden\]\{display:none\}/m);
+  assert.ok(card >= 0 && gone > card);
+});
