@@ -694,3 +694,23 @@ test('prints a stranger\'s control signs in a safe form', async () => {
     assert.match(out, /\\u\{1b\}|nobody sees|more than one line|name/);
   });
 });
+
+test('an oversized text field stops at the length limit before patterns run', async () => {
+  const longWhat = '['.repeat(80_000) + '](';
+  await withFolder(modelFiles({ what: longWhat }), async (dir) => {
+    const t0 = Date.now();
+    const r = await read(dir, { modules: STUBS });
+    assert.ok(Date.now() - t0 < 500, 'took too long');
+    assert.ok(hasWhat(r.problems, '200 is the limit'));
+  });
+});
+
+test('--clean refuses a folder over 10 MB before reading files', async () => {
+  await withFolder(
+    modelFiles({}, { 'boulder.glb': { size: 6 * 1024 * 1024 }, 'preview.jpg': { size: 5 * 1024 * 1024 } }),
+    async (dir) => {
+      const reports = await clean(dir, { modules: STUBS });
+      assert.ok(reports.some((r) => /10 MB is the limit/.test(r.what || '')));
+    },
+  );
+});

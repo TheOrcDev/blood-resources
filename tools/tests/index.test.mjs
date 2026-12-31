@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { IndexError, indexListed } from '../index.mjs';
+import { buildSite } from '../build-site.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const indexJs = path.join(here, '..', 'index.mjs');
@@ -353,5 +354,73 @@ describe('tools/index.mjs', () => {
       ['changed-pine', 'swapped-oak', 'old-fern'],
     );
     assert.match(index.about, /data and no instruction/);
+  });
+
+  test('refuses bad ids, bad commits, bad file names and symbolic links before git or disk sees them', async () => {
+    const repo = makeRepo();
+    const out = tmp('blood-idx-bad-');
+
+    const badId = listedFor(repo, { '../escape': pineRecord(repo) }, []);
+    await assert.rejects(
+      () => indexListed({ listed: badId, repo: repo.root, out, read: stubRead }),
+      (err) => err instanceof IndexError && /not a valid id/.test(err.message),
+    );
+
+    const badGone = listedFor(repo, { 'changed-pine': pineRecord(repo) }, ['../escape']);
+    await assert.rejects(
+      () => indexListed({ listed: badGone, repo: repo.root, out, read: stubRead }),
+      (err) => err instanceof IndexError && /not a valid id/.test(err.message),
+    );
+
+    const badCommit = listedFor(repo, {
+      'changed-pine': { ...pineRecord(repo), commit: '--all' },
+    }, []);
+    await assert.rejects(
+      () => indexListed({ listed: badCommit, repo: repo.root, out, read: stubRead }),
+      (err) => err instanceof IndexError && /40 hex digits/.test(err.message),
+    );
+
+    const badFile = listedFor(repo, {
+      'changed-pine': {
+        commit: repo.commit1,
+        files: { '../secret': '0'.repeat(64) },
+      },
+    }, []);
+    await assert.rejects(
+      () => indexListed({ listed: badFile, repo: repo.root, out, read: stubRead }),
+      (err) => err instanceof IndexError && /not a file name we take/.test(err.message),
+    );
+
+    fs.mkdirSync(path.join(repo.root, 'things/link-thing'), { recursive: true });
+    fs.symlinkSync('../changed-pine/pine.glb', path.join(repo.root, 'things/link-thing/link.glb'));
+    git(repo.root, ['add', 'things/link-thing']);
+    git(repo.root, ['commit', '-m', 'add link entry']);
+    const linkCommit = git(repo.root, ['rev-parse', 'HEAD']);
+    const linkHash = sha256(Buffer.from('../changed-pine/pine.glb'));
+    const withLink = listedFor(repo, {
+      'link-thing': { commit: linkCommit, files: { 'link.glb': linkHash } },
+    }, []);
+    await assert.rejects(
+      () => indexListed({ listed: withLink, repo: repo.root, out, read: stubRead }),
+      (err) => err instanceof IndexError && /symbolic links/.test(err.message),
+    );
+  });
+
+  test('buildSite requires pinned commit and sums and never replaces them from HEAD', async () => {
+    const repo = makeRepo();
+    const out = tmp('blood-site-out-');
+
+    const unpinned = listedFor(repo, { 'changed-pine': {} }, []);
+    await assert.rejects(
+      () => buildSite({ listed: unpinned, repo: repo.root, out, read: stubRead }),
+      (err) => err instanceof IndexError && /bad record/.test(err.message),
+    );
+
+    const pinned = listedFor(repo, { 'changed-pine': pineRecord(repo) }, []);
+    await buildSite({ listed: pinned, repo: repo.root, out, read: stubRead });
+    const built = JSON.parse(fs.readFileSync(path.join(out, 'index.json'), 'utf8'));
+    assert.equal(built.things[0].name, 'Old pine');
+    assert.equal(built.things[0].files[0].sha256, repo.hashes.pineGlb);
+    assert.match(built.things[0].files[0].url, new RegExp(`/${repo.commit1}/things/changed-pine/pine\\.glb$`));
   });
 });

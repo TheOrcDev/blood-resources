@@ -78,6 +78,16 @@ function checkLine(where, field, value, { min, max, allowLink = false }) {
     out.push(problem(where, `"${field}" has to be words`, 'Write it as a line of words.'));
     return out;
   }
+  if (max != null && value.length > max * 2) {
+    out.push(
+      problem(
+        where,
+        `"${field}" is over ${max} signs, and ${max} is the limit`,
+        'Say it shorter.',
+      ),
+    );
+    return out;
+  }
   const n = signs(value);
   if (min != null && n < min) {
     out.push(
@@ -96,6 +106,7 @@ function checkLine(where, field, value, { min, max, allowLink = false }) {
         'Say it shorter.',
       ),
     );
+    return out;
   }
   if (value.includes('\n') || value.includes('\r')) {
     out.push(problem(where, `"${field}" has more than one line`, 'Keep it to one line.'));
@@ -226,7 +237,7 @@ function checkId(root, shown, problems) {
 
 function checkTextFields(where, entry, problems) {
   problems.push(...checkLine(where, 'name', entry.name, { min: 2, max: 40 }));
-  if (typeof entry.name === 'string') {
+  if (typeof entry.name === 'string' && entry.name.length <= 80) {
     const bad = refusedName(entry.name);
     if (bad) {
       problems.push(
@@ -363,7 +374,7 @@ function checkFrom(where, from, problems) {
       );
     }
     problems.push(...checkLine(where, `${item}.page`, part.page, { min: 1, max: 200, allowLink: true }));
-    if (typeof part.page === 'string' && !HTTPS_RE.test(part.page)) {
+    if (typeof part.page === 'string' && part.page.length <= 400 && !HTTPS_RE.test(part.page)) {
       problems.push(
         problem(
           where,
@@ -777,6 +788,16 @@ export async function clean(folder, opts = {}) {
     return reports;
   }
   const disk = listDisk(root, shown);
+  const total = disk.names.reduce((n, f) => n + f.bytes, 0);
+  if (total > MAX_BYTES) {
+    reports.push({
+      where: shown,
+      what: `the folder is ${mb(total)} MB, and 10 MB is the limit`,
+      removed: [],
+      left: ['the whole folder, because it is over the size we read'],
+    });
+    return reports;
+  }
   for (const f of disk.names) {
     if (f.name === 'entry.json') continue;
     if (f.name.startsWith('.') || FORBIDDEN_FILE.has(f.name.toLowerCase())) continue;

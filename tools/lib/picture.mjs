@@ -62,21 +62,23 @@ export function look(bytes, name, opts = {}) {
   if (parsed.high) facts.high = parsed.high;
   if (parsed.wide || parsed.high) facts.clear = !!parsed.clear;
 
-  const named = typeFromName(name);
-  if (named && named !== kind) {
-    problems.push(
-      issue(
-        `the name is ${baseName(name)}, but the file is a ${kindLabel(kind)}`,
-        `Name it .${extFor(kind)}, or save it as ${kindLabel(named)}`,
-      ),
-    );
-  } else if (!named) {
-    problems.push(
-      issue(
-        `the name is ${baseName(name)}, but the file is a ${kindLabel(kind)}`,
-        `Give it a .${extFor(kind)} ending`,
-      ),
-    );
+  if (role !== 'inside') {
+    const named = typeFromName(name);
+    if (named && named !== kind) {
+      problems.push(
+        issue(
+          `the name is ${baseName(name)}, but the file is a ${kindLabel(kind)}`,
+          `Name it .${extFor(kind)}, or save it as ${kindLabel(named)}`,
+        ),
+      );
+    } else if (!named) {
+      problems.push(
+        issue(
+          `the name is ${baseName(name)}, but the file is a ${kindLabel(kind)}`,
+          `Give it a .${extFor(kind)} ending`,
+        ),
+      );
+    }
   }
 
   if (kind === 'webp' && role !== 'preview') {
@@ -291,6 +293,7 @@ function readPng(bytes) {
   let moving = false;
   let extra = [];
   let icc = 0;
+  let iccpCount = 0;
   let i = 8;
 
   while (i < bytes.length) {
@@ -325,7 +328,11 @@ function readPng(bytes) {
     }
 
     if (type === 'IHDR') {
-      if (length !== 13 || data.length < 13) {
+      if (sawIHDR) {
+        problems.push(
+          issue('the PNG has more than one IHDR header', 'Save the picture again'),
+        );
+      } else if (length !== 13 || data.length < 13) {
         problems.push(
           issue('the PNG header is not 13 bytes', 'Save the picture again'),
         );
@@ -348,7 +355,13 @@ function readPng(bytes) {
     } else if (type === 'IEND') {
       sawIEND = true;
     } else if (type === 'iCCP') {
-      icc = pngIccSize(data);
+      iccpCount += 1;
+      if (iccpCount > 1) {
+        problems.push(
+          issue('the PNG has more than one colour profile', 'Save the picture again'),
+        );
+      }
+      icc += pngIccSize(data);
     } else if (PNG_MOVE.has(type)) {
       moving = true;
     } else if (!PNG_OK.has(type)) {
@@ -502,6 +515,10 @@ function readJpeg(bytes) {
   let wide = 0;
   let high = 0;
   let icc = 0;
+  let sofCount = 0;
+  let app0Count = 0;
+  let app14Count = 0;
+  let app2Count = 0;
   const extra = [];
   let camera = false;
   let place = false;
@@ -521,16 +538,44 @@ function readJpeg(bytes) {
   for (const part of walk.parts) {
     const m = part.marker;
     if (m === 0xc0 || m === 0xc1 || m === 0xc2) {
-      if (part.payload && part.payload.length >= 5) {
+      sofCount += 1;
+      if (sofCount > 1) {
+        problems.push(
+          issue('the JPEG has more than one frame header', 'Save the picture again'),
+        );
+      } else if (part.payload && part.payload.length >= 5) {
         high = u16be(part.payload, 1);
         wide = u16be(part.payload, 3);
       }
       continue;
     }
-    if (JPEG_NEED.has(m) || m === 0xe0 || m === 0xee) continue;
+    if (JPEG_NEED.has(m)) continue;
+    if (m === 0xe0) {
+      app0Count += 1;
+      if (app0Count > 1) {
+        extra.push('more than one APP0 part');
+      } else if (!isValidJfifApp0(part.payload)) {
+        extra.push('an APP0 part that is not a plain JFIF header');
+      }
+      continue;
+    }
+    if (m === 0xee) {
+      app14Count += 1;
+      if (app14Count > 1) {
+        extra.push('more than one APP14 part');
+      } else if (!isValidAdobeApp14(part.payload)) {
+        extra.push('an APP14 part that is not a plain Adobe header');
+      }
+      continue;
+    }
     if (m === 0xe2) {
       if (isIccApp2(part.payload)) {
-        icc += iccApp2Size(part.payload);
+        app2Count += 1;
+        if (app2Count > 255) {
+          extra.push('too many APP2 parts');
+        } else {
+          icc += iccApp2Size(part.payload);
+        }
         continue;
       }
       extra.push(jpegMarkerName(m, part.payload));
@@ -617,8 +662,29 @@ function jpegMarkerName(marker, payload) {
   return `a ${marker.toString(16).toUpperCase()} marker`;
 }
 
+function isValidJfifApp0(payload) {
+  return (
+    payload &&
+    payload.length === 14 &&
+    startsWith(payload, 'JFIF\0') &&
+    payload[12] === 0 &&
+    payload[13] === 0
+  );
+}
+
+function isValidAdobeApp14(payload) {
+  return payload && payload.length === 12 && startsWith(payload, 'Adobe');
+}
+
 function isIccApp2(payload) {
-  return payload && startsWith(payload, 'ICC_PROFILE\0');
+  return (
+    payload &&
+    payload.length >= 14 &&
+    startsWith(payload, 'ICC_PROFILE\0') &&
+    payload[13] >= 1 &&
+    payload[12] >= 1 &&
+    payload[12] <= payload[13]
+  );
 }
 
 function iccApp2Size(payload) {
@@ -656,7 +722,10 @@ function walkJpeg(bytes) {
       trailing = i < bytes.length;
       break;
     }
-    if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7)) {
+    if (marker === 0xd8) {
+      return { parts, bad: 'the JPEG has a second start marker' };
+    }
+    if (marker >= 0xd0 && marker <= 0xd7) {
       parts.push({ marker, start, end: i });
       continue;
     }
@@ -708,10 +777,27 @@ function skipScan(bytes, i) {
   return i;
 }
 
-function jpegKeepPart(part) {
+function jpegKeepPart(part, state) {
   const m = part.marker;
-  if (JPEG_NEED.has(m) || m === 0xe0 || m === 0xee) return 'keep';
-  if (m === 0xe2 && isIccApp2(part.payload)) return 'keep';
+  if (JPEG_NEED.has(m)) return 'keep';
+  if (m === 0xe0) {
+    if (state.app0 === 0 && isValidJfifApp0(part.payload)) {
+      state.app0 += 1;
+      return 'keep';
+    }
+    return 'drop';
+  }
+  if (m === 0xee) {
+    if (state.app14 === 0 && isValidAdobeApp14(part.payload)) {
+      state.app14 += 1;
+      return 'keep';
+    }
+    return 'drop';
+  }
+  if (m === 0xe2 && isIccApp2(part.payload) && state.app2 < 255) {
+    state.app2 += 1;
+    return 'keep';
+  }
   if (m === 0xe1 && part.payload && startsWith(part.payload, 'Exif\0\0')) {
     const meta = tiffMeta(part.payload.subarray(6));
     if (!meta.readable) return 'leave';
@@ -743,8 +829,9 @@ function cleanJpeg(bytes) {
   const removed = [];
   const left = [];
   const pieces = [];
+  const state = { app0: 0, app14: 0, app2: 0 };
   for (const part of walk.parts) {
-    const act = jpegKeepPart(part);
+    const act = jpegKeepPart(part, state);
     if (act === 'keep') {
       pieces.push(bytes.subarray(part.start, part.end));
       continue;
@@ -818,6 +905,8 @@ function readWebp(bytes) {
   let place = false;
   let words = false;
   let icc = 0;
+  let sawVp8x = false;
+  let iccpCount = 0;
 
   if (bytes.length < 12) {
     problems.push(cutOff('WebP'));
@@ -844,11 +933,18 @@ function readWebp(bytes) {
     chunks.push({ type, start, end, size, data });
 
     if (type === 'VP8X' && data.length >= 10) {
-      const flags = data[0];
-      if (flags & VP8X_ANIM) moving = true;
-      if (flags & VP8X_ALPHA) clear = true;
-      wide = 1 + (data[4] | (data[5] << 8) | (data[6] << 16));
-      high = 1 + (data[7] | (data[8] << 8) | (data[9] << 16));
+      if (sawVp8x) {
+        problems.push(
+          issue('the WebP has more than one VP8X header', 'Save the picture again'),
+        );
+      } else {
+        sawVp8x = true;
+        const flags = data[0];
+        if (flags & VP8X_ANIM) moving = true;
+        if (flags & VP8X_ALPHA) clear = true;
+        wide = 1 + (data[4] | (data[5] << 8) | (data[6] << 16));
+        high = 1 + (data[7] | (data[8] << 8) | (data[9] << 16));
+      }
     } else if (type === 'VP8 ' && !wide) {
       const dim = vp8Size(data);
       if (dim) {
@@ -867,7 +963,13 @@ function readWebp(bytes) {
     } else if (type === 'ALPH') {
       clear = true;
     } else if (type === 'ICCP') {
-      icc = data.length;
+      iccpCount += 1;
+      if (iccpCount > 1) {
+        problems.push(
+          issue('the WebP has more than one colour profile', 'Save the picture again'),
+        );
+      }
+      icc += data.length;
     } else if (type === 'EXIF') {
       camera = true;
       const meta = tiffMeta(exifTiff(data));
