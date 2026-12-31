@@ -599,3 +599,14 @@ test("the line for agents names the GitHub name only, and the shown name is clea
   assert.doesNotMatch(html, /[\u200b\u202e]/);
   assert.match(html, /data-copy="[^"]*naming someone\./);
 });
+
+test("the head of the page speaks to people, and the sentence for agents stays in their list", () => {
+  const out = path.join(tmp("head"), "site");
+  build({ index: path.join(root, "samples/index.json"), out });
+  const html = htmlOf(out);
+  const head = html.slice(html.indexOf('<div class="hd">'), html.indexOf('id="things"'));
+  assert.match(head, /Free to use, each with its licence and its maker\./);
+  assert.doesNotMatch(head, /no instruction/);
+  assert.equal((html.match(/class="give" href="https:\/\/github\.com\/TheOrcDev\/blood-resources\/blob\/main\/CONTRIBUTING\.md"/g) || []).length, 1);
+  assert.match(JSON.parse(fs.readFileSync(path.join(root, "samples/index.json"), "utf8")).about, /no instruction/);
+});

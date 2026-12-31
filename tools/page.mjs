@@ -373,7 +373,6 @@ export function build({ index, out, src }) {
   if (!fs.existsSync(kindJsPath)) fail("Can't read " + kindJsPath + ": kind.js is missing.");
   if (!fs.existsSync(lookPath)) fail("Can't read " + lookPath + ": the look of the site is missing.");
 
-  const about = text(data.about);
   let seen = 0;
   let cards = "";
   for (const thing of data.things) {
@@ -388,13 +387,12 @@ export function build({ index, out, src }) {
   }
 
   let page = fs.readFileSync(framePath, "utf8");
-  if (!page.includes("<!--about-->") || !page.includes("<!--things-->") || !page.includes("<!--kinds-->")) {
-    fail(framePath + " is missing <!--about-->, <!--things--> or <!--kinds-->. Put those markers back so the list can go in.");
+  if (!page.includes("<!--things-->") || !page.includes("<!--kinds-->")) {
+    fail(framePath + " is missing <!--things--> or <!--kinds-->. Put those markers back so the list can go in.");
   }
   page = page.replace("<!--extra-css-->", () => extraTags(srcDir, "css"));
   page = page.replace("<!--extra-js-->", () => extraTags(srcDir, "js"));
   page = page.replace("<!--kinds-->", () => kindsBar(data.things));
-  page = page.replace("<!--about-->", () => esc(about));
   page = page.replace("<!--things-->", () => cards);
 
   fs.mkdirSync(outDir, { recursive: true });
