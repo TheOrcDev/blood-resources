@@ -1,13 +1,13 @@
 {
   "name": "Slipstream lock",
   "kind": "model",
-  "what": "A square gate frame, about seven metres, for a lock in space.",
+  "what": "A round gate with four clamps, seven metres across, to fly through in space.",
   "maker": "TheOrcDev",
   "as": "OrcDev",
   "licence": "CC0-1.0",
   "ai": "all",
   "how": "Shaped by a script that the AI Claude wrote, with Bloodshot. The pictures in it come from the same script.",
-  "tags": ["gate", "space", "frame"],
+  "tags": ["gate", "space", "ring"],
   "files": ["lock.glb"],
   "from": []
 }
