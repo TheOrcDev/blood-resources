@@ -17,7 +17,7 @@ const ABOUT =
 const ID_RE = /^[a-z0-9-]{3,40}$/;
 const COMMIT_RE = /^[0-9a-f]{40}$/;
 const SHA256_RE = /^[0-9a-f]{64}$/i;
-const ENTRY_FIELDS = ['name', 'kind', 'what', 'tags', 'maker', 'licence', 'ai', 'how', 'from'];
+const ENTRY_FIELDS = ['name', 'kind', 'what', 'tags', 'maker', 'as', 'licence', 'ai', 'how', 'from'];
 const FROM_FIELDS = ['what', 'maker', 'licence', 'page'];
 const FILE_FACT_FIELDS = [
   'triangles',
@@ -386,8 +386,9 @@ function pickFrom(from) {
 }
 
 function creditLine(id, thing) {
+  const who = thing.as || thing.maker;
   const base =
-    `- assets/${id}/: ${thing.name} by ${thing.maker} (github.com/${thing.maker}), ${thing.licence}, from www.orcblood.dev/resources#${id}`;
+    `- assets/${id}/: ${thing.name} by ${who} (github.com/${thing.maker}), ${thing.licence}, from www.orcblood.dev/resources#${id}`;
   if (thing.licence === 'CC-BY-4.0') {
     return `${base}, creativecommons.org/licenses/by/4.0. Say here if you changed it`;
   }

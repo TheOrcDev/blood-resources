@@ -3,6 +3,7 @@
   "kind": "picture",
   "what": "Colour of a shale rock, 768 square, baked for Slipstream.",
   "maker": "TheOrcDev",
+  "as": "OrcDev",
   "licence": "CC-BY-4.0",
   "ai": "none",
   "how": "Baked from starters/art/shale.mjs in orc-blood, for Slipstream.",

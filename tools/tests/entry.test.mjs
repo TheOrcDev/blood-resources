@@ -191,6 +191,25 @@ test('maker: pass and fail', async () => {
   });
 });
 
+test('as: optional display name, pass and fail', async () => {
+  await withFolder(modelFiles(), async (dir) => {
+    const r = await read(dir, { modules: STUBS });
+    assert.equal(exitCode(r), 0);
+    assert.equal(r.entry.as, undefined);
+  });
+  await withFolder(modelFiles({ as: 'OrcDev' }), async (dir) => {
+    const r = await read(dir, { modules: STUBS });
+    assert.equal(exitCode(r), 0);
+    assert.equal(r.entry.as, 'OrcDev');
+  });
+  await withFolder(modelFiles({ as: 'a'.repeat(41) }), async (dir) => {
+    const r = await read(dir, { modules: STUBS });
+    assert.equal(exitCode(r), 1);
+    assert.ok(hasWhat(r.problems, '"as"'));
+    assert.ok(hasWhat(r.problems, '40 is the limit'));
+  });
+});
+
 test('licence: pass and fail', async () => {
   await withFolder(modelFiles({ licence: 'CC-BY-4.0' }), async (dir) => {
     const r = await read(dir, { modules: STUBS });

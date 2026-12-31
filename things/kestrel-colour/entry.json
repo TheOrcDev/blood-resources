@@ -3,6 +3,7 @@
   "kind": "picture",
   "what": "Colour of the kestrel hull, 1024 square, baked for Slipstream.",
   "maker": "TheOrcDev",
+  "as": "OrcDev",
   "licence": "CC-BY-4.0",
   "ai": "none",
   "how": "Baked from starters/art in orc-blood, for the Slipstream kestrel.",
