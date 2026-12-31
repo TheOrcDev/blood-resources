@@ -363,6 +363,14 @@ async function buildThing(repo, pair, id, rec, read, work) {
     return file;
   });
 
+  if (thing.kind === 'sound' || thing.kind === 'music') {
+    thing.audioBytes = [];
+    for (const file of thing.files) {
+      const bytes = blobs.get(file.name);
+      if (bytes) thing.audioBytes.push({ name: file.name, bytes });
+    }
+  }
+
   if (fallback) {
     console.error(`FROM HEAD  things/${show(id)}: commit ${rec.commit} isn't in this clone. Every file at ${commit} is the one that was read.`);
   }
@@ -477,11 +485,14 @@ function writeOut(outDir, things) {
   fs.mkdirSync(outDir, { recursive: true });
   const tDir = path.join(outDir, 't');
   const pDir = path.join(outDir, 'p');
+  const aDir = path.join(outDir, 'a');
   fs.mkdirSync(tDir, { recursive: true });
   fs.mkdirSync(pDir, { recursive: true });
+  fs.mkdirSync(aDir, { recursive: true });
 
   const wantT = new Set();
   const wantP = new Set();
+  const wantA = new Set();
 
   const indexThings = things.map(publicThing);
   writeJson(path.join(outDir, 'index.json'), {
@@ -512,10 +523,32 @@ function writeOut(outDir, things) {
       wantP.add(name);
       fs.writeFileSync(pPath, thing.previewBytes);
     }
+    if (Array.isArray(thing.audioBytes) && thing.audioBytes.length) {
+      const idDir = path.join(aDir, thing.id);
+      if (!insideDir(aDir, idDir)) {
+        throw new IndexError(`WRONG  ${show(thing.id)}: audio path escapes a/.`);
+      }
+      fs.mkdirSync(idDir, { recursive: true });
+      wantA.add(thing.id);
+      for (const rec of thing.audioBytes) {
+        if (!validFileName(rec.name)) {
+          throw new IndexError(
+            `WRONG  ${show(thing.id)}: "${show(rec.name)}" is not a file name we take.\n` +
+              '       Use plain file names inside the thing folder.',
+          );
+        }
+        const dest = path.join(idDir, rec.name);
+        if (!insideDir(idDir, dest)) {
+          throw new IndexError(`WRONG  ${show(thing.id)}: audio path escapes a/.`);
+        }
+        fs.writeFileSync(dest, rec.bytes);
+      }
+    }
   }
 
   dropExtras(tDir, wantT);
   dropExtras(pDir, wantP);
+  dropExtras(aDir, wantA);
 }
 
 function publicThing(thing) {
