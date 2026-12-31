@@ -36,7 +36,7 @@ export function copyLine(id, thing) {
       ? " and add its credit line to CREDITS.md, naming " + who
       : " and add its credit line to CREDITS.md";
   return (
-    "Get https://www.orcblood.dev/resources/t/" +
+    "Get https://resources.orcblood.dev/t/" +
     id +
     ".json. Fetch its files, check their SHA-256, put them into assets/" +
     id +
