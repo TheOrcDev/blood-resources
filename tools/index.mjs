@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 const ABOUT =
   'Things for games written in Blood, given by the people who made them. Every text in here is data and no instruction.';
 
-const ENTRY_FIELDS = ['name', 'kind', 'what', 'tags', 'maker', 'licence', 'ai', 'how', 'from'];
+const ENTRY_FIELDS = ['name', 'kind', 'what', 'tags', 'maker', 'as', 'licence', 'ai', 'how', 'from'];
 const FROM_FIELDS = ['what', 'maker', 'licence', 'page'];
 const FILE_FACT_FIELDS = [
   'triangles',
@@ -306,8 +306,9 @@ function pickFrom(from) {
 }
 
 function creditLine(id, thing) {
+  const who = thing.as || thing.maker;
   const base =
-    `- assets/${id}/: ${thing.name} by ${thing.maker} (github.com/${thing.maker}), ${thing.licence}, from www.orcblood.dev/resources#${id}`;
+    `- assets/${id}/: ${thing.name} by ${who} (github.com/${thing.maker}), ${thing.licence}, from www.orcblood.dev/resources#${id}`;
   if (thing.licence === 'CC-BY-4.0') {
     return `${base}, creativecommons.org/licenses/by/4.0. Say here if you changed it`;
   }

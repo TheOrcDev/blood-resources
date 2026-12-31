@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { build, cardHtml, copyLine, esc } from "../page.mjs";
 import { createServer } from "../serve.mjs";
@@ -70,6 +70,7 @@ test("builds samples/index.json into a folder that works from a web server", () 
     "index.html",
     "page.css",
     "copy.js",
+    "kind.js",
     "look/look.css",
     "look/logo.svg",
     "look/blood-wide.webp",
@@ -89,6 +90,7 @@ test("builds samples/index.json into a folder that works from a web server", () 
   assert.match(html, /href="look\/look\.css"/);
   assert.match(html, /href="page\.css"/);
   assert.match(html, /src="copy\.js"/);
+  assert.match(html, /src="kind\.js"/);
   assert.doesNotMatch(html, /<style[\s>]/i);
   assert.doesNotMatch(html, /\sstyle=/i);
   assert.doesNotMatch(html, /<script(?![^>]*\ssrc=)/i);
@@ -129,15 +131,23 @@ test("copy line, maker, kind numbers, licence and AI words", () => {
   );
   assert.ok(html.includes('data-copy="' + esc(line) + '"'));
   assert.match(html, /Copy for your agent/);
-  assert.match(
-    html,
-    /<a href="https:\/\/github.com\/your-github-name" target="_blank" rel="noopener noreferrer"/
-  );
   assert.match(html, /<p class="kind">model, 812 triangles<\/p>/);
   assert.match(html, /<p class="kind">sound, 0.5 seconds<\/p>/);
   assert.match(html, /<p class="kind">music, 120.4 seconds<\/p>/);
-  assert.match(html, /<p class="licence">CC0: use it freely<\/p>/);
-  assert.match(html, /<p class="licence">CC BY: name the maker<\/p>/);
+  assert.match(
+    html,
+    /<p class="maker">by <a href="https:\/\/github.com\/your-github-name" target="_blank" rel="noopener noreferrer"/
+  );
+  assert.match(html, /<p class="licence">CC0: free to use, no credit needed<\/p>/);
+  assert.match(html, /<p class="licence">CC BY 4.0: credit your-github-name<\/p>/);
+  assert.doesNotMatch(html, /name the maker/);
+  const bolt = html.slice(html.indexOf('id="door-bolt"'), html.indexOf('id="slow-river"'));
+  const boltLine = copyLine("door-bolt", {
+    maker: "your-github-name",
+    licence: "CC-BY-4.0",
+  });
+  assert.match(boltLine, /naming your-github-name/);
+  assert.ok(bolt.includes('data-copy="' + esc(boltLine) + '"'));
   assert.match(html, /id="dry-clay"[^>]*data-ai="part"/);
   assert.match(html, /id="slow-river"[^>]*data-ai="part"/);
   const dry = html.slice(html.indexOf('id="dry-clay"'), html.indexOf('id="door-bolt"'));
@@ -226,6 +236,8 @@ test("every word from the list is written as text, including <script> and quotes
         what: evil,
         tags: [evil],
         maker: evil,
+        as: evil,
+        link: "https://example.com/" + evil,
         licence: evil,
         ai: evil,
         how: evil,
@@ -262,6 +274,118 @@ test("every word from the list is written as text, including <script> and quotes
   assert.doesNotMatch(html, /<script>alert/);
   assert.doesNotMatch(html, /\sstyle=/);
   assert.doesNotMatch(html, /javascript:/);
+});
+
+test("kind buttons name the kinds that stand in the list, and leave every card in the HTML", () => {
+  const out = path.join(tmp("kinds"), "site");
+  build({ index: path.join(root, "samples/index.json"), out });
+  const html = htmlOf(out);
+  assert.match(html, /<div class="kinds" role="group" aria-label="Kind">/);
+  assert.match(
+    html,
+    /<button type="button" class="kind-pick" data-kind="model" aria-pressed="false">Models<\/button>/
+  );
+  assert.match(html, /data-kind="picture" aria-pressed="false">Pictures<\/button>/);
+  assert.match(html, /data-kind="sound" aria-pressed="false">Sounds<\/button>/);
+  assert.match(html, /data-kind="music" aria-pressed="false">Music<\/button>/);
+  assert.match(html, /<article class="thing" id="mossy-boulder"/);
+  assert.match(html, /<article class="thing" id="dry-clay"/);
+  assert.match(html, /<article class="thing" id="door-bolt"/);
+  assert.match(html, /<article class="thing" id="slow-river"/);
+  assert.doesNotMatch(html, /\shidden(="[^"]*")?[\s>]/);
+  assert.ok(fs.existsSync(path.join(out, "kind.js")));
+  const css = fs.readFileSync(path.join(out, "page.css"), "utf8");
+  assert.match(css, /\.kind-pick\[aria-pressed="true"\]/);
+});
+
+test("kind buttons omit Sounds and Music when the list has none", () => {
+  const dir = tmp("kind-skip");
+  const things = [
+    {
+      id: "only-rock",
+      name: "Only rock",
+      kind: "model",
+      maker: "someone",
+      licence: "CC0-1.0",
+      ai: "none",
+      files: [{ name: "a.glb", bytes: 1, url: "https://example.com/a.glb", sha256: "aa" }],
+    },
+    {
+      id: "only-pic",
+      name: "Only pic",
+      kind: "picture",
+      maker: "someone",
+      licence: "CC0-1.0",
+      ai: "none",
+      preview: "p/mossy-boulder.jpg",
+      files: [{ name: "a.jpg", bytes: 1, url: "https://example.com/a.jpg", sha256: "aa" }],
+    },
+  ];
+  const indexPath = path.join(dir, "index.json");
+  fs.mkdirSync(path.join(dir, "p"), { recursive: true });
+  fs.copyFileSync(path.join(root, "samples/p/mossy-boulder.jpg"), path.join(dir, "p/mossy-boulder.jpg"));
+  fs.writeFileSync(indexPath, JSON.stringify({ version: 1, about: "list", things }));
+  const out = path.join(dir, "out");
+  build({ index: indexPath, out });
+  const html = htmlOf(out);
+  assert.match(html, />Models<\/button>/);
+  assert.match(html, />Pictures<\/button>/);
+  assert.doesNotMatch(html, />Sounds<\/button>/);
+  assert.doesNotMatch(html, />Music<\/button>/);
+});
+
+test("kind.js reads #models from the hash and hides other kinds", async () => {
+  await import(pathToFileURL(path.join(root, "page/kind.js")).href);
+  const k = globalThis.bloodKind;
+  assert.ok(k);
+  assert.equal(k.kindFromHash("#models"), "model");
+  assert.equal(k.kindFromHash("pictures"), "picture");
+  assert.equal(k.kindFromHash("#sounds"), "sound");
+  assert.equal(k.kindFromHash("#music"), "music");
+  assert.equal(k.kindFromHash(""), "model");
+  assert.equal(
+    k.kindFromHash("#mossy-boulder", (id) => (id === "mossy-boulder" ? "model" : "")),
+    "model"
+  );
+  assert.equal(
+    k.kindFromHash("#dry-clay", (id) => (id === "dry-clay" ? "picture" : "")),
+    "picture"
+  );
+
+  const modelBtn = {
+    attrs: { "data-kind": "model", "aria-pressed": "false" },
+    getAttribute(n) {
+      return this.attrs[n];
+    },
+    setAttribute(n, v) {
+      this.attrs[n] = v;
+    },
+  };
+  const picBtn = {
+    attrs: { "data-kind": "picture", "aria-pressed": "false" },
+    getAttribute(n) {
+      return this.attrs[n];
+    },
+    setAttribute(n, v) {
+      this.attrs[n] = v;
+    },
+  };
+  const modelCard = { hidden: false, getAttribute: (n) => (n === "data-kind" ? "model" : null) };
+  const picCard = { hidden: false, getAttribute: (n) => (n === "data-kind" ? "picture" : null) };
+  const doc = {
+    getElementById: (id) => (id === "things" ? { querySelectorAll: () => [modelCard, picCard] } : null),
+    querySelectorAll: (sel) => (sel === ".kind-pick" ? [modelBtn, picBtn] : []),
+  };
+  k.apply(doc, "model");
+  assert.equal(modelCard.hidden, false);
+  assert.equal(picCard.hidden, true);
+  assert.equal(modelBtn.attrs["aria-pressed"], "true");
+  assert.equal(picBtn.attrs["aria-pressed"], "false");
+  k.apply(doc, "picture");
+  assert.equal(modelCard.hidden, true);
+  assert.equal(picCard.hidden, false);
+  assert.equal(modelBtn.attrs["aria-pressed"], "false");
+  assert.equal(picBtn.attrs["aria-pressed"], "true");
 });
 
 test("links find, hear and turn when those files stand in page/", () => {
@@ -308,6 +432,58 @@ test("serve.mjs shows the finished folder", async () => {
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test("a card shows by the display name, and a link field if one stands there", () => {
+  const byAs = cardHtml(
+    {
+      id: "sun-court-arch",
+      name: "Sun Court arch",
+      kind: "model",
+      maker: "TheOrcDev",
+      as: "OrcDev",
+      licence: "CC-BY-4.0",
+      ai: "none",
+      files: [{ name: "arch.glb", bytes: 1, url: "https://example.com/arch.glb", sha256: "aa" }],
+    },
+    false
+  );
+  assert.match(byAs, /<p class="maker">by <a href="https:\/\/github.com\/TheOrcDev"/);
+  assert.match(byAs, />OrcDev<\/a><\/p>/);
+  assert.match(byAs, /<p class="licence">CC BY 4.0: credit OrcDev<\/p>/);
+  assert.match(byAs, /naming OrcDev/);
+  assert.doesNotMatch(byAs, />TheOrcDev</);
+  assert.doesNotMatch(byAs, /name the maker/);
+
+  const byLink = cardHtml(
+    {
+      id: "plain-stone",
+      name: "Plain stone",
+      maker: "not a github name!",
+      as: "A Maker",
+      link: "https://example.com/the-maker",
+      licence: "CC-BY-4.0",
+    },
+    false
+  );
+  assert.match(
+    byLink,
+    /<p class="maker">by <a href="https:\/\/example.com\/the-maker" target="_blank" rel="noopener noreferrer"/
+  );
+  assert.match(byLink, />A Maker<\/a><\/p>/);
+
+  const byPlain = cardHtml(
+    {
+      id: "no-link",
+      name: "No link",
+      maker: "not a github name!",
+      licence: "CC0-1.0",
+    },
+    false
+  );
+  assert.match(byPlain, /<p class="maker">by not a github name!<\/p>/);
+  assert.doesNotMatch(byPlain, /<p class="maker">by <a /);
+  assert.match(byPlain, /<p class="licence">CC0: free to use, no credit needed<\/p>/);
 });
 
 test("a card without JavaScript still has Download as a link", () => {

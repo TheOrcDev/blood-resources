@@ -4,6 +4,8 @@ import { basename, extname, join, resolve, sep } from 'node:path';
 import { hasLink, hidden, show, signs } from './words.mjs';
 
 const FIELDS = ['name', 'kind', 'what', 'maker', 'licence', 'ai', 'how', 'tags', 'files', 'from'];
+const OPTIONAL_FIELDS = ['as'];
+const TAKEN_FIELDS = new Set([...FIELDS, ...OPTIONAL_FIELDS]);
 const FROM_FIELDS = ['what', 'maker', 'licence', 'page'];
 const KINDS = new Set(['model', 'picture', 'sound', 'music']);
 const LICENCES = new Set(['CC0-1.0', 'CC-BY-4.0']);
@@ -262,6 +264,10 @@ function checkTextFields(where, entry, problems) {
     );
   }
 
+  if (Object.prototype.hasOwnProperty.call(entry, 'as')) {
+    problems.push(...checkLine(where, 'as', entry.as, { min: 1, max: 40 }));
+  }
+
   if (typeof entry.licence !== 'string' || !LICENCES.has(entry.licence)) {
     problems.push(
       problem(
@@ -462,7 +468,7 @@ function parseEntry(jsonPath, raw, problems) {
     return null;
   }
   for (const key of Object.keys(data)) {
-    if (!FIELDS.includes(key)) {
+    if (!TAKEN_FIELDS.has(key)) {
       problems.push(
         problem(where, `"${show(key)}" is not a field we take`, 'Take it out. The fields stand in docs/entry.md.'),
       );
