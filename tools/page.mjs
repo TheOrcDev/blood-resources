@@ -2,11 +2,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { show } from "./lib/words.mjs";
+import { hidden, show } from "./lib/words.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");
 const EXTRAS = ["find", "hear", "turn"];
+const NAME_SIGNS = 40;
 
 export function esc(value) {
   return String(value)
@@ -17,12 +18,18 @@ export function esc(value) {
     .replace(/'/g, "&#39;");
 }
 
+/** The name people see on the card: one line, no hidden signs, 40 signs at most. */
 function shownName(thing) {
-  return text(thing && thing.as) || text(thing && thing.maker);
+  const name = (text(thing && thing.as) || text(thing && thing.maker)).replace(/\s+/g, " ");
+  const unseen = new Set(hidden(name));
+  const plain = Array.from(name).filter((sign) => !unseen.has(sign)).join("").replace(/ +/g, " ").trim();
+  return Array.from(plain).slice(0, NAME_SIGNS).join("");
 }
 
 export function copyLine(id, thing) {
-  const who = shownName(thing || {});
+  // An agent reads this line, so only the GitHub name stands in it, never words that a maker chose.
+  const maker = thing ? text(thing.maker) : "";
+  const who = githubMaker(maker) ? maker : "";
   const licence = thing ? text(thing.licence) : "";
   const credit =
     licence === "CC-BY-4.0" && who
@@ -150,7 +157,7 @@ function shown(thing, lazy) {
 }
 
 function wordsOf(thing) {
-  const bits = [text(thing.name), text(thing.what), text(thing.maker), text(thing.as), text(thing.how), text(thing.kind)];
+  const bits = [text(thing.name), text(thing.what), text(thing.maker), shownName(thing), text(thing.how), text(thing.kind)];
   if (Array.isArray(thing.tags)) {
     for (const tag of thing.tags) bits.push(text(tag));
   }
