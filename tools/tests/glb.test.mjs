@@ -415,3 +415,50 @@ test('a picture inside a model is judged by its bytes even without a name', () =
   assert.deepEqual(result.problems, []);
   assert.equal(result.facts.pictures, 1);
 });
+
+test('points that are no real numbers count against the limit and stop the reading', () => {
+  const count = 100_000;
+  const bin = Buffer.alloc(count * 12);
+  for (let i = 0; i < bin.length; i += 4) bin.writeFloatLE(NaN, i);
+  const many = 1000;
+  const bytes = buildGlb(modelJson({
+    nodes: Array.from({ length: many }, () => ({ mesh: 0 })),
+    scenes: [{ nodes: Array.from({ length: many }, (_, i) => i) }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, mode: 0 }] }],
+    accessors: [{ bufferView: 0, componentType: 5126, count, type: 'VEC3' }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: bin.length }],
+    buffers: [{ byteLength: bin.length }],
+  }), bin);
+  const t0 = Date.now();
+  const result = look(bytes, 'no-numbers.glb');
+  assert.ok(Date.now() - t0 < 500, 'took too long');
+  assert.equal(whats(result).filter((w) => /no real numbers/.test(w)).length, 1);
+});
+
+test('one mesh drawn by many nodes counts each time against the limit on points', () => {
+  const count = 100_000;
+  const bin = Buffer.alloc(count * 12);
+  const many = 200;
+  const bytes = buildGlb(modelJson({
+    nodes: Array.from({ length: many }, () => ({ mesh: 0 })),
+    scenes: [{ nodes: Array.from({ length: many }, (_, i) => i) }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, mode: 0 }] }],
+    accessors: [{ bufferView: 0, componentType: 5126, count, type: 'VEC3' }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: bin.length }],
+    buffers: [{ byteLength: bin.length }],
+  }), bin);
+  assert.match(whats(look(bytes, 'again.glb')).join('\n'), /more than 1000000 points/);
+});
+
+test('parts of meshes that give no point and no triangle have a limit too', () => {
+  const nodes = Array.from({ length: 2000 }, () => ({ mesh: 0 }));
+  const bytes = triangle(undefined, {
+    nodes,
+    scenes: [{ nodes: nodes.map((_, i) => i) }],
+    meshes: [{ primitives: Array.from({ length: 2000 }, () => ({ attributes: {}, mode: 0 })) }],
+  });
+  const found = whats(look(bytes, 'many-parts.glb')).filter((w) => /more than 20000 parts/.test(w));
+  assert.equal(found.length, 1);
+  const fine = triangle(undefined, { nodes: nodes.slice(0, 100), scenes: [{ nodes: nodes.slice(0, 100).map((_, i) => i) }] });
+  assert.deepEqual(look(fine, 'fine.glb').problems, []);
+});

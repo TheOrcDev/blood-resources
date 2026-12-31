@@ -393,7 +393,8 @@ test("serve.mjs refuses dot folders and symbolic links outside the folder", asyn
     const sym = await fetch("http://127.0.0.1:" + port + "/link.txt");
     assert.equal(sym.status, 404);
   } finally {
-    await new Promise((resolve) => server.close());
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
   }
 });
 

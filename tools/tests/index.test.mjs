@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { IndexError, indexListed } from '../index.mjs';
 import { buildSite } from '../build-site.mjs';
@@ -422,5 +422,25 @@ describe('tools/index.mjs', () => {
     assert.equal(built.things[0].name, 'Old pine');
     assert.equal(built.things[0].files[0].sha256, repo.hashes.pineGlb);
     assert.match(built.things[0].files[0].url, new RegExp(`/${repo.commit1}/things/changed-pine/pine\\.glb$`));
+  });
+
+  test('in a clone without the listed commit HEAD is taken only when every file is the one that was read', async () => {
+    const repo = makeRepo();
+    const shallow = path.join(tmp('blood-idx-shallow-'), 'clone');
+    git(repo.root, ['clone', '-q', '--depth', '1', pathToFileURL(repo.root).href, shallow]);
+    git(shallow, ['remote', 'set-url', 'origin', 'https://github.com/TheOrcDev/blood-resources.git']);
+    assert.notEqual(spawnSync('git', ['cat-file', '-e', repo.commit1], { cwd: shallow }).status, 0);
+
+    const out = tmp('blood-idx-shallow-out-');
+    const oak = listedFor(repo, { 'swapped-oak': oakRecord(repo) }, []);
+    const built = await indexListed({ listed: oak, repo: shallow, out, read: stubRead });
+    assert.match(built.things[0].files[0].url, new RegExp(`/${repo.commit2}/things/swapped-oak/oak\\.wav$`));
+    assert.equal(built.things[0].files[0].sha256, repo.hashes.oakWav);
+
+    const pine = listedFor(repo, { 'changed-pine': pineRecord(repo) }, []);
+    await assert.rejects(
+      () => indexListed({ listed: pine, repo: shallow, out, read: stubRead }),
+      (err) => err instanceof IndexError && /checksum differs/.test(err.message),
+    );
   });
 });

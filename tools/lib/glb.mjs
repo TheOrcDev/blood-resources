@@ -14,6 +14,7 @@ const MAX_NODES = 10_000;
 const MAX_ITEMS = 10_000;
 const MAX_IMAGES = 64;
 const MAX_POINTS = 1_000_000;
+const MAX_PRIMITIVES = 20_000;
 const MAX_METRES = 50;
 const FOOT_SLACK = 0.01;
 const ALLOWED_EXTENSIONS = new Set([
@@ -561,6 +562,16 @@ function measure(json, bin, problems) {
   const box = { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] };
   let points = 0;
   let aborted = false;
+  // Everything that is read counts against a limit, also what gives no point and no triangle.
+  let readPoints = 0;
+  let readPrimitives = 0;
+  const tooManyPrimitives = () => {
+    readPrimitives += 1;
+    if (readPrimitives <= MAX_PRIMITIVES) return false;
+    problems.push(problem(`its nodes draw more than ${MAX_PRIMITIVES} parts of meshes`, 'Join parts that share a material, and use fewer nodes.'));
+    aborted = true;
+    return true;
+  };
 
   const parents = new Map();
   for (let i = 0; i < nodes.length; i++) {
@@ -609,6 +620,7 @@ function measure(json, bin, problems) {
       usedMeshes.add(node.mesh);
       const mesh = meshes[node.mesh];
       for (const prim of mesh.primitives ?? []) {
+        if (tooManyPrimitives()) break;
         triangles += triangleCount(prim, json, binLen);
         if (triangles > MAX_TRIANGLES) {
           aborted = true;
@@ -617,11 +629,15 @@ function measure(json, bin, problems) {
         const posIndex = prim.attributes?.POSITION;
         const pos = own(json.accessors, posIndex);
         if (pos) {
-          const got = visitPositions(pos, posIndex, json, binSlice, MAX_POINTS - points, (x, y, z) => {
+          let broken = false;
+          const got = visitPositions(pos, posIndex, json, binSlice, MAX_POINTS - readPoints, (x, y, z) => {
             const q0 = m[0] * x + m[4] * y + m[8] * z + m[12];
             const q1 = m[1] * x + m[5] * y + m[9] * z + m[13];
             const q2 = m[2] * x + m[6] * y + m[10] * z + m[14];
-            if (!Number.isFinite(q0) || !Number.isFinite(q1) || !Number.isFinite(q2)) return;
+            if (!Number.isFinite(q0) || !Number.isFinite(q1) || !Number.isFinite(q2)) {
+              broken = true;
+              return;
+            }
             points += 1;
             if (q0 < box.lo[0]) box.lo[0] = q0;
             if (q0 > box.hi[0]) box.hi[0] = q0;
@@ -630,6 +646,12 @@ function measure(json, bin, problems) {
             if (q2 < box.lo[2]) box.lo[2] = q2;
             if (q2 > box.hi[2]) box.hi[2] = q2;
           }, problems);
+          readPoints += got.count;
+          if (broken) {
+            problems.push(problem(`nodes[${i}] has points that are no real numbers`, 'Export the mesh again: each position has to be a number.'));
+            aborted = true;
+            break;
+          }
           if (!got.ok) {
             aborted = true;
             break;
@@ -654,6 +676,7 @@ function measure(json, bin, problems) {
     for (const [i, mesh] of meshes.entries()) {
       if (usedMeshes.has(i)) continue;
       for (const prim of mesh.primitives ?? []) {
+        if (tooManyPrimitives()) break;
         triangles += triangleCount(prim, json, binLen);
         if (triangles > MAX_TRIANGLES) {
           aborted = true;

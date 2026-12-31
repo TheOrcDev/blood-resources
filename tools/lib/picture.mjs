@@ -907,6 +907,9 @@ function readWebp(bytes) {
   let icc = 0;
   let sawVp8x = false;
   let iccpCount = 0;
+  let frames = 0;
+  let frameWide = 0;
+  let frameHigh = 0;
 
   if (bytes.length < 12) {
     problems.push(cutOff('WebP'));
@@ -945,19 +948,12 @@ function readWebp(bytes) {
         wide = 1 + (data[4] | (data[5] << 8) | (data[6] << 16));
         high = 1 + (data[7] | (data[8] << 8) | (data[9] << 16));
       }
-    } else if (type === 'VP8 ' && !wide) {
-      const dim = vp8Size(data);
+    } else if (type === 'VP8 ' || type === 'VP8L') {
+      frames += 1;
+      const dim = type === 'VP8L' ? vp8lSize(data) : vp8Size(data);
       if (dim) {
-        wide = dim.wide;
-        high = dim.high;
-      }
-    } else if (type === 'VP8L') {
-      const dim = vp8lSize(data);
-      if (dim) {
-        if (!wide) {
-          wide = dim.wide;
-          high = dim.high;
-        }
+        frameWide = Math.max(frameWide, dim.wide);
+        frameHigh = Math.max(frameHigh, dim.high);
         if (dim.clear) clear = true;
       }
     } else if (type === 'ALPH') {
@@ -1001,6 +997,24 @@ function readWebp(bytes) {
     );
   }
 
+  // The size is the one of the picture itself. What the header says has to be the same.
+  if (frames > 1) {
+    problems.push(
+      issue('the WebP has more than one picture in it', 'Save one still picture'),
+    );
+  }
+  if (sawVp8x && frames && (wide !== frameWide || high !== frameHigh)) {
+    problems.push(
+      issue(
+        `the WebP says it is ${wide} by ${high}, but its picture is ${frameWide} by ${frameHigh}`,
+        'Save the picture again',
+      ),
+    );
+  }
+  if (frames || !moving) {
+    wide = frameWide;
+    high = frameHigh;
+  }
   if (!wide || !high) {
     problems.push(
       issue('it has no size', 'Save it as a real WebP'),

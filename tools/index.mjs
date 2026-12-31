@@ -254,7 +254,7 @@ function stripSecrets(url) {
 }
 
 async function buildThing(repo, pair, id, rec, read, work) {
-  const commit = resolveCommit(repo, id, rec.commit);
+  const { commit, fallback } = resolveCommit(repo, id, rec.commit);
   const folder = path.join(work, id);
   if (!insideDir(work, folder)) {
     throw new IndexError(`WRONG  ${show(id)}: path escapes the working folder.`);
@@ -363,6 +363,9 @@ async function buildThing(repo, pair, id, rec, read, work) {
     return file;
   });
 
+  if (fallback) {
+    console.error(`FROM HEAD  things/${show(id)}: commit ${rec.commit} isn't in this clone. Every file at ${commit} is the one that was read.`);
+  }
   thing.credit = creditLine(id, thing);
   return thing;
 }
@@ -399,7 +402,13 @@ function resolveCommit(repo, id, commit) {
     );
   }
   try {
-    return git(repo, ['rev-parse', '--verify', `${commit}^{commit}`]).toString('utf8').trim();
+    return { commit: git(repo, ['rev-parse', '--verify', '--quiet', `${commit}^{commit}`]).toString('utf8').trim(), fallback: false };
+  } catch {
+    // Not here: a host such as Vercel clones only the newest commits. Then the same folder at HEAD is asked.
+    // Its names and every SHA-256 have to be those in the list, so nothing gets in that wasn't read.
+  }
+  try {
+    return { commit: git(repo, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']).toString('utf8').trim(), fallback: true };
   } catch {
     throw new IndexError(
       `WRONG  things/${show(id)}: commit ${commit} isn't in ${show(repo)}\n` +

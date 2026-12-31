@@ -787,3 +787,15 @@ test('a second SOF in JPEG or a second IHDR in PNG is refused', () => {
   has(rPng, /4096/);
   assert.equal(rPng.facts.wide, 5000);
 });
+
+test('a WebP is as big as the picture in it, whatever its header says', () => {
+  const says = (chunks) => preview(makeWebp({ chunks }), 'preview.webp');
+  const lying = says([webpChunk('VP8X', vp8xPayload(960, 720, 0)), webpChunk('VP8 ', vp8Payload(16000, 16000))]);
+  has(lying, /says it is 960 by 720, but its picture is 16000 by 16000/);
+  assert.equal(lying.facts.wide, 16000);
+  const two = says([webpChunk('VP8 ', vp8Payload(960, 720)), webpChunk('VP8 ', vp8Payload(16000, 16000))]);
+  has(two, /more than one picture/);
+  assert.equal(two.facts.wide, 16000);
+  has(says([webpChunk('VP8X', vp8xPayload(960, 720, 0))]), /no size/);
+  noProblems(says([webpChunk('VP8X', vp8xPayload(960, 720, 0)), webpChunk('VP8 ', vp8Payload(960, 720))]));
+});
