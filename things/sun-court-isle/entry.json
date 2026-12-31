@@ -4,16 +4,10 @@
   "what": "A small rocky isle, about nine metres across, for a harbour.",
   "maker": "TheOrcDev",
   "as": "OrcDev",
-  "licence": "CC-BY-4.0",
-  "ai": "none",
-  "how": "Made from formulas with starters/art in orc-blood, for Sun Court.",
-  "tags": [
-    "island",
-    "rock",
-    "water"
-  ],
-  "files": [
-    "isle.glb"
-  ],
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Shaped by a script that the AI Claude wrote, without pictures or models by others.",
+  "tags": ["island", "rock", "water"],
+  "files": ["isle.glb"],
   "from": []
 }

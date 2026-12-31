@@ -1,0 +1,13 @@
+{
+  "name": "Fallen log",
+  "kind": "model",
+  "what": "A log of four metres that lies on the forest floor. The second file is a lighter copy for far away.",
+  "maker": "TheOrcDev",
+  "as": "OrcDev",
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Shaped in code by the AI Astra in Codex, without pictures or models by others.",
+  "tags": ["wood", "tree", "forest", "low-poly"],
+  "files": ["log_a.glb", "log_a_far.glb"],
+  "from": []
+}

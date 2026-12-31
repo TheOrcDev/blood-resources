@@ -1,0 +1,13 @@
+{
+  "name": "Steps in water",
+  "kind": "sound",
+  "what": "Six single steps in shallow water, for fords and puddles, each a bit different.",
+  "maker": "TheOrcDev",
+  "as": "OrcDev",
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Worked out by a script that the AI Claude wrote. No recording and no sample.",
+  "tags": ["steps", "walk", "water", "foley"],
+  "files": ["step_water_1.wav", "step_water_2.wav", "step_water_3.wav", "step_water_4.wav", "step_water_5.wav", "step_water_6.wav"],
+  "from": []
+}

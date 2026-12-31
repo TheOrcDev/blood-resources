@@ -1,0 +1,13 @@
+{
+  "name": "Standing stone",
+  "kind": "model",
+  "what": "A weathered stone, one metre high, that marks a path. The second file is a lighter copy for far away. It reaches into the ground.",
+  "maker": "TheOrcDev",
+  "as": "OrcDev",
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Shaped in code by the AI Astra in Codex, without pictures or models by others.",
+  "tags": ["stone", "path", "forest", "low-poly"],
+  "files": ["way_stone.glb", "way_stone_far.glb"],
+  "from": []
+}

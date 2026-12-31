@@ -1,19 +1,13 @@
 {
   "name": "Slipstream shale",
   "kind": "model",
-  "what": "A near-belt rock of shale, about two metres, for an asteroid pass.",
+  "what": "A cracked rock with golden veins, two metres wide, to fly around or to shoot at. Turn it and scale it, and one becomes a whole field.",
   "maker": "TheOrcDev",
   "as": "OrcDev",
-  "licence": "CC-BY-4.0",
-  "ai": "none",
-  "how": "Shapes with Bloodshot, pictures by starters/art, for Slipstream.",
-  "tags": [
-    "rock",
-    "space",
-    "asteroid"
-  ],
-  "files": [
-    "shale.glb"
-  ],
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Shaped by a script that the AI Claude wrote, with Bloodshot. The pictures in it come from the same script.",
+  "tags": ["rock", "asteroid", "space"],
+  "files": ["shale.glb"],
   "from": []
 }

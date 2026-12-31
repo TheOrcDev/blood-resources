@@ -1,19 +1,13 @@
 {
   "name": "Slipstream kestrel",
   "kind": "model",
-  "what": "A small fighter, about two metres, for near a gate in space.",
+  "what": "A racing ship in cream and red, over two metres long, with a glass canopy and a 7 on each engine, for a fast game in space. Its front looks to -z.",
   "maker": "TheOrcDev",
   "as": "OrcDev",
-  "licence": "CC-BY-4.0",
-  "ai": "none",
-  "how": "Shapes with Bloodshot, pictures by starters/art, for Slipstream.",
-  "tags": [
-    "ship",
-    "space",
-    "fighter"
-  ],
-  "files": [
-    "kestrel.glb"
-  ],
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Shaped by a script that the AI Claude wrote, with Bloodshot. The pictures in it come from the same script.",
+  "tags": ["ship", "space", "racing", "vehicle"],
+  "files": ["kestrel.glb"],
   "from": []
 }

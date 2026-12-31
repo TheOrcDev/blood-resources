@@ -1,19 +1,13 @@
 {
   "name": "Sun Court music",
   "kind": "music",
-  "what": "A court piece, under a minute, made by numbers, that goes round.",
+  "what": "Music for a fight in a sunny court, 55 seconds, from the game Sun Court.",
   "maker": "TheOrcDev",
   "as": "OrcDev",
-  "licence": "CC-BY-4.0",
-  "ai": "none",
-  "how": "Made by numbers with starters/art/music.mjs in orc-blood. No recording.",
-  "tags": [
-    "court",
-    "loop",
-    "calm"
-  ],
-  "files": [
-    "music.mp3"
-  ],
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Worked out by a script that the AI Claude wrote. No recording and no sample.",
+  "tags": ["fight", "arena", "sun"],
+  "files": ["music.mp3"],
   "from": []
 }

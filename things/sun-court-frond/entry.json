@@ -4,16 +4,10 @@
   "what": "A palm frond about two metres, for dry gardens and shores.",
   "maker": "TheOrcDev",
   "as": "OrcDev",
-  "licence": "CC-BY-4.0",
-  "ai": "none",
-  "how": "Made from formulas with starters/art in orc-blood, for Sun Court.",
-  "tags": [
-    "plant",
-    "palm",
-    "garden"
-  ],
-  "files": [
-    "frond.glb"
-  ],
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Shaped by a script that the AI Claude wrote, without pictures or models by others.",
+  "tags": ["plant", "palm", "garden"],
+  "files": ["frond.glb"],
   "from": []
 }

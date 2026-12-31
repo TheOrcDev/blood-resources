@@ -1,0 +1,13 @@
+{
+  "name": "Oak bark",
+  "kind": "picture",
+  "what": "Bark of an old oak that repeats without a seam: colour, relief (normal map) and surface. For trunks and beams.",
+  "maker": "TheOrcDev",
+  "as": "OrcDev",
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Worked out by scripts that the AIs Astra and Claude wrote. No photo is in it.",
+  "tags": ["bark", "wood", "tree", "seamless", "texture"],
+  "files": ["bark.jpg", "bark_relief.jpg", "bark_surface.jpg"],
+  "from": []
+}

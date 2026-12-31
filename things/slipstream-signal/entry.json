@@ -4,16 +4,10 @@
   "what": "A thin signal ring, about seven metres, for a beacon in space.",
   "maker": "TheOrcDev",
   "as": "OrcDev",
-  "licence": "CC-BY-4.0",
-  "ai": "none",
-  "how": "Made with Bloodshot, without pictures, for Slipstream.",
-  "tags": [
-    "beacon",
-    "space",
-    "ring"
-  ],
-  "files": [
-    "signal.glb"
-  ],
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Shaped by a script that the AI Claude wrote, with Bloodshot.",
+  "tags": ["beacon", "space", "ring"],
+  "files": ["signal.glb"],
   "from": []
 }

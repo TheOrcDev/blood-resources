@@ -4,16 +4,10 @@
   "what": "A small wooden dhow, about five metres, for a still harbour.",
   "maker": "TheOrcDev",
   "as": "OrcDev",
-  "licence": "CC-BY-4.0",
-  "ai": "none",
-  "how": "Made from formulas with starters/art in orc-blood, for Sun Court.",
-  "tags": [
-    "boat",
-    "wood",
-    "water"
-  ],
-  "files": [
-    "dhow.glb"
-  ],
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Shaped by a script that the AI Claude wrote, without pictures or models by others.",
+  "tags": ["boat", "wood", "water"],
+  "files": ["dhow.glb"],
   "from": []
 }

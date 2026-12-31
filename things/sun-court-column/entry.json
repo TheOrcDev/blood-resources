@@ -1,19 +1,13 @@
 {
   "name": "Sun Court column",
   "kind": "model",
-  "what": "A stone column four metres high, for halls and terraces.",
+  "what": "A fluted column of four metres for courts, halls and temples. Its foot reaches a bit into the ground.",
   "maker": "TheOrcDev",
   "as": "OrcDev",
-  "licence": "CC-BY-4.0",
-  "ai": "none",
-  "how": "Made from formulas with starters/art in orc-blood, for Sun Court.",
-  "tags": [
-    "column",
-    "stone",
-    "court"
-  ],
-  "files": [
-    "column.glb"
-  ],
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Shaped by a script that the AI Claude wrote, without pictures or models by others.",
+  "tags": ["column", "stone", "temple", "building"],
+  "files": ["column.glb"],
   "from": []
 }

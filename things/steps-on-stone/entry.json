@@ -1,0 +1,13 @@
+{
+  "name": "Steps on stone",
+  "kind": "sound",
+  "what": "Six single steps on stone, for halls, paths and stairs, each a bit different.",
+  "maker": "TheOrcDev",
+  "as": "OrcDev",
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Worked out by a script that the AI Claude wrote. No recording and no sample.",
+  "tags": ["steps", "walk", "stone", "foley"],
+  "files": ["step_stone_1.wav", "step_stone_2.wav", "step_stone_3.wav", "step_stone_4.wav", "step_stone_5.wav", "step_stone_6.wav"],
+  "from": []
+}

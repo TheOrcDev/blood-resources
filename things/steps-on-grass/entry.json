@@ -1,0 +1,13 @@
+{
+  "name": "Steps on grass",
+  "kind": "sound",
+  "what": "Six single steps on grass, each a bit different, so that a walk does not sound like a machine.",
+  "maker": "TheOrcDev",
+  "as": "OrcDev",
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Worked out by a script that the AI Claude wrote. No recording and no sample.",
+  "tags": ["steps", "walk", "grass", "foley"],
+  "files": ["step_grass_1.wav", "step_grass_2.wav", "step_grass_3.wav", "step_grass_4.wav", "step_grass_5.wav", "step_grass_6.wav"],
+  "from": []
+}

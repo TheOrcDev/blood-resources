@@ -1,19 +1,13 @@
 {
   "name": "Sun Court brazier",
   "kind": "model",
-  "what": "A brass brazier on a stand, about two metres, for a lit court.",
+  "what": "A brass bowl for a fire on a block of stone, as high as a person, for courts and temples. The fire is not part of it. Its foot reaches into the ground.",
   "maker": "TheOrcDev",
   "as": "OrcDev",
-  "licence": "CC-BY-4.0",
-  "ai": "none",
-  "how": "Made from formulas with starters/art in orc-blood, for Sun Court.",
-  "tags": [
-    "fire",
-    "brass",
-    "court"
-  ],
-  "files": [
-    "brazier.glb"
-  ],
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Shaped by a script that the AI Claude wrote, without pictures or models by others.",
+  "tags": ["fire", "metal", "temple", "light"],
+  "files": ["brazier.glb"],
   "from": []
 }

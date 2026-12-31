@@ -1,0 +1,13 @@
+{
+  "name": "Forest mushrooms",
+  "kind": "model",
+  "what": "A group of red mushrooms for the forest floor, as high as a hand. The second file is a lighter copy for far away.",
+  "maker": "TheOrcDev",
+  "as": "OrcDev",
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Shaped in code by the AI Astra in Codex, without pictures or models by others.",
+  "tags": ["mushroom", "forest", "plant", "low-poly"],
+  "files": ["mushrooms_a.glb", "mushrooms_a_far.glb"],
+  "from": []
+}

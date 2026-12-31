@@ -1,0 +1,13 @@
+{
+  "name": "Stone gardener",
+  "kind": "model",
+  "what": "A hooded stone figure with a brass globe on a mossy base, five metres high, for old gardens and courts.",
+  "maker": "TheOrcDev",
+  "as": "OrcDev",
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Shaped and baked in code by the AI Astra in Codex, with Bloodshot. No pictures or models by others.",
+  "tags": ["statue", "stone", "garden", "ruin"],
+  "files": ["stone_gardener.glb"],
+  "from": []
+}

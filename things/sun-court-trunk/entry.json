@@ -4,16 +4,10 @@
   "what": "A palm trunk five metres high, for a dry garden or shore.",
   "maker": "TheOrcDev",
   "as": "OrcDev",
-  "licence": "CC-BY-4.0",
-  "ai": "none",
-  "how": "Made from formulas with starters/art in orc-blood, for Sun Court.",
-  "tags": [
-    "tree",
-    "palm",
-    "garden"
-  ],
-  "files": [
-    "trunk.glb"
-  ],
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Shaped by a script that the AI Claude wrote, without pictures or models by others.",
+  "tags": ["tree", "palm", "garden"],
+  "files": ["trunk.glb"],
   "from": []
 }
