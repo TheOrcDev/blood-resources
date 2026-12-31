@@ -1,0 +1,27 @@
+name: Ask for something
+description: You want a model, picture, sound or music that isn't here.
+title: "Ask: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        We promise no time and no yes. One ask per issue.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - model
+        - picture
+        - sound
+        - music
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What
+      description: What you want, and what it is good for. Your GitHub name is enough. No mail, no other name.
+      placeholder: A knee-high mossy boulder for woods and hills.
+    validations:
+      required: true
