@@ -290,7 +290,7 @@ describe('tools/index.mjs', () => {
     assert.equal(body.thing.files[0].triangles, 812);
     assert.equal(
       body.thing.credit,
-      '- assets/changed-pine/: Old pine by your-github-name (github.com/your-github-name), CC0-1.0, from www.orcblood.dev/resources#changed-pine',
+      '- assets/changed-pine/: Old pine by your-github-name (github.com/your-github-name), CC0-1.0, from resources.orcblood.dev/#changed-pine',
     );
     const preview = fs.readFileSync(path.join(out, 'p/changed-pine.jpg'));
     assert.deepEqual(preview, PINE_PREVIEW);
@@ -330,7 +330,7 @@ describe('tools/index.mjs', () => {
     assert.equal(oak.maker, 'your-github-name');
     assert.equal(
       oak.credit,
-      '- assets/swapped-oak/: Oak door by OrcDev (github.com/your-github-name), CC-BY-4.0, from www.orcblood.dev/resources#swapped-oak, creativecommons.org/licenses/by/4.0. Say here if you changed it',
+      '- assets/swapped-oak/: Oak door by OrcDev (github.com/your-github-name), CC-BY-4.0, from resources.orcblood.dev/#swapped-oak, creativecommons.org/licenses/by/4.0. Say here if you changed it',
     );
     assert.equal(oak.preview, undefined);
     assert.equal(oak.files[0].wave.length, 64);

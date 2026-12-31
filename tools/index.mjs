@@ -396,7 +396,7 @@ function pickFrom(from) {
 function creditLine(id, thing) {
   const who = thing.as || thing.maker;
   const base =
-    `- assets/${id}/: ${thing.name} by ${who} (github.com/${thing.maker}), ${thing.licence}, from www.orcblood.dev/resources#${id}`;
+    `- assets/${id}/: ${thing.name} by ${who} (github.com/${thing.maker}), ${thing.licence}, from resources.orcblood.dev/#${id}`;
   if (thing.licence === 'CC-BY-4.0') {
     return `${base}, creativecommons.org/licenses/by/4.0. Say here if you changed it`;
   }
