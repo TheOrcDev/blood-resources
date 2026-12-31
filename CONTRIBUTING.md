@@ -22,6 +22,8 @@ Fields and limits: [docs/entry.md](docs/entry.md). What we take and don't: [docs
 
 The pull request asks four ticks: you may give it, `from` names others, the licence can't be taken back, and the AI field is true.
 
+Every commit shows an address of yours to everybody, for good. To keep your own one private, switch on **Keep my email addresses private** in GitHub under Settings → Emails before you begin. Uploading in the browser then uses GitHub's hidden address by itself. For Git on your computer, copy that hidden address from the same page: `git config user.email ADDRESS`.
+
 ## In the browser
 
 1. **Fork** this repo.
