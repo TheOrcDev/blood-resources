@@ -1,0 +1,13 @@
+{
+  "name": "Forest birds",
+  "kind": "sound",
+  "what": "Eight single calls for a wood by day: two chirps, two doves, two robins and two songs. Play them now and then, from different sides.",
+  "maker": "TheOrcDev",
+  "as": "OrcDev",
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Worked out by a script that the AI Claude wrote. No recording and no sample.",
+  "tags": ["bird", "forest", "nature", "ambience"],
+  "files": ["bird_chirp_1.wav", "bird_chirp_2.wav", "bird_dove_1.wav", "bird_dove_2.wav", "bird_robin_1.wav", "bird_robin_2.wav", "bird_song_1.wav", "bird_song_2.wav"],
+  "from": []
+}

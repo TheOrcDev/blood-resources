@@ -1,0 +1,13 @@
+{
+  "name": "Forest boulder",
+  "kind": "model",
+  "what": "A sandy boulder with a touch of moss, one and a half metres high. The second file is a lighter copy for far away. It reaches into the ground.",
+  "maker": "TheOrcDev",
+  "as": "OrcDev",
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Shaped in code by the AI Astra in Codex, without pictures or models by others.",
+  "tags": ["stone", "rock", "forest", "moss", "low-poly"],
+  "files": ["rock_a.glb", "rock_a_far.glb"],
+  "from": []
+}

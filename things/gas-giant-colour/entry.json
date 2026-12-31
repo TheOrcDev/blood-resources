@@ -4,16 +4,10 @@
   "what": "Colour of a gas giant, 1024 by 768, baked for Slipstream.",
   "maker": "TheOrcDev",
   "as": "OrcDev",
-  "licence": "CC-BY-4.0",
-  "ai": "none",
-  "how": "Baked from starters/art/giant.mjs in orc-blood, for Slipstream.",
-  "tags": [
-    "planet",
-    "space",
-    "colour"
-  ],
-  "files": [
-    "colour.jpg"
-  ],
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Worked out by a script that the AI Claude wrote, for the game Slipstream. No photo is in it.",
+  "tags": ["planet", "space", "colour"],
+  "files": ["colour.jpg"],
   "from": []
 }

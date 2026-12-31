@@ -1,0 +1,13 @@
+{
+  "name": "Forest stream",
+  "kind": "sound",
+  "what": "A stream in a wood, 28 seconds, made to be played again and again.",
+  "maker": "TheOrcDev",
+  "as": "OrcDev",
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Worked out by a script that the AI Claude wrote. No recording and no sample.",
+  "tags": ["water", "stream", "forest", "ambience", "loop"],
+  "files": ["stream.mp3"],
+  "from": []
+}

@@ -27,5 +27,419 @@
     "from": "made here",
     "licence": "MIT OR Apache-2.0",
     "note": "a plain drawing, only to try the page with"
+  },
+  "things/birch-tree/birch_a.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/birch-tree/birch_a_far.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/birch-tree/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/fallen-log/log_a.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/fallen-log/log_a_far.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/fallen-log/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/forest-birds/bird_chirp_1.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/forest-birds/bird_chirp_2.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/forest-birds/bird_dove_1.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/forest-birds/bird_dove_2.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/forest-birds/bird_robin_1.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/forest-birds/bird_robin_2.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/forest-birds/bird_song_1.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/forest-birds/bird_song_2.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/forest-boulder/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/forest-boulder/rock_a.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/forest-boulder/rock_a_far.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/forest-bush/bush_a.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/forest-bush/bush_a_far.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/forest-bush/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/forest-fern/fern_a.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/forest-fern/fern_a_far.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/forest-fern/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/forest-mushrooms/mushrooms_a.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/forest-mushrooms/mushrooms_a_far.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/forest-mushrooms/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/forest-stream/stream.mp3": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/garden-urn/garden_urn.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/garden-urn/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/gas-giant-colour/colour.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/gas-giant-colour/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/kestrel-colour/colour.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/kestrel-colour/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/oak-bark/bark.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/oak-bark/bark_relief.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/oak-bark/bark_surface.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/oak-bark/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/shale-colour/colour.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/shale-colour/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/slipstream-giant/giant.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/slipstream-giant/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/slipstream-kestrel/kestrel.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0",
+    "large": "a model with its three pictures inside, as the game has it"
+  },
+  "things/slipstream-kestrel/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/slipstream-lock/lock.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/slipstream-lock/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/slipstream-music/music.mp3": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/slipstream-shale/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/slipstream-shale/shale.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0",
+    "large": "a model with its three pictures inside, as the game has it"
+  },
+  "things/slipstream-signal/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/slipstream-signal/signal.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/standing-stone/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/standing-stone/way_stone.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/standing-stone/way_stone_far.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-in-water/step_water_1.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-in-water/step_water_2.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-in-water/step_water_3.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-in-water/step_water_4.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-in-water/step_water_5.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-in-water/step_water_6.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-on-grass/step_grass_1.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-on-grass/step_grass_2.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-on-grass/step_grass_3.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-on-grass/step_grass_4.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-on-grass/step_grass_5.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-on-grass/step_grass_6.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-on-stone/step_stone_1.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-on-stone/step_stone_2.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-on-stone/step_stone_3.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-on-stone/step_stone_4.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-on-stone/step_stone_5.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-on-stone/step_stone_6.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-on-wood/step_wood_1.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-on-wood/step_wood_2.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-on-wood/step_wood_3.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-on-wood/step_wood_4.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-on-wood/step_wood_5.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/steps-on-wood/step_wood_6.wav": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/stone-gardener/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/stone-gardener/stone_gardener.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/sun-court-arch/arch.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/sun-court-arch/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/sun-court-brazier/brazier.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/sun-court-brazier/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/sun-court-column/column.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/sun-court-column/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/sun-court-dhow/dhow.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/sun-court-dhow/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/sun-court-frond/frond.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/sun-court-frond/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/sun-court-isle/isle.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/sun-court-isle/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/sun-court-music/music.mp3": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/sun-court-pad/pad.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/sun-court-pad/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/sun-court-ruin/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/sun-court-ruin/ruin.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/sun-court-stack/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/sun-court-stack/stack.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/sun-court-trunk/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/sun-court-trunk/trunk.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/tree-stump/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/tree-stump/stump_a.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/tree-stump/stump_a_far.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
   }
 }

@@ -1,161 +1,328 @@
 {
   "things": {
+    "birch-tree": {
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "files": {
+        "birch_a.glb": "4f56adccf1c19b2ea84875bb4c841919c4be167b01382e958ab5275e385ca601",
+        "birch_a_far.glb": "617e2152e448a931b0992fa6c5cc80e7d182f656ef8a1f91944c20464de34f4b",
+        "entry.json": "6475073498d4635205069589454a353226bb0b57b7c2a71ef7c39c4e8c62ff6f",
+        "preview.jpg": "634f4b3a791da333a35e8bc79c320120903e77ded41e4a11c694286e216fc8e8"
+      }
+    },
+    "fallen-log": {
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "files": {
+        "entry.json": "2ea58f4bf58ab4cd8f038cbcd45e4d9dbcccd4e75f7ba9cdc2e1578c09365ead",
+        "log_a.glb": "5818826d274eee642d967239ddb50e5b215716307fbe767440b82434ee10a708",
+        "log_a_far.glb": "65c4fba1410c73f6b4b33ac082b745a53058c3b545ad2398cb9222ad6bc70f2e",
+        "preview.jpg": "2520f285bbe2b9a92c4f4ed7a8601a67119c5e52a84c6ff3149252e3928b4c3f"
+      }
+    },
+    "forest-birds": {
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "files": {
+        "bird_chirp_1.wav": "12b3196e07ebf76d6b5e1d52e3689e7aa91ca15003c57cf1f1cb3612bc3dc5ad",
+        "bird_chirp_2.wav": "c1a7659c8f966adb0a6e3d4040ed0be728db1f232e1e3b79c084c0672e10db5f",
+        "bird_dove_1.wav": "fe103323cb6c0db634b775d35728f8a62d81bbc36d4f59b38bdd337226958467",
+        "bird_dove_2.wav": "6ad26ed8221c30710a598e9f06fc8f0aedd549d9f7c46d4d9248d94dca7c155f",
+        "bird_robin_1.wav": "a1e291ad7f228c054c20fa3456e784780df9719e5c5991771b5011ddc3e2523b",
+        "bird_robin_2.wav": "d89d8aece1b80b877c10b15ea1a605506d4a76a98a6dc819d4cfc473bdb5f049",
+        "bird_song_1.wav": "236c766cc4adb31bc00d997ea24bd2be3ed62610b905034c48611f30a48408e8",
+        "bird_song_2.wav": "bca4f8464f4f24f42b5933ed05ad1a508960cbe7c6a66c539bc1e1b6159452ae",
+        "entry.json": "b02ff39cf627b1f28ff75580977163c4e18b09f43d32590194c2dacab03dbe55"
+      }
+    },
+    "forest-boulder": {
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "files": {
+        "entry.json": "2dc0f12112c489e0751bae339ca5811a592ac95237a27b2b6991e39c49f9ffe9",
+        "preview.jpg": "a7c5a530bed5b284b0809e6c10d62df70add743ff97f03e8d5406236374c70eb",
+        "rock_a.glb": "0cfc6d987e47aee1c3e8edeb4833ab2aa055da322d787888b9f725f0396d812f",
+        "rock_a_far.glb": "1b4fc35c432bbf4fead28a28f596ad17ab46d4afd9902b472f5e403e155198b6"
+      }
+    },
+    "forest-bush": {
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "files": {
+        "bush_a.glb": "0232430b46b9cc70433edbf8da6d77adfdfbd1aa0d9852b5ad5737c5b1391c36",
+        "bush_a_far.glb": "54e7ae9ce3155becd6d0a3aad7ce18b4a1a5fa4e0fb00d47c5d1dd159e5a9f29",
+        "entry.json": "00744e6713281c5cb8bc858a25bc74671e8bc871247f49a8db799811b520cb43",
+        "preview.jpg": "928a8f40e2ab11bbcfa147d795fd89b450b5a45d8db6f11b2e5feb6379f9ea87"
+      }
+    },
+    "forest-fern": {
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "files": {
+        "entry.json": "5e963dfd57684c7178a1b568fe16135a0ae493a8c6b7f4d45b751cec22ba7177",
+        "fern_a.glb": "ad2747f690b6102b7701a1438540ea54bbc540390dfb4005560f56dc3e7d7d60",
+        "fern_a_far.glb": "41d364e2fccf4763fad47927dc3c5c4c0b39efb8ddb03332edc573346bbabfbd",
+        "preview.jpg": "62b931f21cf244528712ad6d81692928cc1085965f86ca98de5a691d8e9d9b12"
+      }
+    },
+    "forest-mushrooms": {
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "files": {
+        "entry.json": "8eb37f3fa4a5334546734750defd0bd726e25c95bb1b971cb4d8986400898bb5",
+        "mushrooms_a.glb": "89c755d57d28cf559d0701bf659a622e12f3356e65ff22478e1f68c3a61ea491",
+        "mushrooms_a_far.glb": "10091951467f1be14eae924409ae16019f759880038699c6e630708b6a15fce2",
+        "preview.jpg": "a4ee218d7d25a1636464bfa41a6fa918d64bd01155dbfbccf8491078e6e33cbf"
+      }
+    },
+    "forest-stream": {
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "files": {
+        "entry.json": "95287172e01401b12074fcda5558513997b653d69887368ebbfbb93f8aed8d94",
+        "stream.mp3": "715e3902b8351432163d2994dab3a4e75d62541b092dd504155be670065c8ba9"
+      }
+    },
+    "garden-urn": {
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "files": {
+        "entry.json": "ef7fe96a65a50f55fd3a4a95655762aadd2670032c78983e0d00af8eca7ea0a4",
+        "garden_urn.glb": "b7012fae0f0a78094fe59046192bb5da4155aecc43590af69810af1ba9025d37",
+        "preview.jpg": "7985bfd972b1a22102d969929bfe94b06408db7ace7045f9c8d07a56d9458980"
+      }
+    },
     "gas-giant-colour": {
-      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
       "files": {
         "colour.jpg": "03ed1a1ee650c1239911d13c885f6fd87075da22498bcc0f3ea40c48f87c18ea",
-        "entry.json": "c180027490db059abe8686951e830662b643fd2f489bec7d0764326a1b6c2e4f",
+        "entry.json": "703bd1ddf3c0af4c4340a1321cc282dc44d24eda0da1afe0d76773c5d33d6250",
         "preview.jpg": "03ed1a1ee650c1239911d13c885f6fd87075da22498bcc0f3ea40c48f87c18ea"
       }
     },
     "kestrel-colour": {
-      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
       "files": {
         "colour.jpg": "995a34c386f64473052c4e8faa802059458ecb532db62f97571ff2626762be96",
-        "entry.json": "4cc060fc85015ead10773ffc75f9252e0a547c16272ababa05cf88e5c0ce2d3d",
+        "entry.json": "fe5f3f635395ab1432573ed9ea6ef20fcbfff48e581aedea8f7d436fcca385e0",
         "preview.jpg": "de88acd4839c9134c6a4f024e5b8cd2593e3cd83e3eaea3f8465bf8086d93945"
       }
     },
+    "oak-bark": {
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "files": {
+        "bark.jpg": "4883ac2d2c51b1ef63991cf274a47225ff9f545d6f12e6bcdc31e87fcdae5975",
+        "bark_relief.jpg": "a9224af48b64b2f23c28c0fd27058c10fd332323bc877e47bd8fd8b65e486d3d",
+        "bark_surface.jpg": "e85e7fd2828ab304556d9be30b3831b4380fe4af4a87cfd0fce9b0cc6cc50d0a",
+        "entry.json": "d3fd8ac37a793254c66aad8900cefd9495c9c4ecebf1715bc3987775323d32ce",
+        "preview.jpg": "2a7149a53d41068cc1ee00f5f25bcba664bc17523c1da6dab89367b53097ae91"
+      }
+    },
     "shale-colour": {
-      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
       "files": {
         "colour.jpg": "07e73750a68e87f807014c530f9474f100b03372a18d1ae31dcd5dfe5bbb8a6a",
-        "entry.json": "43753ee6a403dbedabc8716582add3453595ad61c0f3f87a71b97009d62797ae",
+        "entry.json": "903d79e265889db7ddf2f90370c45a22ca52761141e0ddca80627e01e72b925e",
         "preview.jpg": "8d7dd07aacd4fe01aa2daebf28d7886f916493faa2b119bbb060d9815e416cd2"
       }
     },
     "slipstream-giant": {
-      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
       "files": {
-        "entry.json": "9d4be3886fb5405b07023d73dd397aa56d9f8c5cce099a29029eebab176023c9",
+        "entry.json": "5f91c3f97fc0956efd6483412f2631dcefd0de6763a8cd699fc4006b2e888c3f",
         "giant.glb": "a25a361c63d5c0afb17cc5da4fc77fcefa34d34f4bdc2cb647b990fae391e766",
         "preview.jpg": "ee4525155423cef750ee26c4dfbff9e8fcb766e195acd34d8038e46b6386ce10"
       }
     },
     "slipstream-kestrel": {
-      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
       "files": {
-        "entry.json": "5f50832b56f14edd06888bf2da7d9eb722531bf5b8d662e1b55bcaa658d02be8",
+        "entry.json": "be6a3c57e3af9db411861c1b1cba3a3cc56fc586b5bf9aa1371e2c7259fcb523",
         "kestrel.glb": "68c82516dbff2a797e4ac3fee2e50aad8214370acfcdad3fd395f1adcca2fab7",
-        "preview.jpg": "9eec58ec60882dbdb38b47229a4c835b381956bd52719c2b896c08e56e815a75"
+        "preview.jpg": "29a29a10d9c6b56f35d8bb5e259b2ae69d09fb56ea90c1f1a468387bef9328ff"
       }
     },
     "slipstream-lock": {
-      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
       "files": {
-        "entry.json": "15e801d00e8cc7d85de01a36a517e6fc59ad505dda94161f6afaff1ea0adfab9",
+        "entry.json": "62f60cf58efcaac61ff6afb2f5497cb9cd83892f2660c1fbd4959ac4aca84a8f",
         "lock.glb": "7d10f5ca6d50725964463be86ee66c7b21d9dcd03b6205466d158702d3cba5af",
         "preview.jpg": "c4095c9c6ee9cb8bd4c3bacb4476fae6d22869327580dab0ffbc40cfd52cb5df"
       }
     },
     "slipstream-music": {
-      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
       "files": {
-        "entry.json": "52e7865d285148faeab68e4065118b77367209d9028745aae551e1e38405980e",
+        "entry.json": "105eb0a741ccb9ad7ea23788f476f765cb296c08c6853fe5bca3e04121cb9bc5",
         "music.mp3": "f385b1371580122c027e2bbff2262effefdda21e2c47bec515571d2db3bdfd65"
       }
     },
     "slipstream-shale": {
-      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
       "files": {
-        "entry.json": "e59874e75707d88c416c2ed72a31fdf94f181bc4fd7efd1a4fb13c2aed21597f",
-        "preview.jpg": "8307c8847c78680fddb5e5205a2fe11ba8b265d5983a9a5bee159cdd23a9e560",
+        "entry.json": "55b87a4c55a65bee99ba0acb0019b1d01167fab3f7db363e4008a19e4922da1a",
+        "preview.jpg": "91e55959ad42925d8da0d7a657eb11e8c925668751b1c6c0f2cd771896748cd4",
         "shale.glb": "1adc5568386c2be8e6239316547e7d604a98cff7427a5915dc131e2114cffd16"
       }
     },
     "slipstream-signal": {
-      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
       "files": {
-        "entry.json": "50432f048e4d03538d589e3054790ac67f865eefbfce21816c7bc6fb7bec2a06",
+        "entry.json": "023f14ca831911ffc36f8e10650266e63dba01c9002d8a53c617bca0c4d99d2c",
         "preview.jpg": "ff85f35653df677ff2e2c7dae32ae5872cca2db95e57be007d35308f149db28b",
         "signal.glb": "d2e69347907fa55ff7c63550115be2a99213db1403ad7205aab001ce3476651d"
       }
     },
+    "standing-stone": {
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "files": {
+        "entry.json": "a39168da7d3ab716dcd84cd6c3c2f5cdf9011909fc50b0e8c65990cfb0e6c801",
+        "preview.jpg": "a2c7bfc0ce8d1bebc571066deeba4019e948155e1a38560655ef3b7709c9c829",
+        "way_stone.glb": "863934af0ee628a1c5787759b76b4c8dedd0d8322f0dbb2c34f467822aa5f0d7",
+        "way_stone_far.glb": "63e269d9e934eb612d60092ef3db6b044b51132186f00285af1f638fe2503825"
+      }
+    },
+    "steps-in-water": {
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "files": {
+        "entry.json": "2b6c5c09845ec84459f0b04b11d4e1b70d9857af0e0cf9edd3ae95dde414f7ed",
+        "step_water_1.wav": "b1eadc44a6bdbd8f412623dc49da3a20c6f819692055396e4db38dd6183770ba",
+        "step_water_2.wav": "2b3c4890624da2643e459c6c802d022bd983a6a112cb14e64690de3a98554be1",
+        "step_water_3.wav": "c8dbb84c3a42b70fdf6db97d7d599cfcdf270626f2c9a988139709caf24190c5",
+        "step_water_4.wav": "1aa1c98a4887b2f7c2994bea36f4b6b50e4b2306d557c3fa07f7ce3a50767859",
+        "step_water_5.wav": "421110569d8dcc71d0dbe97933eff2c250e62accc34630ab12224c1d30c87b5d",
+        "step_water_6.wav": "8c82209b9184bd371370615c2006b67c0b702d0f30901e8692068eca563d4894"
+      }
+    },
+    "steps-on-grass": {
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "files": {
+        "entry.json": "3b47f117c62007b3d6c3a6fa9dc315792e3ef2c2fd069165706b45c797945e98",
+        "step_grass_1.wav": "9a7556ede00f3d13d3c2f6915c68f2d2e65436957add75fe972e59779b29ea4e",
+        "step_grass_2.wav": "e4231dbb46f26ea2e169f64cdf1e7d51fb204572e045736c6a34e98595a910b3",
+        "step_grass_3.wav": "352e3a987e722321cd425393c6ae1e869987b693f4c89870f1bb4127418713aa",
+        "step_grass_4.wav": "a4b16de58a7944458af1ec9fa7f1fb683a0bbd05ee91ff68c766af500279ded2",
+        "step_grass_5.wav": "444d7e24d78058996d5a06313f00fdf47de2856c30603f1c4f5429f3524f76b3",
+        "step_grass_6.wav": "7f37ba229d498337e27e1c1ed2b696734e383bd00a6d186fd74b2fa8c35b1926"
+      }
+    },
+    "steps-on-stone": {
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "files": {
+        "entry.json": "76cc29abee68a0a608276757623598da432f462fa9c4fe0a5b7576fa23600d93",
+        "step_stone_1.wav": "152c3ca8884717a1e19b848bc78e7ac59a0df9ad3789caebdb03c844555ff9b6",
+        "step_stone_2.wav": "8656d632381e7e55ab0f230d7409c9e6fec7fc42615343c97e2b7d6756bf9be1",
+        "step_stone_3.wav": "4e7d4c97e477542f5c164b0e61be8c2599a6585fb8a811f7232b8192dd64ebab",
+        "step_stone_4.wav": "4f9cdd20fb8fbedc6c6370f26ea6ccae276d0ec97d56d89f48de20f04eccfe9b",
+        "step_stone_5.wav": "f7f276f564ec6db9f20d5b53d7c2e5f8a8eb4d182ccde1af87ad1936ec8e2612",
+        "step_stone_6.wav": "ba96c3c186596cf2d60fbdd892d40a7c12949f6262765186e721caf8c849bcaf"
+      }
+    },
+    "steps-on-wood": {
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "files": {
+        "entry.json": "cc90922fdc6a523f889df89f0ec24ab0e65e07488e8cd853fc7f552c12575807",
+        "step_wood_1.wav": "afae79cffc902dc571b803d75e3bea2a71706d28c720c7d2d4500988a6582cef",
+        "step_wood_2.wav": "231fefc1bb64aa9c197436d2176a0ee5f13e29ec2e851d05692655179eba2120",
+        "step_wood_3.wav": "ca307f395f849486bce10c556dca6f53f69bd507ff19d52c5b30d3f89dd3a40f",
+        "step_wood_4.wav": "3a30c1b9607369a8627a301444264b70a10994e73846103226a75f72184bf5ae",
+        "step_wood_5.wav": "ab0d1255b6d2634bfc1c55cf07ef3668eb27cc0dbea42a665dac46ad134a7d86",
+        "step_wood_6.wav": "34202f19daf27cd004b3d0384dca1ec7f86a60accf0caf99c0b2697ef083c8f4"
+      }
+    },
+    "stone-gardener": {
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "files": {
+        "entry.json": "87267d1d47b82b077a2dc71d612d8c9e7d6c68b55ea75e2d78562afd2833cd2c",
+        "preview.jpg": "a6d9ff1d164d07244a0ce1cb2e55d2f2ce03a733857827ad3e76eb6e423e9bb8",
+        "stone_gardener.glb": "55a97fe15e79228dfd3cb412b67485f12945bf02db6da85b18cff14fe34f59ea"
+      }
+    },
     "sun-court-arch": {
-      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
       "files": {
         "arch.glb": "a4fc964a269f2c71f2545b554dcee585870d4fdcd9aab03fa0c6b324c468ce02",
-        "entry.json": "f85fe49116f28a0852dbdd3dd9205a760a339ba20286edb313824886f0a80cc6",
+        "entry.json": "889d0a7acc3eaf29bb99274fab9d2bb05849cc0ee157178a7426bdbf10558369",
         "preview.jpg": "d0b447a61031778be5f4f11506645d9d1965dfee9c55d3280368368183174df8"
       }
     },
     "sun-court-brazier": {
-      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
       "files": {
         "brazier.glb": "f71afac7890211a8932f5fa199f00b3555c3d5d5d36012edebf0da65eb2361ce",
-        "entry.json": "b61c21fab2bd46f752c4262ddb727ba4d40438db4805c3111701d31fd25a2150",
-        "preview.jpg": "95ad86bb04253bc2f0a58912d94afdece7d1bed185b4cb5e4748fb24f3a9f424"
+        "entry.json": "f7ca0badd418238e2c662b5d6cd41c7d85a76d7dff353218b513b93d541dadeb",
+        "preview.jpg": "ae49cc26e37881a575f08ea38a2715b16ac07f3c62e236fba7dc94d15f07843b"
       }
     },
     "sun-court-column": {
-      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
       "files": {
         "column.glb": "4f23abd8cff4b078032ab8ab86b2b3251c1b6161bec67c5cef13738508beab78",
-        "entry.json": "2c5878111fbf50db3d22ac3845a9c8c559533fa9222d4d9061b9f367bb67f4d5",
-        "preview.jpg": "a6067895836bc81e99a0819a0bea8c72d9ac67140d779c25f34757ffead9f21a"
+        "entry.json": "636b1f32bef7fc8b8966c14fbda592c3500f95370e55779d66139a52a9b07e29",
+        "preview.jpg": "0fd632ecdf2d24304fc5994b768db6323ca3cfeea8a33f3cfdc8e731598bff77"
       }
     },
     "sun-court-dhow": {
-      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
       "files": {
         "dhow.glb": "c84e4839df0c4110edf56514dc25c91f021171782981cdba7adada2120a2702b",
-        "entry.json": "c187a4f169e174c4e7e8413b121a1bedfe24a290b5e4912f4a0084402f4e90f7",
+        "entry.json": "e6f0a445b8a4e0466734a9b0ae314a715f710f04e3e012f3efd1d22abdfcd7e1",
         "preview.jpg": "2b1822ea2c6fa998f9b4368d53e6ffc152786086ae12c86031ae78a9f084ccba"
       }
     },
     "sun-court-frond": {
-      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
       "files": {
-        "entry.json": "9e79907778560d57aabc3a1badff4343f9bc4920513ecce78664a0e72b46295e",
+        "entry.json": "b5822565b20ed0fab7f298ee81c31ef39e1e2348f8c04acd1217f860003d672e",
         "frond.glb": "4178093ea71b78391ba5755dc59cc9d1e66fc3cd3fc0faab4bc44336246e6160",
         "preview.jpg": "b4d9c0cc9244bd43144de0dcecab4d7fa99dafc96d6a127d5c2f25237416c199"
       }
     },
     "sun-court-isle": {
-      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
       "files": {
-        "entry.json": "9d2d5134df0780b1eba809928c9de33d7066a49ba8cbb71c77d6a620c2aa151d",
+        "entry.json": "41d17a7f17f23ba3155880973de7c4bae0eb79551d83c8405e07966c73ad5310",
         "isle.glb": "f4f3c6551b8c94532dfdbbb43778fd66b9081dc3d22d8cc31d52f076b77ec0fa",
         "preview.jpg": "b00c10a10c3b617df67ab83b53f7e318f9d848bdc73d9605b9bf7317703178d6"
       }
     },
     "sun-court-music": {
-      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
       "files": {
-        "entry.json": "6ba05d9607daec0dc408123ee1a32db27d4ac0150773db8cd64647149d2992bc",
+        "entry.json": "e1c1efceb51eb81bfb2a24bdf7f43dbf444b72371fa06249f3ee25c298c2ba7f",
         "music.mp3": "ba6a6669a8393532768441a1920b67faf7da8c700572378d1307e2390578673f"
       }
     },
     "sun-court-pad": {
-      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
       "files": {
-        "entry.json": "2811bc14a348394415c607281d27f8a27f5affdbc0778e2834300cefafc83ffd",
+        "entry.json": "0cc646856ff319924bc35df2056741c38edbbf298721eb4e79482b6871849bb4",
         "pad.glb": "4a4a9f9d42a1d111c0c4a9f3b06bd4cf956c9602b4338c81d0a27127fa84552f",
         "preview.jpg": "13e7518ce6995726e532684df37430b1cc56ead677cede0e764570b6d13a8531"
       }
     },
     "sun-court-ruin": {
-      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
       "files": {
-        "entry.json": "2101108f3af7483cb5dfe1c0572de76d2dabb096a33237c1b89bcf7811b6574a",
+        "entry.json": "28ee58d706a8fcb41a508214191b35257709d6087f73b11655f12ee2a1606537",
         "preview.jpg": "29c551cc2e690d311d7d8047cb6c141f34c923d7acfab9c7f937088ecea7e941",
         "ruin.glb": "646a8cacb77e50a2d6fb04f477061a59eca6700b38a1b42c17e22c91ad66dcc8"
       }
     },
     "sun-court-stack": {
-      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
       "files": {
-        "entry.json": "2350ccda1e0f7c9de8a61fa686ecb39ecea25e67c836ebbb5785b069fe7092b1",
+        "entry.json": "82196c6ef72f52ac1ccfd00f2bafb8de6b51410e8e59f3297879fcb06883841b",
         "preview.jpg": "19ce279310d58dbaf9147d1d1e2a2596b512d81b470882382e779a3e765a98a7",
         "stack.glb": "306178feee5b2408199fd4c2b285e5fcaa0b129a18794926b1ce21a918c5d78e"
       }
     },
     "sun-court-trunk": {
-      "commit": "f5bdbdd656e932c4dc2e171768d7e3317157fa70",
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
       "files": {
-        "entry.json": "c3c5bd0f94c4e682d55782e02c5da637e5e5aec805e1b32bc1493beab34eafdf",
+        "entry.json": "3705cdc2f0bbef512369bb97f4e05a248ec1764f234885866a6cf21e7823baea",
         "preview.jpg": "06ff9fc089f80ab9dff88f6c040813f33d13fa6d4a577901d3eba578d4d5cf72",
         "trunk.glb": "6c9f6238f3dd75b998da2c9a153d939416203eba4f6b0322f5ae74e4cbba52a8"
+      }
+    },
+    "tree-stump": {
+      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "files": {
+        "entry.json": "f708c1000eafcc774ddd4f2aaad9d927592b26c0af43e95157b73976eb8c1453",
+        "preview.jpg": "74fd79ad3b14961d776631b7fcd98883c3767f287aaf3e4f11705ffabe70e58a",
+        "stump_a.glb": "00bb4899bfba4f2c276d4cf2cb84dade7f7670a2cd668355763ad2f376d60502",
+        "stump_a_far.glb": "bce37b693bab148a04d9cece2a33caf5e69682a1387675f77e2179c2d9400ba3"
       }
     }
   },

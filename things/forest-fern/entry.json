@@ -1,0 +1,13 @@
+{
+  "name": "Forest fern",
+  "kind": "model",
+  "what": "A fern as high as a knee, for shady places in a wood. The second file is a lighter copy for far away.",
+  "maker": "TheOrcDev",
+  "as": "OrcDev",
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Shaped in code by the AI Astra in Codex, without pictures or models by others.",
+  "tags": ["fern", "plant", "forest", "low-poly"],
+  "files": ["fern_a.glb", "fern_a_far.glb"],
+  "from": []
+}

@@ -1,0 +1,13 @@
+{
+  "name": "Birch tree",
+  "kind": "model",
+  "what": "A birch of twelve metres with a pale trunk. The second file is a lighter copy for far away. Its roots reach into the ground.",
+  "maker": "TheOrcDev",
+  "as": "OrcDev",
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Shaped in code by the AI Astra in Codex, without pictures or models by others.",
+  "tags": ["birch", "tree", "forest", "low-poly"],
+  "files": ["birch_a.glb", "birch_a_far.glb"],
+  "from": []
+}

@@ -1,0 +1,13 @@
+{
+  "name": "Steps on wood",
+  "kind": "sound",
+  "what": "Six single steps on wooden planks, for bridges and floors, each a bit different.",
+  "maker": "TheOrcDev",
+  "as": "OrcDev",
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Worked out by a script that the AI Claude wrote. No recording and no sample.",
+  "tags": ["steps", "walk", "wood", "foley"],
+  "files": ["step_wood_1.wav", "step_wood_2.wav", "step_wood_3.wav", "step_wood_4.wav", "step_wood_5.wav", "step_wood_6.wav"],
+  "from": []
+}

@@ -1,19 +1,13 @@
 {
   "name": "Slipstream music",
   "kind": "music",
-  "what": "A space piece, under a minute, made by numbers, that goes round.",
+  "what": "Driving electronic music for a fast game in space, 56 seconds, the music of the game Slipstream.",
   "maker": "TheOrcDev",
   "as": "OrcDev",
-  "licence": "CC-BY-4.0",
-  "ai": "none",
-  "how": "Made by numbers with starters/art/music.mjs in orc-blood. No recording.",
-  "tags": [
-    "space",
-    "loop",
-    "calm"
-  ],
-  "files": [
-    "music.mp3"
-  ],
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Worked out by a script that the AI Claude wrote. No recording and no sample.",
+  "tags": ["electronic", "space", "racing", "fast"],
+  "files": ["music.mp3"],
   "from": []
 }
