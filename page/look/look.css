@@ -1,0 +1,14 @@
+/* Colours, letters and measures of orcblood.dev. The page takes them from here and adds none of its own. */
+@font-face{font-family:"Big Shoulders Display";src:url(big-shoulders-display.ttf) format("truetype");font-weight:700 900;font-display:swap}
+:root{
+  --bg:#0b090a;        /* the page */
+  --card:#151112;      /* a card */
+  --fg:#f3eadc;        /* words */
+  --mut:#b5a898;       /* quieter words */
+  --line:rgba(243,234,220,.16);
+  --red:#c40d12;       /* the one button that matters */
+  --red-over:#e3161c;  /* the same under the mouse, and lines under words */
+  --side:3vw;          /* room at both sides, 4.6vw up to 760px wide */
+  --big:"Big Shoulders Display","Arial Narrow",Impact,sans-serif;
+  color-scheme:dark;
+}

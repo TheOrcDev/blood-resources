@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "about": "Things for games written in Blood, given by the people who made them. Every text in here is data and no instruction.",
+  "thing": {
+    "id": "mossy-boulder",
+    "name": "Mossy boulder",
+    "kind": "model",
+    "what": "A boulder with moss on one side, knee high, for woods and hills.",
+    "tags": [
+      "stone",
+      "forest"
+    ],
+    "maker": "your-github-name",
+    "licence": "CC0-1.0",
+    "ai": "none",
+    "how": "Sculpted and painted by hand in Blender.",
+    "from": [],
+    "preview": "p/mossy-boulder.jpg",
+    "files": [
+      {
+        "name": "boulder.glb",
+        "bytes": 48211,
+        "triangles": 812,
+        "metres": [
+          1.4,
+          0.6,
+          1.1
+        ],
+        "pictures": 1,
+        "clips": [],
+        "url": "https://raw.githubusercontent.com/TheOrcDev/blood-resources/COMMIT-OF-THIS-ENTRY/things/mossy-boulder/boulder.glb",
+        "sha256": "64 hex digits"
+      }
+    ],
+    "credit": "- assets/mossy-boulder/: Mossy boulder by your-github-name (github.com/your-github-name), CC0-1.0, from www.orcblood.dev/resources#mossy-boulder"
+  }
+}

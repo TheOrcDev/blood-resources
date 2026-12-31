@@ -1,0 +1,31 @@
+{
+  "page/look/logo.svg": {
+    "from": "made here",
+    "licence": "MIT OR Apache-2.0",
+    "note": "the logo of ORC BLOOD"
+  },
+  "page/look/blood-wide.webp": {
+    "from": "made here",
+    "licence": "MIT OR Apache-2.0",
+    "note": "a still of the blood on orcblood.dev, drawn by our own code"
+  },
+  "page/look/blood-phone.webp": {
+    "from": "made here",
+    "licence": "MIT OR Apache-2.0",
+    "note": "the same for a phone"
+  },
+  "page/look/big-shoulders-display.ttf": {
+    "from": "The Big Shoulders Project Authors, github.com/xotypeco/big_shoulders",
+    "licence": "OFL-1.1"
+  },
+  "samples/p/mossy-boulder.jpg": {
+    "from": "made here",
+    "licence": "MIT OR Apache-2.0",
+    "note": "a plain drawing, only to try the page with"
+  },
+  "samples/p/dry-clay.jpg": {
+    "from": "made here",
+    "licence": "MIT OR Apache-2.0",
+    "note": "a plain drawing, only to try the page with"
+  }
+}

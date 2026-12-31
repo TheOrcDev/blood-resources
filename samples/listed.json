@@ -1,0 +1,39 @@
+{
+  "things": {
+    "mossy-boulder": {
+      "commit": "COMMIT-OF-THIS-ENTRY, 40 hex digits",
+      "files": {
+        "entry.json": "SHA-256 of the file, 64 hex digits",
+        "boulder.glb": "SHA-256 of the file, 64 hex digits",
+        "preview.jpg": "SHA-256 of the file, 64 hex digits"
+      }
+    },
+    "dry-clay": {
+      "commit": "COMMIT-OF-THIS-ENTRY, 40 hex digits",
+      "files": {
+        "entry.json": "SHA-256 of the file, 64 hex digits",
+        "clay.jpg": "SHA-256 of the file, 64 hex digits",
+        "clay_relief.jpg": "SHA-256 of the file, 64 hex digits",
+        "preview.jpg": "SHA-256 of the file, 64 hex digits"
+      }
+    },
+    "door-bolt": {
+      "commit": "COMMIT-OF-THIS-ENTRY, 40 hex digits",
+      "files": {
+        "entry.json": "SHA-256 of the file, 64 hex digits",
+        "bolt1.wav": "SHA-256 of the file, 64 hex digits",
+        "bolt2.wav": "SHA-256 of the file, 64 hex digits"
+      }
+    },
+    "slow-river": {
+      "commit": "COMMIT-OF-THIS-ENTRY, 40 hex digits",
+      "files": {
+        "entry.json": "SHA-256 of the file, 64 hex digits",
+        "river.mp3": "SHA-256 of the file, 64 hex digits"
+      }
+    }
+  },
+  "gone": [
+    "a-thing-that-was-taken-down"
+  ]
+}

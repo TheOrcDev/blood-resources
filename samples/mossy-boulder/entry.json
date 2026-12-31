@@ -1,0 +1,12 @@
+{
+  "name": "Mossy boulder",
+  "kind": "model",
+  "what": "A boulder with moss on one side, knee high, for woods and hills.",
+  "maker": "your-github-name",
+  "licence": "CC0-1.0",
+  "ai": "none",
+  "how": "Sculpted and painted by hand in Blender.",
+  "tags": ["stone", "forest"],
+  "files": ["boulder.glb"],
+  "from": []
+}
