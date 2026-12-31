@@ -71,6 +71,7 @@ test("builds samples/index.json into a folder that works from a web server", () 
     "page.css",
     "copy.js",
     "kind.js",
+    "hear.js",
     "look/look.css",
     "look/logo.svg",
     "look/blood-wide.webp",
@@ -91,6 +92,7 @@ test("builds samples/index.json into a folder that works from a web server", () 
   assert.match(html, /href="page\.css"/);
   assert.match(html, /src="copy\.js"/);
   assert.match(html, /src="kind\.js"/);
+  assert.match(html, /src="hear\.js"/);
   assert.doesNotMatch(html, /<style[\s>]/i);
   assert.doesNotMatch(html, /\sstyle=/i);
   assert.doesNotMatch(html, /<script(?![^>]*\ssrc=)/i);
@@ -170,6 +172,23 @@ test("sounds draw a wave, an mp3 a bar, and several files each get Download", ()
   assert.equal([...door.matchAll(/class="file"/g)].length, 2);
   assert.match(clay, /Download clay\.jpg/);
   assert.match(clay, /Download clay_relief\.jpg/);
+  assert.equal([...door.matchAll(/<audio /g)].length, 2);
+  assert.match(
+    door,
+    /<audio preload="none" controls src="https:\/\/raw\.githubusercontent\.com\/TheOrcDev\/blood-resources\/COMMIT-OF-THIS-ENTRY\/things\/door-bolt\/bolt1\.wav"/
+  );
+  assert.match(door, /<button type="button" class="hear-play" aria-label="Play Door bolt">Play<\/button>/);
+  assert.match(door, /<input type="range" class="hear-seek" min="0" max="1000" value="0" step="1" aria-label="Seek Door bolt">/);
+  assert.match(door, /<select class="hear-pick" aria-label="Audio file for Door bolt">/);
+  assert.match(door, /Copy for your agent/);
+  assert.equal([...river.matchAll(/<audio /g)].length, 1);
+  assert.match(
+    river,
+    /<audio preload="none" controls src="https:\/\/raw\.githubusercontent\.com\/TheOrcDev\/blood-resources\/COMMIT-OF-THIS-ENTRY\/things\/slow-river\/river\.mp3"/
+  );
+  assert.doesNotMatch(river, /hear-pick/);
+  assert.doesNotMatch(clay, /<audio /);
+  assert.doesNotMatch(html.slice(html.indexOf('id="mossy-boulder"'), html.indexOf('id="dry-clay"')), /<audio /);
 });
 
 test("Give something, Take something down, own address, footer words", () => {
@@ -296,6 +315,7 @@ test("kind buttons name the kinds that stand in the list, and leave every card i
   assert.ok(fs.existsSync(path.join(out, "kind.js")));
   const css = fs.readFileSync(path.join(out, "page.css"), "utf8");
   assert.match(css, /\.kind-pick\[aria-pressed="true"\]/);
+  assert.match(css, /\.thing\[hidden\]\{display:none\}/);
 });
 
 test("kind buttons omit Sounds and Music when the list has none", () => {
@@ -572,6 +592,263 @@ test("serve.mjs refuses dot folders and symbolic links outside the folder", asyn
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test("sound and music cards play from the site's own files when those stand next to the list", async () => {
+  const dir = tmp("hear-local");
+  const wav = Buffer.from("RIFF....WAVEfmt ");
+  const index = {
+    version: 1,
+    about: "list",
+    things: [
+      {
+        id: "door-click",
+        name: "Door click",
+        kind: "sound",
+        maker: "someone",
+        licence: "CC0-1.0",
+        ai: "none",
+        files: [
+          {
+            name: "click.wav",
+            bytes: wav.length,
+            seconds: 0.5,
+            url: "https://example.com/click.wav",
+            sha256: "aa",
+            wave: [0.2, 0.8, 0.4, 0.1],
+          },
+        ],
+      },
+      {
+        id: "a-tune",
+        name: "A tune",
+        kind: "music",
+        maker: "someone",
+        licence: "CC0-1.0",
+        ai: "none",
+        files: [
+          {
+            name: "tune.mp3",
+            bytes: 12,
+            seconds: 8.2,
+            url: "https://example.com/tune.mp3",
+            sha256: "bb",
+          },
+        ],
+      },
+    ],
+  };
+  fs.writeFileSync(path.join(dir, "index.json"), JSON.stringify(index));
+  fs.mkdirSync(path.join(dir, "a/door-click"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "a/a-tune"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "a/door-click/click.wav"), wav);
+  fs.writeFileSync(path.join(dir, "a/a-tune/tune.mp3"), Buffer.from("mp3-bytes"));
+  const out = path.join(dir, "out");
+  build({ index: path.join(dir, "index.json"), out });
+  const html = htmlOf(out);
+  assert.match(html, /<audio preload="none" controls src="a\/door-click\/click\.wav"/);
+  assert.match(html, /data-seconds="0.5"/);
+  assert.match(html, /<audio preload="none" controls src="a\/a-tune\/tune\.mp3"/);
+  assert.doesNotMatch(html, /src="https:\/\/example.com\/click\.wav"/);
+  assert.ok(fs.existsSync(path.join(out, "a/door-click/click.wav")));
+  assert.ok(fs.existsSync(path.join(out, "hear.js")));
+  const css = fs.readFileSync(path.join(out, "page.css"), "utf8");
+  assert.match(css, /\.thing\[data-kind="sound"\] \.shown/);
+  assert.match(css, /aspect-ratio:\s*auto/);
+  assert.match(css, /contain-intrinsic-size:\s*auto 12rem/);
+
+  const server = createServer(out);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  try {
+    const sound = await fetch("http://127.0.0.1:" + port + "/a/door-click/click.wav");
+    assert.equal(sound.status, 200);
+    assert.match(sound.headers.get("content-type"), /audio\/wav/);
+    assert.match(sound.headers.get("accept-ranges"), /bytes/);
+    const music = await fetch("http://127.0.0.1:" + port + "/a/a-tune/tune.mp3");
+    assert.equal(music.status, 200);
+    assert.match(music.headers.get("content-type"), /audio\/mpeg/);
+    const ranged = await fetch("http://127.0.0.1:" + port + "/a/door-click/click.wav", {
+      headers: { Range: "bytes=0-3" },
+    });
+    assert.equal(ranged.status, 206);
+    assert.equal(ranged.headers.get("content-range"), "bytes 0-3/" + wav.length);
+    assert.equal(Buffer.from(await ranged.arrayBuffer()).length, 4);
+    const page = await fetch("http://127.0.0.1:" + port + "/");
+    assert.equal(page.status, 200);
+    const body = await page.text();
+    assert.match(body, /src="a\/door-click\/click\.wav"/);
+    assert.match(body, /Copy for your agent/);
+    assert.match(body, /class="file"/);
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("hear.js writes times, and only one card is live", async () => {
+  await import(pathToFileURL(path.join(root, "page/hear.js")).href);
+  const h = globalThis.bloodHear;
+  assert.ok(h);
+  assert.equal(h.formatTime(0), "0:00");
+  assert.equal(h.formatTime(0.5), "0:00");
+  assert.equal(h.formatTime(65.9), "1:05");
+  assert.equal(h.formatTime(120.4), "2:00");
+  assert.equal(h.formatTime(-1), "0:00");
+  assert.equal(h.formatTime(Number.NaN), "0:00");
+
+  function el(name, attrs, kids) {
+    const node = {
+      name,
+      attrs: Object.assign({}, attrs),
+      kids: kids || [],
+      classList: {
+        _s: new Set(String((attrs && attrs.class) || "").split(/\s+/).filter(Boolean)),
+        add(c) {
+          this._s.add(c);
+        },
+        contains(c) {
+          return this._s.has(c);
+        },
+      },
+      listeners: {},
+      textContent: name === "h2" ? "Door click" : "",
+      hidden: false,
+      paused: true,
+      currentTime: 0,
+      duration: 10,
+      getAttribute(n) {
+        return this.attrs[n] == null ? null : String(this.attrs[n]);
+      },
+      setAttribute(n, v) {
+        this.attrs[n] = String(v);
+        if (n === "class") this.classList._s = new Set(String(v).split(/\s+/).filter(Boolean));
+      },
+      removeAttribute(n) {
+        delete this.attrs[n];
+      },
+      addEventListener(ev, fn) {
+        (this.listeners[ev] || (this.listeners[ev] = [])).push(fn);
+      },
+      querySelector(sel) {
+        const all = this.querySelectorAll(sel);
+        return all[0] || null;
+      },
+      querySelectorAll(sel) {
+        const out = [];
+        const walk = (n) => {
+          if (match(n, sel)) out.push(n);
+          for (const k of n.kids || []) walk(k);
+        };
+        walk(this);
+        return out;
+      },
+      play() {
+        this.paused = false;
+        for (const fn of this.listeners.play || []) fn();
+        return Promise.resolve();
+      },
+      pause() {
+        this.paused = true;
+        for (const fn of this.listeners.pause || []) fn();
+      },
+    };
+    if (name === "audio") node.attrs = Object.assign({ "data-seconds": "10" }, node.attrs);
+    return node;
+  }
+
+  function match(n, sel) {
+    if (sel === "audio") return n.name === "audio";
+    if (sel === ".hear-ui") return n.name === "div" && n.classList.contains("hear-ui");
+    if (sel === ".hear-play") return n.name === "button" && n.classList.contains("hear-play");
+    if (sel === ".hear-seek") return n.name === "input" && n.classList.contains("hear-seek");
+    if (sel === ".hear-pick") return n.name === "select" && n.classList.contains("hear-pick");
+    if (sel === ".hear-time") return n.name === "span" && n.classList.contains("hear-time");
+    if (sel === ".shown") return n.name === "div" && n.classList.contains("shown");
+    if (sel === "h2") return n.name === "h2";
+    if (sel === ".told") return n.name === "p" && n.classList.contains("told");
+    if (sel === '.thing[data-kind="sound"], .thing[data-kind="music"]') {
+      return n.name === "article" && (n.attrs["data-kind"] === "sound" || n.attrs["data-kind"] === "music");
+    }
+    return false;
+  }
+
+  const play1 = el("button", { class: "hear-play", "aria-label": "Play Door click" });
+  play1.textContent = "Play";
+  const play2 = el("button", { class: "hear-play", "aria-label": "Play A tune" });
+  play2.textContent = "Play";
+  const audio1 = el("audio", { src: "a/door-click/click.wav" });
+  const audio2 = el("audio", { src: "a/a-tune/tune.mp3" });
+  const card1 = el("article", { class: "thing", "data-kind": "sound", id: "door-click" }, [
+    el("h2"),
+    el("div", { class: "shown" }),
+    el("div", { class: "hear-box" }, [
+      audio1,
+      el("div", { class: "hear-ui" }, [
+        el("div", { class: "hear-bar" }, [play1, el("span", { class: "hear-time" }), el("input", { class: "hear-seek" })]),
+      ]),
+    ]),
+    el("p", { class: "told" }),
+  ]);
+  const card2 = el("article", { class: "thing", "data-kind": "music", id: "a-tune" }, [
+    el("h2"),
+    el("div", { class: "shown" }),
+    el("div", { class: "hear-box" }, [
+      audio2,
+      el("div", { class: "hear-ui" }, [
+        el("div", { class: "hear-bar" }, [play2, el("span", { class: "hear-time" }), el("input", { class: "hear-seek" })]),
+      ]),
+    ]),
+    el("p", { class: "told" }),
+  ]);
+  card2.kids[0].textContent = "A tune";
+
+  const doc = {
+    querySelectorAll(sel) {
+      if (sel === '.thing[data-kind="sound"], .thing[data-kind="music"]') return [card1, card2];
+      return [];
+    },
+  };
+  h.bind(doc, { addEventListener() {} });
+  assert.ok(card1.classList.contains("is-on"));
+  assert.ok(card2.classList.contains("is-on"));
+  play1.listeners.click[0]();
+  assert.equal(audio1.paused, false);
+  assert.equal(play1.textContent, "Pause");
+  play2.listeners.click[0]();
+  assert.equal(audio2.paused, false);
+  assert.equal(audio1.paused, true);
+  assert.equal(play1.textContent, "Play");
+  assert.equal(play2.textContent, "Pause");
+});
+
+test("without JavaScript a sound still has a native audio control and Download", () => {
+  const html = cardHtml(
+    {
+      id: "door-click",
+      name: "Door click",
+      kind: "sound",
+      maker: "someone",
+      licence: "CC0-1.0",
+      ai: "none",
+      files: [
+        {
+          name: "click.wav",
+          bytes: 12,
+          seconds: 0.5,
+          url: "https://example.com/click.wav",
+          sha256: "aa",
+        },
+      ],
+    },
+    false
+  );
+  assert.match(html, /<audio preload="none" controls src="https:\/\/example.com\/click\.wav"/);
+  assert.match(html, /<a class="file" href="https:\/\/example.com\/click\.wav"/);
+  assert.match(html, /<div class="hear-ui">/);
+  assert.doesNotMatch(html, /<script/);
+  assert.doesNotMatch(html, /\sstyle=/);
+  assert.doesNotMatch(html, / class="is-on"/);
 });
 
 test("page.mjs refuses symbolic links inside the preview folder", () => {

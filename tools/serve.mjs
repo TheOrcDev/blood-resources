@@ -43,6 +43,20 @@ function hasDotPart(relPath) {
   return relPath.split("/").some((part) => part.startsWith("."));
 }
 
+function byteRange(header, size) {
+  if (!header || typeof header !== "string") return null;
+  const m = header.match(/^bytes=(\d*)-(\d*)$/i);
+  if (!m) return null;
+  let start = m[1] === "" ? NaN : Number(m[1]);
+  let end = m[2] === "" ? NaN : Number(m[2]);
+  if (!Number.isInteger(start) && !Number.isInteger(end)) return null;
+  if (!Number.isInteger(start)) start = size - end;
+  if (!Number.isInteger(end)) end = size - 1;
+  if (start < 0 || end < start || start >= size) return null;
+  if (end >= size) end = size - 1;
+  return { start, end };
+}
+
 export function createServer(dir) {
   const root = path.resolve(dir);
   const realRoot = fs.realpathSync(root);
@@ -85,12 +99,24 @@ export function createServer(dir) {
           res.end("Not found\n");
           return;
         }
-        res.writeHead(200, {
+        const range = byteRange(req.headers.range, st.size);
+        const headers = {
           "Content-Type": typeOf(realFile),
-          "Content-Length": st.size,
+          "Accept-Ranges": "bytes",
           "Cache-Control": "no-store",
-        });
-        const stream = fs.createReadStream(realFile);
+        };
+        let start = 0;
+        let end = st.size - 1;
+        let status = 200;
+        if (range) {
+          start = range.start;
+          end = range.end;
+          status = 206;
+          headers["Content-Range"] = "bytes " + start + "-" + end + "/" + st.size;
+        }
+        headers["Content-Length"] = end - start + 1;
+        res.writeHead(status, headers);
+        const stream = fs.createReadStream(realFile, { start, end });
         stream.on("error", () => {
           if (!res.headersSent) {
             res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });

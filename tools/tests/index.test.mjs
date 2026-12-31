@@ -334,6 +334,10 @@ describe('tools/index.mjs', () => {
     );
     assert.equal(oak.preview, undefined);
     assert.equal(oak.files[0].wave.length, 64);
+    assert.equal('audioBytes' in oak, false);
+    const copied = fs.readFileSync(path.join(out, 'a/swapped-oak/oak.wav'));
+    assert.deepEqual(copied, OAK_WAV);
+    assert.equal(fs.existsSync(path.join(out, 'a/changed-pine')), false);
   });
 
   test('the same entries give the same bytes, in the order of their ids', async () => {
@@ -346,7 +350,7 @@ describe('tools/index.mjs', () => {
     const out2 = tmp('blood-idx-out-');
     await indexListed({ listed, repo: repo.root, out: out1, read: stubRead });
     await indexListed({ listed, repo: repo.root, out: out2, read: stubRead });
-    for (const rel of ['index.json', 'index.md', 't/changed-pine.json', 't/swapped-oak.json', 't/old-fern.json', 'p/changed-pine.jpg']) {
+    for (const rel of ['index.json', 'index.md', 't/changed-pine.json', 't/swapped-oak.json', 't/old-fern.json', 'p/changed-pine.jpg', 'a/swapped-oak/oak.wav']) {
       const a = fs.readFileSync(path.join(out1, rel));
       const b = fs.readFileSync(path.join(out2, rel));
       assert.deepEqual(a, b, rel);

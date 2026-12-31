@@ -70,6 +70,75 @@ function filesOf(thing) {
   return Array.isArray(thing.files) ? thing.files.filter((f) => f && typeof f === "object") : [];
 }
 
+function isHear(kind) {
+  return kind === "sound" || kind === "music";
+}
+
+function audioNameOk(name) {
+  return (
+    typeof name === "string" &&
+    name.length >= 1 &&
+    name.length <= 64 &&
+    !name.startsWith(".") &&
+    !name.includes("/") &&
+    !name.includes("\\") &&
+    !name.includes("..") &&
+    /^[A-Za-z0-9._-]+$/.test(name) &&
+    (/\.wav$/i.test(name) || /\.mp3$/i.test(name))
+  );
+}
+
+function idOk(id) {
+  return typeof id === "string" && /^[a-z0-9-]{3,40}$/.test(id);
+}
+
+function localAudioKey(id, name) {
+  if (!idOk(id) || !audioNameOk(name)) return "";
+  return id + "/" + name;
+}
+
+function playHref(thing, file, localAudio) {
+  const key = localAudioKey(text(thing && thing.id), text(file && file.name));
+  if (key && localAudio && localAudio.has(key)) return "a/" + key;
+  return httpsUrl(file && file.url);
+}
+
+function listLocalAudio(audioDir) {
+  const have = new Set();
+  if (!audioDir || !fs.existsSync(audioDir)) return have;
+  let rootStat;
+  try {
+    rootStat = fs.lstatSync(audioDir);
+  } catch {
+    return have;
+  }
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) return have;
+  for (const id of fs.readdirSync(audioDir)) {
+    if (!idOk(id)) continue;
+    const dir = path.join(audioDir, id);
+    let st;
+    try {
+      st = fs.lstatSync(dir);
+    } catch {
+      continue;
+    }
+    if (st.isSymbolicLink() || !st.isDirectory()) continue;
+    for (const name of fs.readdirSync(dir)) {
+      if (!audioNameOk(name)) continue;
+      const file = path.join(dir, name);
+      let fst;
+      try {
+        fst = fs.lstatSync(file);
+      } catch {
+        continue;
+      }
+      if (fst.isSymbolicLink() || !fst.isFile()) continue;
+      have.add(id + "/" + name);
+    }
+  }
+  return have;
+}
+
 function kindLine(thing) {
   const parts = [];
   const kind = text(thing.kind);
@@ -202,6 +271,55 @@ function makerHref(thing) {
   return "";
 }
 
+function hearBox(thing, localAudio) {
+  if (!isHear(text(thing.kind))) return "";
+  const id = text(thing.id);
+  const name = text(thing.name) || id;
+  const clips = [];
+  for (const file of filesOf(thing)) {
+    const src = playHref(thing, file, localAudio);
+    if (!src) continue;
+    clips.push({ file, src });
+  }
+  if (!clips.length) return "";
+  let html = '<div class="hear-box">';
+  for (const clip of clips) {
+    const fname = text(clip.file.name) || "file";
+    const sec =
+      typeof clip.file.seconds === "number" && Number.isFinite(clip.file.seconds)
+        ? String(clip.file.seconds)
+        : "";
+    html +=
+      '<audio preload="none" controls src="' +
+      esc(clip.src) +
+      '" data-name="' +
+      esc(fname) +
+      '"' +
+      (sec ? ' data-seconds="' + esc(sec) + '"' : "") +
+      "></audio>";
+  }
+  html += '<div class="hear-ui">';
+  html +=
+    '<div class="hear-bar"><button type="button" class="hear-play" aria-label="' +
+    esc("Play " + name) +
+    '">Play</button>';
+  html += '<span class="hear-time">0:00 / 0:00</span>';
+  html +=
+    '<input type="range" class="hear-seek" min="0" max="1000" value="0" step="1" aria-label="' +
+    esc("Seek " + name) +
+    '"></div>';
+  if (clips.length > 1) {
+    html += '<select class="hear-pick" aria-label="' + esc("Audio file for " + name) + '">';
+    clips.forEach((clip, i) => {
+      const fname = text(clip.file.name) || "file";
+      html += '<option value="' + i + '">' + esc(fname) + "</option>";
+    });
+    html += "</select>";
+  }
+  html += "</div></div>";
+  return html;
+}
+
 function makerLine(thing) {
   const who = shownName(thing);
   if (!who) return "";
@@ -222,7 +340,7 @@ function makerLine(thing) {
   return '<p class="maker">by ' + esc(who) + "</p>";
 }
 
-export function cardHtml(thing, lazy) {
+export function cardHtml(thing, lazy, localAudio) {
   const id = text(thing.id);
   if (!id) return "";
   const name = text(thing.name) || id;
@@ -247,6 +365,7 @@ export function cardHtml(thing, lazy) {
     esc(wordsOf(thing)) +
     '">';
   html += shown(thing, lazy);
+  html += hearBox(thing, localAudio);
   html += '<div class="body">';
   html += "<h2><a href=\"#" + esc(id) + '">' + esc(name) + "</a></h2>";
   html += makerLine(thing);
@@ -367,13 +486,15 @@ export function build({ index, out, src }) {
   if (!fs.existsSync(lookPath)) fail("Can't read " + lookPath + ": the look of the site is missing.");
 
   const about = text(data.about);
+  const audioDir = path.join(path.dirname(indexPath), "a");
+  const localAudio = listLocalAudio(audioDir);
   let seen = 0;
   let cards = "";
   for (const thing of data.things) {
     if (!thing || typeof thing !== "object") continue;
     if (thing.gone === true) continue;
     const lazy = seen >= 2;
-    const html = cardHtml(thing, lazy);
+    const html = cardHtml(thing, lazy, localAudio);
     if (html) {
       cards += html;
       seen += 1;
@@ -406,6 +527,7 @@ export function build({ index, out, src }) {
 
   const previews = path.join(path.dirname(indexPath), "p");
   if (fs.existsSync(previews)) copyDir(previews, path.join(outDir, "p"));
+  if (fs.existsSync(audioDir)) copyDir(audioDir, path.join(outDir, "a"));
 }
 
 function parseArgs(argv) {
