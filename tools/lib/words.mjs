@@ -1,41 +1,7 @@
-// Signs that a reader does not see: they can hide words or turn the line.
-
-const ZERO_WIDTH = new Set([
-  0x00ad, // soft hyphen
-  0x034f, // combining grapheme joiner
-  0x180e, // mongolian vowel separator
-  0x200b, // zero width space
-  0x200c, // zero width non-joiner
-  0x200d, // zero width joiner
-  0x2060, // word joiner
-  0x2061, // function application
-  0x2062, // invisible times
-  0x2063, // invisible separator
-  0x2064, // invisible plus
-  0xfeff, // zero width no-break space
-]);
-
-function isControl(cp) {
-  return cp <= 0x1f || (cp >= 0x7f && cp <= 0x9f);
-}
-
-function isBidi(cp) {
-  return (
-    cp === 0x061c ||
-    cp === 0x200e ||
-    cp === 0x200f ||
-    (cp >= 0x202a && cp <= 0x202e) ||
-    (cp >= 0x2066 && cp <= 0x2069)
-  );
-}
-
-function isTag(cp) {
-  return cp >= 0xe0000 && cp <= 0xe007f;
-}
-
-function isHiddenSign(cp) {
-  return isControl(cp) || ZERO_WIDTH.has(cp) || isBidi(cp) || isTag(cp);
-}
+// Signs that a reader does not see: they can hide words or turn the line. Unicode's own groups, so that none is forgotten:
+// control and format signs, private and unassigned ones, line and paragraph separators, and everything a font leaves out. Beside
+// them the empty Braille pattern, which is a sign and looks like a space.
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Cn}\p{Co}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/u;
 
 /** Signs in `text` that nobody sees, each once, in the order they first appear. */
 export function hidden(text) {
@@ -43,9 +9,8 @@ export function hidden(text) {
   const found = [];
   const seen = new Set();
   for (const ch of text) {
-    const cp = ch.codePointAt(0);
-    if (!isHiddenSign(cp) || seen.has(cp)) continue;
-    seen.add(cp);
+    if (!UNSEEN.test(ch) || seen.has(ch)) continue;
+    seen.add(ch);
     found.push(ch);
   }
   return found;
@@ -75,11 +40,19 @@ export function show(text) {
       out += ' ';
       continue;
     }
-    if (isHiddenSign(cp) || cp === 0x2028 || cp === 0x2029) {
+    if (UNSEEN.test(ch)) {
       out += '\\u{' + cp.toString(16) + '}';
       continue;
     }
     out += ch;
   }
   return out;
+}
+
+/** The same for a line on the screen: at most `most` signs of it. */
+export function showShort(text, most = 300) {
+  const all = String(text);
+  // Two units make at most one sign, so nobody walks through a word of a million signs.
+  const some = [...all.slice(0, most * 2)];
+  return show(some.slice(0, most).join('')) + (some.length > most || all.length > most * 2 ? ' ...' : '');
 }

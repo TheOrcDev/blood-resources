@@ -239,6 +239,14 @@ function parseFmt(u8, chunk) {
   if (!rate) {
     return { error: { what: 'its sample rate is 0', fix: 'Export the file again' } };
   }
+  if (rate < 8000 || rate > 96000) {
+    return { error: { what: `it has ${rate} samples a second, and 8000 to 96000 are taken`, fix: 'Export it at 44100 or 48000' } };
+  }
+  // Some programs write two more bytes, both 0. Anything else in there is no part of a sound.
+  const more = u8.subarray(chunk.dataStart + 16, chunk.dataStart + chunk.size);
+  if (more.length !== 0 && !(more.length === 2 && more[0] === 0 && more[1] === 0)) {
+    return { error: { what: 'its fmt part is too long', fix: 'Export it as plain 16-bit PCM' } };
+  }
   const wantAlign = sides * (BITS / 8);
   const wantByteRate = rate * wantAlign;
   if (align !== wantAlign || byteRate !== wantByteRate) {
@@ -348,6 +356,12 @@ function readMp3(u8) {
   const first = scan.frames[0];
   let samples = 0;
   for (const f of scan.frames) samples += f.samples;
+  if (scan.frames.some((f) => f.rate !== first.rate || f.sides !== first.sides)) {
+    problems.push({
+      what: 'its frames differ in samples a second or in sides',
+      fix: 'Export it again in one piece',
+    });
+  }
   const seconds = first.rate ? samples / first.rate : 0;
   return {
     looks: [],

@@ -553,7 +553,8 @@ test('only folders in things/ are entries; README.md is passed over', async () =
     const { out, code } = await capture([], repo);
     assert.equal(code, 1);
     assert.match(out, /1 entry/);
-    assert.doesNotMatch(out, /README/);
+    assert.match(out, /things\/notes\.txt: it is no folder/);
+    assert.doesNotMatch(out, /things\/README/);
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

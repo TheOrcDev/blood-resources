@@ -418,7 +418,7 @@ function resolveCommit(repo, id, commit) {
   }
 }
 
-function listEntryFiles(repo, commit, id) {
+export function listEntryFiles(repo, commit, id) {
   let out;
   try {
     out = git(repo, ['ls-tree', '-r', '-z', commit, '--', `things/${id}`]).toString('utf8');
@@ -594,8 +594,8 @@ function sha256(bytes) {
   return crypto.createHash('sha256').update(bytes).digest('hex');
 }
 
-function git(repo, args) {
-  const result = spawnSync('git', ['-C', repo, ...args], {
+export function git(repo, args) {
+  const result = spawnSync('git', ['--no-replace-objects', '-C', repo, ...args], {
     maxBuffer: 32 * 1024 * 1024,
     encoding: 'buffer',
   });

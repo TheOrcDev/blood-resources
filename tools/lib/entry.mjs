@@ -1,10 +1,14 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve, sep } from 'node:path';
-import { hasLink, hidden, show, signs } from './words.mjs';
+import { twice } from './json.mjs';
+import { hasLink, hidden, show, showShort, signs } from './words.mjs';
 
 const FIELDS = ['name', 'kind', 'what', 'maker', 'licence', 'ai', 'how', 'tags', 'files', 'from'];
 const OPTIONAL_FIELDS = ['as'];
+const CREDIT_WORDS = /^[\p{L}\p{M}\p{N} '.,&!-]*$/u;
+const CREDIT_TAKEN = /github\s*\.\s*com|\bcc[\s.-]*0\b|\bcc[\s.-]*by\b/i;
+const MOST_PROBLEMS = 50;
 const TAKEN_FIELDS = new Set([...FIELDS, ...OPTIONAL_FIELDS]);
 const FROM_FIELDS = ['what', 'maker', 'licence', 'page'];
 const KINDS = new Set(['model', 'picture', 'sound', 'music']);
@@ -127,6 +131,18 @@ function checkLine(where, field, value, { min, max, allowLink = false }) {
     );
   }
   return out;
+}
+
+/** `name` and `as` go into the credit line of somebody's game, so they can't look like the rest of that line. */
+function checkCreditWords(where, field, value) {
+  if (typeof value !== 'string' || value.length > 80) return [];
+  if (!CREDIT_WORDS.test(value)) {
+    return [problem(where, `"${field}" has signs that a name doesn't need`, "Use letters, digits, spaces and ' . , & ! -")];
+  }
+  if (CREDIT_TAKEN.test(value.normalize('NFKC'))) {
+    return [problem(where, `"${field}" names a licence or an address`, 'The credit line says both by itself.')];
+  }
+  return [];
 }
 
 function insideFolder(folder, name) {
@@ -252,6 +268,8 @@ function checkTextFields(where, entry, problems) {
     }
   }
 
+  problems.push(...checkCreditWords(where, 'name', entry.name));
+
   if (typeof entry.kind !== 'string' || !KINDS.has(entry.kind)) {
     problems.push(
       problem(
@@ -277,6 +295,7 @@ function checkTextFields(where, entry, problems) {
 
   if (Object.prototype.hasOwnProperty.call(entry, 'as')) {
     problems.push(...checkLine(where, 'as', entry.as, { min: 1, max: 40 }));
+    problems.push(...checkCreditWords(where, 'as', entry.as));
   }
 
   if (typeof entry.licence !== 'string' || !LICENCES.has(entry.licence)) {
@@ -411,7 +430,8 @@ function checkFilesField(where, files, kind, problems) {
   }
   const seen = new Set();
   const wanted = [];
-  files.forEach((name, i) => {
+  // Each name costs a reading of its file, so nothing over the limit is looked at.
+  files.slice(0, MAX_FILES).forEach((name, i) => {
     const field = `files[${i + 1}]`;
     if (typeof name !== 'string') {
       problems.push(problem(where, `"${field}" has to be a file name`, 'Use a to z, digits, - and _, then the ending.'));
@@ -435,7 +455,7 @@ function checkFilesField(where, files, kind, problems) {
       return;
     }
     const ext = extname(name);
-    const allowed = KIND_ENDINGS[kind];
+    const allowed = Object.hasOwn(KIND_ENDINGS, kind) ? KIND_ENDINGS[kind] : null;
     if (allowed && !allowed.has(ext)) {
       problems.push(
         problem(
@@ -458,6 +478,7 @@ function checkFilesField(where, files, kind, problems) {
     }
     if (seen.has(name)) {
       problems.push(problem(where, `"${field}" "${show(name)}" is written twice`, 'Name each file once.'));
+      return;
     }
     seen.add(name);
     wanted.push(name);
@@ -477,6 +498,10 @@ function parseEntry(jsonPath, raw, problems) {
   if (data == null || typeof data !== 'object' || Array.isArray(data)) {
     problems.push(problem(where, 'entry.json has to be a set of fields', 'Write a JSON object with the fields in docs/entry.md.'));
     return null;
+  }
+  const again = twice(raw);
+  if (again !== null) {
+    problems.push(problem(where, `"${show(again)}" stands there twice in one place`, 'Write each field once.'));
   }
   for (const key of Object.keys(data)) {
     if (!TAKEN_FIELDS.has(key)) {
@@ -551,13 +576,18 @@ async function lookFile(disk, role, kind, opts, filesOut, problems, looks, unche
     if (k === 'name' || k === 'bytes' || k === 'sha256') continue;
     rec[k] = v;
   }
-  for (const p of result.problems || []) {
-    problems.push(problem(disk.where, p.what, p.fix || 'Fix the file.'));
+  // A file can be wrong in a hundred thousand places. The first ones say enough.
+  const wrong = result.problems || [];
+  for (const p of wrong.slice(0, MOST_PROBLEMS)) {
+    problems.push(problem(disk.where, showShort(p.what), p.fix || 'Fix the file.'));
   }
-  for (const look of result.looks || []) {
+  if (wrong.length > MOST_PROBLEMS) {
+    problems.push(problem(disk.where, 'and more of that kind', 'Mend these first, then run the check again.'));
+  }
+  for (const look of (result.looks || []).slice(0, MOST_PROBLEMS)) {
     looks.push({
       where: disk.where,
-      what: look.what,
+      what: showShort(look.what),
       fix: look.fix,
     });
   }
@@ -570,6 +600,15 @@ async function lookFile(disk, role, kind, opts, filesOut, problems, looks, unche
  * next to this file, or says NOT CHECKED when a module is not there yet.
  */
 export async function read(folder, opts = {}) {
+  const result = await readAll(folder, opts);
+  if (result.problems.length > 4 * MOST_PROBLEMS) {
+    result.problems.length = 4 * MOST_PROBLEMS;
+    result.problems.push(problem(String(folder), 'and more', 'Mend these first, then run the check again.'));
+  }
+  return result;
+}
+
+async function readAll(folder, opts) {
   const problems = [];
   const looks = [];
   const unchecked = [];
@@ -810,6 +849,17 @@ export async function clean(folder, opts = {}) {
     await cleanOne(f, opts, reports);
   }
   return reports;
+}
+
+/** What stands right in `thingsDir` and is neither an entry's folder nor its README.md. */
+export function strays(thingsDir = 'things') {
+  const st = loadStat(thingsDir);
+  if (!st || !st.isDirectory()) return [];
+  return readdirSync(thingsDir).sort().filter((name) => {
+    const item = loadStat(join(thingsDir, name));
+    if (name === 'README.md' && item?.isFile()) return false;
+    return name.startsWith('.') || !item?.isDirectory();
+  });
 }
 
 /** Folders in `thingsDir`. Files such as README.md are passed over. */

@@ -50,9 +50,10 @@ There `what` has up to 80 signs, `maker` up to 60 and `page` up to 200. `page` b
 
 For every field:
 - One line of words, without links. Only `page` holds an address
-- No signs that nobody sees, and none that turn the direction of writing
+- No signs that nobody sees, and none that turn the direction of writing. Some emoji have such a sign in them
+- `name` and `as` are letters of any language, digits, spaces and `' . , & ! -`, without an address or a licence's name: they go into the credit line
 - `name` doesn't say `unknown`, `not known`, `unclear`, `not sure`, `todo`, `tbd`, `don't know` or `n/a`: `orc publish` takes a line of credits with such words for an open question
-- A field that isn't in the table is a mistake. Every field has to stand there, except `as`
+- A field that isn't in the table is a mistake. Every field has to stand there once, except `as`
 
 Size, triangles, seconds and checksums are worked out from the files. Nobody writes them.
 
@@ -64,7 +65,7 @@ Names of files: `a` to `z`, digits, `-` and `_`, up to 40 signs, then the ending
 |---|---|---|
 | model | `.glb` (glTF 2.0, everything inside the file) | 4 MB, 200,000 triangles, pictures in it 2048 a side |
 | picture | `.png`, `.jpg` | 4 MB, 4096 a side |
-| sound | `.wav` (16 bit), `.mp3` | 6 MB, 30 seconds |
+| sound | `.wav` (16 bit, 8000 to 96000 samples a second), `.mp3` | 6 MB, 30 seconds |
 | music | `.mp3` | 6 MB, 6 minutes |
 | preview | `preview.jpg`, `.png` or `.webp`, four wide to three high, 640 to 1280 wide | 300 KB |
 
@@ -76,4 +77,5 @@ Files hold only what is needed to show or play them: no camera data, no place wh
 
 - Metres, +y is up, and a thing that stands has its foot at 0
 - The front looks to -z, as ORC BLOOD wants it. In Blender, turn the front to +Y and export with "+Y Up"
-- Extensions of glTF: `KHR_materials_specular`, `KHR_texture_transform`, `KHR_mesh_quantization`. No others
+- Extensions of glTF: `KHR_materials_specular`, `KHR_texture_transform`, `KHR_mesh_quantization`. No others, and no sparse accessors
+- Clips: at most 64, their names up to 64 signs of `a` to `z`, `A` to `Z`, digits, spaces and `_ . | -`
