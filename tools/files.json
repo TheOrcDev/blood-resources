@@ -40,6 +40,14 @@
     "from": "made here",
     "licence": "CC0-1.0"
   },
+  "things/copper-cauldron/cauldron.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/copper-cauldron/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
   "things/fallen-log/log_a.glb": {
     "from": "made here",
     "licence": "CC0-1.0"
@@ -136,6 +144,14 @@
     "from": "made here",
     "licence": "CC0-1.0"
   },
+  "things/four-candles/candles.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/four-candles/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
   "things/garden-urn/garden_urn.glb": {
     "from": "made here",
     "licence": "CC0-1.0"
@@ -227,6 +243,14 @@
     "licence": "CC0-1.0"
   },
   "things/slipstream-signal/signal.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/spell-book/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/spell-book/spell_book.glb": {
     "from": "made here",
     "licence": "CC0-1.0"
   },
@@ -439,6 +463,14 @@
     "licence": "CC0-1.0"
   },
   "things/tree-stump/stump_a_far.glb": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/woodland-skull/preview.jpg": {
+    "from": "made here",
+    "licence": "CC0-1.0"
+  },
+  "things/woodland-skull/skull.glb": {
     "from": "made here",
     "licence": "CC0-1.0"
   }
