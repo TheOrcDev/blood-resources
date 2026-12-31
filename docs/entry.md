@@ -32,6 +32,7 @@ things/mossy-boulder/
 | `kind` | `model`, `picture`, `sound` or `music` |
 | `what` | What one sees or hears, and what it is good for. 20 to 200 signs |
 | `maker` | Your GitHub name, without `@`: letters, digits and `-`, up to 39 signs. The page links to your profile |
+| `as` | Optional. The name on the card and in the credit line, if it isn't your GitHub name. 1 to 40 signs |
 | `licence` | `CC0-1.0` or `CC-BY-4.0`. If you don't mind, take CC0 |
 | `ai` | `none`, `part` (you worked on it as well) or `all` |
 | `how` | How you made it, 10 to 200 signs. If AI took part, with which tool |
@@ -51,7 +52,7 @@ For every field:
 - One line of words, without links. Only `page` holds an address
 - No signs that nobody sees, and none that turn the direction of writing
 - `name` doesn't say `unknown`, `not known`, `unclear`, `not sure`, `todo`, `tbd`, `don't know` or `n/a`: `orc publish` takes a line of credits with such words for an open question
-- A field that isn't in the table, or one that is missing, is a mistake
+- A field that isn't in the table is a mistake. Every field has to stand there, except `as`
 
 Size, triangles, seconds and checksums are worked out from the files. Nobody writes them.
 

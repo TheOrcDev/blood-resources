@@ -129,15 +129,23 @@ test("copy line, maker, kind numbers, licence and AI words", () => {
   );
   assert.ok(html.includes('data-copy="' + esc(line) + '"'));
   assert.match(html, /Copy for your agent/);
-  assert.match(
-    html,
-    /<a href="https:\/\/github.com\/your-github-name" target="_blank" rel="noopener noreferrer"/
-  );
   assert.match(html, /<p class="kind">model, 812 triangles<\/p>/);
   assert.match(html, /<p class="kind">sound, 0.5 seconds<\/p>/);
   assert.match(html, /<p class="kind">music, 120.4 seconds<\/p>/);
-  assert.match(html, /<p class="licence">CC0: use it freely<\/p>/);
-  assert.match(html, /<p class="licence">CC BY: name the maker<\/p>/);
+  assert.match(
+    html,
+    /<p class="maker">by <a href="https:\/\/github.com\/your-github-name" target="_blank" rel="noopener noreferrer"/
+  );
+  assert.match(html, /<p class="licence">CC0: free to use, no credit needed<\/p>/);
+  assert.match(html, /<p class="licence">CC BY 4.0: credit your-github-name<\/p>/);
+  assert.doesNotMatch(html, /name the maker/);
+  const bolt = html.slice(html.indexOf('id="door-bolt"'), html.indexOf('id="slow-river"'));
+  const boltLine = copyLine("door-bolt", {
+    maker: "your-github-name",
+    licence: "CC-BY-4.0",
+  });
+  assert.match(boltLine, /naming your-github-name/);
+  assert.ok(bolt.includes('data-copy="' + esc(boltLine) + '"'));
   assert.match(html, /id="dry-clay"[^>]*data-ai="part"/);
   assert.match(html, /id="slow-river"[^>]*data-ai="part"/);
   const dry = html.slice(html.indexOf('id="dry-clay"'), html.indexOf('id="door-bolt"'));
@@ -226,6 +234,8 @@ test("every word from the list is written as text, including <script> and quotes
         what: evil,
         tags: [evil],
         maker: evil,
+        as: evil,
+        link: "https://example.com/" + evil,
         licence: evil,
         ai: evil,
         how: evil,
@@ -308,6 +318,58 @@ test("serve.mjs shows the finished folder", async () => {
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test("a card shows by the display name, and a link field if one stands there", () => {
+  const byAs = cardHtml(
+    {
+      id: "sun-court-arch",
+      name: "Sun Court arch",
+      kind: "model",
+      maker: "TheOrcDev",
+      as: "OrcDev",
+      licence: "CC-BY-4.0",
+      ai: "none",
+      files: [{ name: "arch.glb", bytes: 1, url: "https://example.com/arch.glb", sha256: "aa" }],
+    },
+    false
+  );
+  assert.match(byAs, /<p class="maker">by <a href="https:\/\/github.com\/TheOrcDev"/);
+  assert.match(byAs, />OrcDev<\/a><\/p>/);
+  assert.match(byAs, /<p class="licence">CC BY 4.0: credit OrcDev<\/p>/);
+  assert.match(byAs, /naming OrcDev/);
+  assert.doesNotMatch(byAs, />TheOrcDev</);
+  assert.doesNotMatch(byAs, /name the maker/);
+
+  const byLink = cardHtml(
+    {
+      id: "plain-stone",
+      name: "Plain stone",
+      maker: "not a github name!",
+      as: "A Maker",
+      link: "https://example.com/the-maker",
+      licence: "CC-BY-4.0",
+    },
+    false
+  );
+  assert.match(
+    byLink,
+    /<p class="maker">by <a href="https:\/\/example.com\/the-maker" target="_blank" rel="noopener noreferrer"/
+  );
+  assert.match(byLink, />A Maker<\/a><\/p>/);
+
+  const byPlain = cardHtml(
+    {
+      id: "no-link",
+      name: "No link",
+      maker: "not a github name!",
+      licence: "CC0-1.0",
+    },
+    false
+  );
+  assert.match(byPlain, /<p class="maker">by not a github name!<\/p>/);
+  assert.doesNotMatch(byPlain, /<p class="maker">by <a /);
+  assert.match(byPlain, /<p class="licence">CC0: free to use, no credit needed<\/p>/);
 });
 
 test("a card without JavaScript still has Download as a link", () => {

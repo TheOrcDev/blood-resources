@@ -64,6 +64,7 @@ const OAK_ENTRY = {
   kind: 'sound',
   what: 'An oak door that shuts, one take, for halls.',
   maker: 'your-github-name',
+  as: 'OrcDev',
   licence: 'CC-BY-4.0',
   ai: 'none',
   how: 'Recorded at home with a phone.',
@@ -324,9 +325,11 @@ describe('tools/index.mjs', () => {
     await indexListed({ listed, repo: repo.root, out, read: stubRead });
     const index = JSON.parse(fs.readFileSync(path.join(out, 'index.json'), 'utf8'));
     const oak = index.things.find((t) => t.id === 'swapped-oak');
+    assert.equal(oak.as, 'OrcDev');
+    assert.equal(oak.maker, 'your-github-name');
     assert.equal(
       oak.credit,
-      '- assets/swapped-oak/: Oak door by your-github-name (github.com/your-github-name), CC-BY-4.0, from www.orcblood.dev/resources#swapped-oak, creativecommons.org/licenses/by/4.0. Say here if you changed it',
+      '- assets/swapped-oak/: Oak door by OrcDev (github.com/your-github-name), CC-BY-4.0, from www.orcblood.dev/resources#swapped-oak, creativecommons.org/licenses/by/4.0. Say here if you changed it',
     );
     assert.equal(oak.preview, undefined);
     assert.equal(oak.files[0].wave.length, 64);
