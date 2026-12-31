@@ -336,7 +336,7 @@ function checkTags(where, tags, problems) {
     );
   }
   const seen = new Set();
-  tags.forEach((tag, i) => {
+  tags.slice(0, 6).forEach((tag, i) => {
     const field = `tags[${i + 1}]`;
     if (typeof tag !== 'string') {
       problems.push(problem(where, `"${field}" has to be a word`, 'Use a to z, digits and -.'));
@@ -369,7 +369,7 @@ function checkFrom(where, from, problems) {
       ),
     );
   }
-  from.forEach((part, i) => {
+  from.slice(0, 5).forEach((part, i) => {
     const item = `from[${i + 1}]`;
     if (part == null || typeof part !== 'object' || Array.isArray(part)) {
       problems.push(problem(where, `"${item}" has to be a set of fields`, 'Give what, maker, licence and page.'));

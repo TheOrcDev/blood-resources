@@ -68,7 +68,8 @@ export function formatResult(result) {
 
 function jsonFor(result) {
   return {
-    entry: result.entry,
+    // An entry that is refused is nobody's to use, and may be as long and as deep as somebody liked.
+    entry: result.problems.length ? null : result.entry,
     files: result.files,
     problems: result.problems,
   };

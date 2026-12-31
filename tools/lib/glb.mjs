@@ -832,7 +832,8 @@ export function look(bytes, name, opts = {}) {
     if (again !== null) problems.push(problem(`"${again}" stands twice in one place of its description`, 'Export the file again. If it stays so, the program that writes it is at fault.'));
     if (checkCounts(json, problems)) return { facts, looks, problems };
     for (const where of ctx.badNames) problems.push(problem(`the name of ${where} is no word`, 'Give it a name of letters, or none.'));
-    if (typeof json.asset?.copyright === 'string') looks.push({ what: `asset.copyright says "${json.asset.copyright}"`, fix: 'Does that fit the licence in entry.json?' });
+    if (json.asset?.copyright !== undefined && typeof json.asset.copyright !== 'string') problems.push(problem('asset.copyright is no words', 'Write it as words, or take it out.'));
+    else if (json.asset?.copyright !== undefined) looks.push({ what: `asset.copyright says "${json.asset.copyright}"`, fix: 'Does that fit the licence in entry.json?' });
     for (const where of ctx.extras) problems.push(problem(`${where} has extras`, 'Take extras out, or run the check with --clean.'));
     for (const where of ctx.uris) problems.push(problem(`${where} is a uri, and none are taken (also not data:)`, 'Export one .glb with everything inside, and no uri fields.'));
     for (const [where, ext] of ctx.extensionUses) refuseExtension(where, ext, problems);
@@ -859,6 +860,7 @@ export function look(bytes, name, opts = {}) {
     if (clips.length > MAX_CLIPS) problems.push(problem(`it has ${clips.length} clips, and ${MAX_CLIPS} is the limit`, 'Take some out.'));
     const odd = clips.findIndex((c) => typeof c !== 'string' || !CLIP.test(c));
     if (odd >= 0) problems.push(problem(`the name of animations[${odd}] has signs we don't take`, 'Name a clip with a to z, A to Z, digits, spaces and _ . | -'));
+    if (odd < 0 && clips.some((c, i) => c !== `clip ${i}`)) looks.push({ what: `its clips are called: ${clips.join(', ')}`, fix: 'Agents read these names. Are they names of movements?' });
     facts.clips = odd >= 0 || clips.length > MAX_CLIPS ? [] : clips;
     if (measured.triangles > MAX_TRIANGLES) {
       problems.push(problem(`it has ${measured.triangles} triangles, and ${MAX_TRIANGLES} is the limit`, 'Make it simpler: a thing in a game has thousands of triangles, not hundreds of thousands.'));
