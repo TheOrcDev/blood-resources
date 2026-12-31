@@ -1,0 +1,333 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { look, clean } from '../lib/glb.mjs';
+
+const JSON_TYPE = 0x4e4f534a;
+const BIN_TYPE = 0x004e4942;
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+
+function buildGlb(json, bin = Buffer.alloc(0), extra = {}) {
+  const jsonBuf = Buffer.from(JSON.stringify(json), 'utf8');
+  const jsonPad = (4 - (jsonBuf.length % 4)) % 4;
+  const jsonData = extra.jsonData ?? Buffer.concat([jsonBuf, Buffer.alloc(jsonPad, 0x20)]);
+  const chunks = [{ type: extra.jsonType ?? JSON_TYPE, data: jsonData }];
+  if (bin.length || extra.forceBin) {
+    const binPad = (4 - (bin.length % 4)) % 4;
+    const binData = extra.binData ?? Buffer.concat([bin, Buffer.alloc(binPad)]);
+    chunks.push({ type: extra.binType ?? BIN_TYPE, data: binData });
+  }
+  if (extra.chunks) chunks.push(...extra.chunks);
+  const body = Buffer.concat(chunks.map((c) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32LE(c.data.length, 0);
+    head.writeUInt32LE(c.type, 4);
+    return Buffer.concat([head, c.data]);
+  }));
+  const header = Buffer.alloc(12);
+  header.write(extra.magic ?? 'glTF', 0);
+  header.writeUInt32LE(extra.version ?? 2, 4);
+  header.writeUInt32LE(extra.length ?? 12 + body.length, 8);
+  return Buffer.concat([header, body, extra.after ?? Buffer.alloc(0)]);
+}
+
+function positions(verts) {
+  const buf = Buffer.alloc(verts.length * 12);
+  verts.forEach((p, i) => p.forEach((x, k) => buf.writeFloatLE(x, i * 12 + k * 4)));
+  return buf;
+}
+
+function modelJson(over = {}) {
+  return {
+    asset: { version: '2.0' },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0, name: 'box' }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, mode: 4 }], name: 'mesh' }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 0] }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36 }],
+    buffers: [{ byteLength: 36 }],
+    ...over,
+  };
+}
+
+function triangle(verts = [[0, 0, 0], [1, 0, 0], [0, 1, 0]], over = {}, extra = {}) {
+  const bin = positions(verts);
+  const json = modelJson({
+    accessors: [{
+      bufferView: 0,
+      componentType: 5126,
+      count: verts.length,
+      type: 'VEC3',
+      min: [0, 1, 2].map((k) => Math.min(...verts.map((p) => p[k]))),
+      max: [0, 1, 2].map((k) => Math.max(...verts.map((p) => p[k]))),
+    }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: bin.length }],
+    buffers: [{ byteLength: bin.length }],
+    ...over,
+  });
+  return buildGlb(json, bin, extra);
+}
+
+function whats(result) {
+  return result.problems.map((p) => p.what);
+}
+
+function looksWhat(result) {
+  return result.looks.map((p) => p.what);
+}
+
+test('a good file is taken', () => {
+  const bytes = triangle();
+  const result = look(bytes, 'box.glb', { kind: 'model', role: 'thing' });
+  assert.deepEqual(result.problems, []);
+  assert.deepEqual(result.looks, []);
+  assert.equal(result.facts.triangles, 1);
+  assert.deepEqual(result.facts.metres, [1, 1, 0]);
+  assert.equal(result.facts.pictures, 0);
+  assert.deepEqual(result.facts.clips, []);
+});
+
+test('it refuses anything that is not glTF 2, a length that does not fit, bytes after the end, and more than one binary part', () => {
+  const good = triangle();
+  const notGlb = look(Buffer.from('not a glb file!!'), 'x.glb');
+  assert.match(whats(notGlb).join('\n'), /no \.glb|too short/);
+
+  const v1 = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {}, { version: 1 });
+  assert.match(whats(look(v1, 'v1.glb')).join('\n'), /glTF 1/);
+
+  const oldAsset = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], { asset: { version: '1.0' } });
+  assert.match(whats(look(oldAsset, 'old.glb')).join('\n'), /glTF 1\.0/);
+
+  const cut = Buffer.from(good);
+  cut.writeUInt32LE(cut.length + 80, 8);
+  assert.match(whats(look(cut, 'cut.glb')).join('\n'), /length says|does not fit|only .* are there/);
+
+  const tail = Buffer.concat([good, Buffer.from('JUNK')]);
+  assert.match(whats(look(tail, 'tail.glb')).join('\n'), /bytes after the end/);
+
+  const two = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {}, {
+    chunks: [{ type: BIN_TYPE, data: Buffer.alloc(4) }],
+  });
+  assert.match(whats(look(two, 'two.glb')).join('\n'), /more than one binary part/);
+
+  const odd = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {}, {
+    chunks: [{ type: 0x4b4e554a, data: Buffer.alloc(4) }],
+  });
+  assert.match(whats(look(odd, 'odd.glb')).join('\n'), /not JSON or BIN/);
+});
+
+test('it refuses every uri, also data:, and names where it stands', () => {
+  const dataUri = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
+    buffers: [{ byteLength: 36, uri: 'data:application/octet-stream;base64,AAAA' }],
+  });
+  const data = look(dataUri, 'data.glb');
+  assert.match(whats(data).join('\n'), /buffers\[0\]\.uri/);
+  assert.match(whats(data).join('\n'), /data:/);
+
+  const fileUri = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
+    images: [{ uri: 'http://example.com/x.png', name: 'skin' }],
+  });
+  const file = look(fileUri, 'file.glb');
+  assert.match(whats(file).join('\n'), /images\[0\]\.uri/);
+});
+
+test('it refuses every extension that docs/entry.md does not name', () => {
+  const bytes = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
+    extensionsUsed: ['KHR_draco_mesh_compression'],
+    extensionsRequired: ['KHR_draco_mesh_compression'],
+  });
+  const text = whats(look(bytes, 'draco.glb')).join('\n');
+  assert.match(text, /KHR_draco_mesh_compression/);
+  assert.match(text, /not taken/);
+
+  const allowed = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
+    extensionsUsed: ['KHR_mesh_quantization', 'KHR_texture_transform', 'KHR_materials_specular'],
+  });
+  assert.deepEqual(look(allowed, 'ok.glb').problems, []);
+});
+
+test('it refuses extras, and looks at every word: 64 signs at most, none that nobody sees', () => {
+  const extras = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
+    nodes: [{ mesh: 0, name: 'box', extras: { note: 'hidden' } }],
+  });
+  assert.match(whats(look(extras, 'extras.glb')).join('\n'), /nodes\[0\] has extras/);
+
+  const oddKey = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, mode: 4 }], name: 'mesh', foo: 1 }],
+  });
+  assert.match(whats(look(oddKey, 'foo.glb')).join('\n'), /"foo"/);
+
+  const long = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
+    asset: { version: '2.0', generator: 'g'.repeat(80), copyright: 'c'.repeat(70) },
+  });
+  const words = whats(look(long, 'long.glb')).join('\n');
+  assert.match(words, /asset\.generator has 80 signs/);
+  assert.match(words, /asset\.copyright has 70 signs/);
+
+  const hidden = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
+    nodes: [{ mesh: 0, name: `box\u200b` }],
+  });
+  assert.match(whats(look(hidden, 'zw.glb')).join('\n'), /nobody sees/);
+
+  const turned = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, mode: 4 }], name: `mesh\u202e` }],
+  });
+  assert.match(whats(look(turned, 'rtl.glb')).join('\n'), /nobody sees/);
+});
+
+test('it refuses unused bytes, a description over 1 MB, and one nested deeper than 32', () => {
+  const gapBin = Buffer.concat([positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), Buffer.from('HIDDEN!!')]);
+  const gap = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36 }],
+    buffers: [{ byteLength: gapBin.length }],
+  }, { binData: gapBin });
+  assert.match(whats(look(gap, 'gap.glb')).join('\n'), /unused/);
+
+  let deep = { leaf: true };
+  for (let i = 0; i < 40; i++) deep = { n: deep };
+  const nested = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], { extras: deep });
+  assert.match(whats(look(nested, 'deep.glb')).join('\n'), /deeper than 32/);
+
+  const fat = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], { extras: { pad: 'x'.repeat(1_000_100) } });
+  assert.match(whats(look(fat, 'fat.glb')).join('\n'), /1 MB is the limit/);
+});
+
+test('it refuses more than 200,000 triangles, and gives each picture inside to picture.mjs with the role inside', () => {
+  const n = 200_001 * 3;
+  const indexBytes = Buffer.alloc(n);
+  for (let i = 0; i < 200_001; i++) {
+    indexBytes[i * 3] = 0;
+    indexBytes[i * 3 + 1] = 1;
+    indexBytes[i * 3 + 2] = 2;
+  }
+  const bin = Buffer.concat([positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), indexBytes]);
+  const many = buildGlb({
+    asset: { version: '2.0' },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0, name: 'box' }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, mode: 4 }], name: 'mesh' }],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' },
+      { bufferView: 1, componentType: 5121, count: n, type: 'SCALAR' },
+    ],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: 36 },
+      { buffer: 0, byteOffset: 36, byteLength: n },
+    ],
+    buffers: [{ byteLength: bin.length }],
+  }, bin);
+  const counted = look(many, 'many.glb');
+  assert.equal(counted.facts.triangles, 200_001);
+  assert.match(whats(counted).join('\n'), /200001 triangles/);
+
+  const withPicBin = Buffer.concat([positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), PNG]);
+  const withPic = buildGlb({
+    asset: { version: '2.0' },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0, name: 'box' }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, mode: 4 }], name: 'mesh' }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: 36 },
+      { buffer: 0, byteOffset: 36, byteLength: PNG.length },
+    ],
+    buffers: [{ byteLength: withPicBin.length }],
+    images: [{ bufferView: 1, mimeType: 'image/png', name: 'skin' }],
+  }, withPicBin);
+
+  const calls = [];
+  const stubbed = look(withPic, 'pic.glb', {
+    kind: 'model',
+    role: 'thing',
+    pictureLook(img, imgName, opts) {
+      calls.push({ bytes: img.length, name: imgName, role: opts.role, kind: opts.kind });
+      return { facts: { wide: 1, high: 1, clear: false }, looks: [], problems: [] };
+    },
+  });
+  assert.equal(stubbed.facts.pictures, 1);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].role, 'inside');
+  assert.equal(calls[0].kind, 'model');
+  assert.equal(calls[0].name, 'skin');
+  assert.equal(calls[0].bytes, PNG.length);
+  assert.deepEqual(stubbed.problems.filter((p) => p.what.includes('NOT CHECKED')), []);
+
+  const waiting = look(withPic, 'pic.glb', { kind: 'model', pictureLook: null });
+  assert.match(whats(waiting).join('\n'), /NOT CHECKED/);
+  assert.match(whats(waiting).join('\n'), /images\[0\]/);
+});
+
+test('clean takes out extras, copyright and generator and changes nothing else', () => {
+  const verts = [[0, 0, 0], [1, 0, 0], [0, 1, 0]];
+  const bytes = triangle(verts, {
+    asset: { version: '2.0', generator: 'bloodshot', copyright: 'me' },
+    nodes: [{ mesh: 0, name: 'box', extras: { tool: 'blender' } }],
+  });
+  const before = look(bytes, 'dirty.glb');
+  assert.ok(whats(before).some((w) => w.includes('extras')));
+
+  const result = clean(bytes);
+  assert.ok(result.removed.some((w) => w.includes('extras')));
+  assert.ok(result.removed.some((w) => w.includes('generator')));
+  assert.ok(result.removed.some((w) => w.includes('copyright')));
+  assert.deepEqual(result.left, []);
+
+  const after = look(result.bytes, 'clean.glb');
+  assert.equal(after.facts.triangles, 1);
+  assert.deepEqual(after.facts.metres, [1, 1, 0]);
+  assert.ok(!whats(after).some((w) => /extras|generator|copyright/.test(w)));
+
+  const again = clean(result.bytes);
+  assert.deepEqual(again.removed, []);
+  assert.equal(again.bytes, result.bytes);
+
+  const parsed = look(result.bytes, 'clean.glb');
+  assert.ok(parsed.facts.triangles === 1);
+});
+
+test('it gives a line in looks, and refuses nothing, when the foot is not at 0 or the thing is over 50 metres', () => {
+  const lifted = triangle([[0, 1, 0], [1, 1, 0], [0, 2, 0]]);
+  const up = look(lifted, 'up.glb');
+  assert.deepEqual(up.problems, []);
+  assert.match(looksWhat(up).join('\n'), /foot is at/);
+  assert.match(looksWhat(up).join('\n'), /not 0/);
+
+  const huge = triangle([[0, 0, 0], [60, 0, 0], [0, 1, 0]]);
+  const big = look(huge, 'big.glb');
+  assert.deepEqual(big.problems, []);
+  assert.match(looksWhat(big).join('\n'), /60 m/);
+});
+
+test('it refuses numbers that point outside the file, without reading there', () => {
+  const tiny = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
+    accessors: [{ bufferView: 0, componentType: 5126, count: 1_000_000, type: 'VEC3' }],
+  });
+  const mem = process.memoryUsage().heapUsed;
+  const result = look(tiny, 'claim.glb');
+  const used = process.memoryUsage().heapUsed - mem;
+  assert.match(whats(result).join('\n'), /accessors\[0\].*past the end|reads past the end/);
+  assert.ok(used < 20_000_000, `allocated too much: ${used}`);
+
+  const badNode = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
+    nodes: [{ mesh: 9, name: 'box' }],
+  });
+  assert.match(whats(look(badNode, 'mesh.glb')).join('\n'), /nodes\[0\]\.mesh.*not in the file/);
+
+  const ring = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
+    nodes: [{ mesh: 0, name: 'a', children: [1] }, { mesh: 0, name: 'b', children: [0] }],
+    scenes: [{ nodes: [0] }],
+  });
+  assert.match(whats(look(ring, 'ring.glb')).join('\n'), /ring/);
+});
+
+test('a part used twice counts twice', () => {
+  const bytes = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
+    nodes: [{ mesh: 0, name: 'a' }, { mesh: 0, name: 'b' }],
+    scenes: [{ nodes: [0, 1] }],
+  });
+  const result = look(bytes, 'twice.glb');
+  assert.equal(result.facts.triangles, 2);
+  assert.deepEqual(result.problems, []);
+});
