@@ -1,0 +1,706 @@
+// Reads a .glb without trusting it: only glTF 2 inside one file, and only the parts we name.
+// Place, triangle walk and size in metres follow cli/lib/glb.mjs in orc-blood (MIT OR Apache-2.0).
+
+import { existsSync } from 'node:fs';
+
+const JSON_TYPE = 0x4e4f534a;
+const BIN_TYPE = 0x004e4942;
+const MAX_BYTES = 4_000_000;
+const MAX_TRIANGLES = 200_000;
+const MAX_JSON = 1_000_000;
+const MAX_DEPTH = 32;
+const MAX_WORD = 64;
+const MAX_METRES = 50;
+const FOOT_SLACK = 0.01;
+const ALLOWED_EXTENSIONS = new Set([
+  'KHR_materials_specular',
+  'KHR_texture_transform',
+  'KHR_mesh_quantization',
+]);
+const KINDS = {
+  5120: [1, 'getInt8', 127],
+  5121: [1, 'getUint8', 255],
+  5122: [2, 'getInt16', 32767],
+  5123: [2, 'getUint16', 65535],
+  5125: [4, 'getUint32', 1],
+  5126: [4, 'getFloat32', 1],
+};
+const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
+const ATTR = /^(POSITION|NORMAL|TANGENT|TEXCOORD_\d+|COLOR_\d+|JOINTS_\d+|WEIGHTS_\d+)$/;
+const KEYS = {
+  root: ['asset', 'scene', 'scenes', 'nodes', 'meshes', 'accessors', 'bufferViews', 'buffers', 'materials', 'textures', 'images', 'samplers', 'animations', 'skins', 'extensionsUsed', 'extensionsRequired', 'extensions'],
+  asset: ['copyright', 'generator', 'version', 'minVersion', 'extensions'],
+  scene: ['nodes', 'name', 'extensions'],
+  node: ['camera', 'children', 'skin', 'matrix', 'mesh', 'rotation', 'scale', 'translation', 'weights', 'name', 'extensions'],
+  mesh: ['primitives', 'weights', 'name', 'extensions'],
+  primitive: ['attributes', 'indices', 'material', 'mode', 'targets', 'extensions'],
+  material: ['name', 'pbrMetallicRoughness', 'normalTexture', 'occlusionTexture', 'emissiveTexture', 'emissiveFactor', 'alphaMode', 'alphaCutoff', 'doubleSided', 'extensions'],
+  pbr: ['baseColorFactor', 'baseColorTexture', 'metallicFactor', 'roughnessFactor', 'metallicRoughnessTexture', 'extensions'],
+  textureInfo: ['index', 'texCoord', 'extensions'],
+  normalTextureInfo: ['index', 'texCoord', 'scale', 'extensions'],
+  occlusionTextureInfo: ['index', 'texCoord', 'strength', 'extensions'],
+  texture: ['sampler', 'source', 'name', 'extensions'],
+  sampler: ['magFilter', 'minFilter', 'wrapS', 'wrapT', 'name', 'extensions'],
+  image: ['uri', 'mimeType', 'bufferView', 'name', 'extensions'],
+  accessor: ['bufferView', 'byteOffset', 'componentType', 'normalized', 'count', 'type', 'max', 'min', 'sparse', 'name', 'extensions'],
+  sparse: ['count', 'indices', 'values', 'extensions'],
+  sparseIndices: ['bufferView', 'byteOffset', 'componentType', 'extensions'],
+  sparseValues: ['bufferView', 'byteOffset', 'extensions'],
+  bufferView: ['buffer', 'byteOffset', 'byteLength', 'byteStride', 'target', 'name', 'extensions'],
+  buffer: ['uri', 'byteLength', 'name', 'extensions'],
+  animation: ['channels', 'samplers', 'name', 'extensions'],
+  channel: ['sampler', 'target', 'extensions'],
+  channelTarget: ['node', 'path', 'extensions'],
+  animSampler: ['input', 'interpolation', 'output', 'extensions'],
+  skin: ['inverseBindMatrices', 'skeleton', 'joints', 'name', 'extensions'],
+  specular: ['specularFactor', 'specularColorFactor', 'specularTexture', 'specularColorTexture', 'extensions'],
+  texTransform: ['offset', 'rotation', 'scale', 'texCoord', 'extensions'],
+};
+const ZERO_WIDTH = new Set([0x00ad, 0x180e, 0x200b, 0x200c, 0x200d, 0x2060, 0xfeff, 0xfff9, 0xfffa, 0xfffb]);
+const TURNED = new Set([0x061c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069]);
+
+const pictureUrl = new URL('./picture.mjs', import.meta.url);
+const wordsUrl = new URL('./words.mjs', import.meta.url);
+const pictureMod = existsSync(pictureUrl) ? await import(pictureUrl) : null;
+const wordsMod = existsSync(wordsUrl) ? await import(wordsUrl) : null;
+
+function problem(what, fix) {
+  return { what, fix };
+}
+
+function hiddenSigns(text) {
+  if (typeof wordsMod?.hidden === 'function') return wordsMod.hidden(text);
+  const found = [];
+  for (const ch of text) {
+    const c = ch.codePointAt(0);
+    if (c <= 0x1f || c === 0x7f || (c >= 0x80 && c <= 0x9f) || (c >= 0xe0000 && c <= 0xe007f) || ZERO_WIDTH.has(c) || TURNED.has(c)) found.push(ch);
+  }
+  return found;
+}
+
+function round(x) {
+  return Number(x.toPrecision(4));
+}
+
+function times(a, b) {
+  const o = new Array(16).fill(0);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k];
+  return o;
+}
+
+function placeOf({ matrix, translation: t = [0, 0, 0], rotation: [x, y, z, w] = [0, 0, 0, 1], scale: s = [1, 1, 1] }) {
+  return matrix ?? [
+    (1 - 2 * (y * y + z * z)) * s[0], 2 * (x * y + z * w) * s[0], 2 * (x * z - y * w) * s[0], 0,
+    2 * (x * y - z * w) * s[1], (1 - 2 * (x * x + z * z)) * s[1], 2 * (y * z + x * w) * s[1], 0,
+    2 * (x * z + y * w) * s[2], 2 * (y * z - x * w) * s[2], (1 - 2 * (x * x + y * y)) * s[2], 0,
+    t[0], t[1], t[2], 1,
+  ];
+}
+
+function identity() {
+  return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+}
+
+function own(list, index) {
+  return (typeof index === 'number' || typeof index === 'string') && Object.hasOwn(list ?? {}, index) ? list[index] : undefined;
+}
+
+function isPlain(x) {
+  return x !== null && typeof x === 'object' && !Array.isArray(x);
+}
+
+function listOfPlain(json, key) {
+  return json[key] === undefined || (Array.isArray(json[key]) && json[key].every(isPlain));
+}
+
+function parseGlb(bytes) {
+  const b = Buffer.from(bytes);
+  const problems = [];
+  if (b.length < 12) return { problems: [problem('it is too short to be a .glb', 'Export the model as glTF binary (.glb).')] };
+  if (b.toString('latin1', 0, 4) !== 'glTF') return { problems: [problem('it is no .glb file', 'Export the model as glTF binary (.glb).')] };
+  const version = b.readUInt32LE(4);
+  if (version !== 2) return { problems: [problem(`it is glTF ${version} inside, and only 2 is taken`, 'Export it as glTF 2.0.')] };
+  const length = b.readUInt32LE(8);
+  if (length > b.length) problems.push(problem(`its length says ${length} bytes, and only ${b.length} are there`, 'Export the file again. If it stays so, the program that writes it is at fault.'));
+  if (b.length > length) problems.push(problem(`there are ${b.length - length} bytes after the end`, 'Cut the file at the glTF length, or export it again.'));
+  const limit = Math.min(length, b.length);
+  let jsonChunk = null;
+  let binChunk = null;
+  let bins = 0;
+  let at = 12;
+  while (at + 8 <= limit) {
+    const long = b.readUInt32LE(at);
+    const kind = b.readUInt32LE(at + 4);
+    if (long > limit - (at + 8)) {
+      problems.push(problem(`a part is ${long} bytes, which does not fit`, 'Export the file again. If it stays so, the program that writes it is at fault.'));
+      return { problems };
+    }
+    const body = b.subarray(at + 8, at + 8 + long);
+    if (kind === JSON_TYPE) {
+      if (jsonChunk) problems.push(problem('there is more than one description in it', 'Export one .glb with a single JSON part.'));
+      else jsonChunk = body;
+    } else if (kind === BIN_TYPE) {
+      bins += 1;
+      if (bins > 1) problems.push(problem('there is more than one binary part', 'Export one .glb with a single BIN part.'));
+      else binChunk = body;
+    } else {
+      const label = b.toString('latin1', at + 4, at + 8).replace(/\0/g, '');
+      problems.push(problem(`it has a part "${label || kind}" that is not JSON or BIN`, 'Export a plain .glb: only the description and one binary part.'));
+    }
+    at += 8 + long;
+  }
+  if (at < limit) problems.push(problem(`there are ${limit - at} bytes that nothing in the file uses`, 'Export again so that every byte belongs to the description or the binary part.'));
+  if (!jsonChunk) {
+    problems.push(problem('it has no description in it', 'Export the model as glTF binary (.glb).'));
+    return { problems };
+  }
+  if (jsonChunk.length > MAX_JSON) problems.push(problem(`its description is ${(jsonChunk.length / 1e6).toFixed(1)} MB, and 1 MB is the limit`, 'Take unused names, extras and comments out of the export.'));
+  let json;
+  try {
+    json = JSON.parse(jsonChunk.toString('utf8'));
+  } catch (e) {
+    problems.push(problem(`its description can't be read: ${e.message}`, 'Export the model as glTF binary (.glb) 2.0.'));
+    return { problems };
+  }
+  if (!isPlain(json)) {
+    problems.push(problem('its description is not an object', 'Export the model as glTF binary (.glb) 2.0.'));
+    return { problems };
+  }
+  return { json, bin: binChunk ?? Buffer.alloc(0), jsonChunk, binChunk, problems };
+}
+
+function walkStrings(value, path, depth, ctx) {
+  if (depth > MAX_DEPTH) {
+    ctx.tooDeep = true;
+    return;
+  }
+  if (typeof value === 'string') {
+    ctx.strings.push([path, value]);
+    return;
+  }
+  if (typeof value !== 'object' || value === null) return;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) walkStrings(value[i], `${path}[${i}]`, depth + 1, ctx);
+    return;
+  }
+  if (Object.hasOwn(value, 'extras')) ctx.extras.push(path || 'the file');
+  if (Object.hasOwn(value, 'uri')) ctx.uris.push(path ? `${path}.uri` : 'uri');
+  if (Object.hasOwn(value, 'extensions') && isPlain(value.extensions)) {
+    for (const name of Object.keys(value.extensions)) ctx.extensionUses.push([path ? `${path}.extensions` : 'extensions', name]);
+  }
+  for (const [k, v] of Object.entries(value)) walkStrings(v, path ? `${path}.${k}` : k, depth + 1, ctx);
+}
+
+function unknownKeys(obj, allowed, where, problems) {
+  if (!isPlain(obj)) return;
+  for (const k of Object.keys(obj)) {
+    if (k === 'extras') continue;
+    if (!allowed.includes(k)) problems.push(problem(`${where} has "${k}", which does not belong`, 'Export only the usual glTF 2.0 parts.'));
+  }
+}
+
+function refuseExtension(where, name, problems) {
+  if (!ALLOWED_EXTENSIONS.has(name)) problems.push(problem(`${where} uses ${name}, which is not taken`, 'Export with only KHR_materials_specular, KHR_texture_transform or KHR_mesh_quantization.'));
+}
+
+function checkSchema(json, problems) {
+  unknownKeys(json, KEYS.root, 'the file', problems);
+  if (json.asset === undefined) problems.push(problem('it has no asset field', 'Export it as glTF 2.0.'));
+  else {
+    unknownKeys(json.asset, KEYS.asset, 'asset', problems);
+    if (json.asset.version !== '2.0') problems.push(problem(`it is glTF ${json.asset.version ?? 'without a version'} inside, and only 2 is taken`, 'Export it as glTF 2.0.'));
+  }
+  if (json.cameras !== undefined) problems.push(problem('there is a camera in it', 'Leave cameras out of the export. The game has its own.'));
+  for (const key of ['accessors', 'animations', 'buffers', 'bufferViews', 'images', 'materials', 'meshes', 'nodes', 'scenes', 'skins', 'textures', 'samplers']) {
+    if (!listOfPlain(json, key)) problems.push(problem(`its ${key} are no list of things`, 'Export the file again from a glTF 2.0 tool.'));
+  }
+  for (const key of ['extensionsUsed', 'extensionsRequired']) {
+    if (json[key] === undefined) continue;
+    if (!Array.isArray(json[key])) problems.push(problem(`its ${key} are no list`, 'Export the file again from a glTF 2.0 tool.'));
+    else for (const name of json[key]) refuseExtension(key, name, problems);
+  }
+  if ((json.buffers?.length ?? 0) > 1) problems.push(problem(`there are ${json.buffers.length} binary parts in the description`, 'Export one .glb with everything inside one buffer.'));
+
+  for (const [i, scene] of (json.scenes ?? []).entries()) unknownKeys(scene, KEYS.scene, `scenes[${i}]`, problems);
+  for (const [i, node] of (json.nodes ?? []).entries()) {
+    unknownKeys(node, KEYS.node, `nodes[${i}]`, problems);
+    if (Object.hasOwn(node, 'camera')) problems.push(problem(`nodes[${i}] has a camera`, 'Leave cameras out of the export. The game has its own.'));
+  }
+  for (const [i, mesh] of (json.meshes ?? []).entries()) {
+    unknownKeys(mesh, KEYS.mesh, `meshes[${i}]`, problems);
+    if (!Array.isArray(mesh.primitives)) {
+      problems.push(problem(`meshes[${i}] has no primitives`, 'Export the mesh itself as triangles.'));
+      continue;
+    }
+    for (const [j, prim] of mesh.primitives.entries()) {
+      unknownKeys(prim, KEYS.primitive, `meshes[${i}].primitives[${j}]`, problems);
+      if (!isPlain(prim.attributes)) {
+        problems.push(problem(`meshes[${i}].primitives[${j}] has no attributes`, 'Export the mesh with POSITION data.'));
+        continue;
+      }
+      for (const name of Object.keys(prim.attributes)) {
+        if (!ATTR.test(name)) problems.push(problem(`meshes[${i}].primitives[${j}].attributes has "${name}", which does not belong`, 'Export only the usual vertex attributes.'));
+      }
+      if (Array.isArray(prim.targets)) {
+        for (const [t, target] of prim.targets.entries()) {
+          if (!isPlain(target)) continue;
+          for (const name of Object.keys(target)) {
+            if (!ATTR.test(name)) problems.push(problem(`meshes[${i}].primitives[${j}].targets[${t}] has "${name}", which does not belong`, 'Export only the usual morph attributes.'));
+          }
+        }
+      }
+    }
+  }
+  for (const [i, material] of (json.materials ?? []).entries()) {
+    unknownKeys(material, KEYS.material, `materials[${i}]`, problems);
+    if (material.pbrMetallicRoughness) {
+      unknownKeys(material.pbrMetallicRoughness, KEYS.pbr, `materials[${i}].pbrMetallicRoughness`, problems);
+      for (const field of ['baseColorTexture', 'metallicRoughnessTexture']) {
+        if (material.pbrMetallicRoughness[field]) unknownKeys(material.pbrMetallicRoughness[field], KEYS.textureInfo, `materials[${i}].pbrMetallicRoughness.${field}`, problems);
+      }
+    }
+    if (material.normalTexture) unknownKeys(material.normalTexture, KEYS.normalTextureInfo, `materials[${i}].normalTexture`, problems);
+    if (material.occlusionTexture) unknownKeys(material.occlusionTexture, KEYS.occlusionTextureInfo, `materials[${i}].occlusionTexture`, problems);
+    if (material.emissiveTexture) unknownKeys(material.emissiveTexture, KEYS.textureInfo, `materials[${i}].emissiveTexture`, problems);
+    if (isPlain(material.extensions)) {
+      unknownKeys(material.extensions, ['KHR_materials_specular'], `materials[${i}].extensions`, problems);
+      if (material.extensions.KHR_materials_specular) unknownKeys(material.extensions.KHR_materials_specular, KEYS.specular, `materials[${i}].extensions.KHR_materials_specular`, problems);
+    }
+  }
+  for (const [i, texture] of (json.textures ?? []).entries()) unknownKeys(texture, KEYS.texture, `textures[${i}]`, problems);
+  for (const [i, sampler] of (json.samplers ?? []).entries()) unknownKeys(sampler, KEYS.sampler, `samplers[${i}]`, problems);
+  for (const [i, image] of (json.images ?? []).entries()) unknownKeys(image, KEYS.image, `images[${i}]`, problems);
+  for (const [i, accessor] of (json.accessors ?? []).entries()) {
+    unknownKeys(accessor, KEYS.accessor, `accessors[${i}]`, problems);
+    if (accessor.sparse) {
+      unknownKeys(accessor.sparse, KEYS.sparse, `accessors[${i}].sparse`, problems);
+      if (accessor.sparse.indices) unknownKeys(accessor.sparse.indices, KEYS.sparseIndices, `accessors[${i}].sparse.indices`, problems);
+      if (accessor.sparse.values) unknownKeys(accessor.sparse.values, KEYS.sparseValues, `accessors[${i}].sparse.values`, problems);
+    }
+  }
+  for (const [i, view] of (json.bufferViews ?? []).entries()) unknownKeys(view, KEYS.bufferView, `bufferViews[${i}]`, problems);
+  for (const [i, buffer] of (json.buffers ?? []).entries()) unknownKeys(buffer, KEYS.buffer, `buffers[${i}]`, problems);
+  for (const [i, animation] of (json.animations ?? []).entries()) {
+    unknownKeys(animation, KEYS.animation, `animations[${i}]`, problems);
+    for (const [j, channel] of (animation.channels ?? []).entries()) {
+      unknownKeys(channel, KEYS.channel, `animations[${i}].channels[${j}]`, problems);
+      if (channel.target) unknownKeys(channel.target, KEYS.channelTarget, `animations[${i}].channels[${j}].target`, problems);
+    }
+    for (const [j, sampler] of (animation.samplers ?? []).entries()) unknownKeys(sampler, KEYS.animSampler, `animations[${i}].samplers[${j}]`, problems);
+  }
+  for (const [i, skin] of (json.skins ?? []).entries()) unknownKeys(skin, KEYS.skin, `skins[${i}]`, problems);
+
+  function textureExtensions(info, where) {
+    if (!isPlain(info?.extensions)) return;
+    unknownKeys(info.extensions, ['KHR_texture_transform'], `${where}.extensions`, problems);
+    if (info.extensions.KHR_texture_transform) unknownKeys(info.extensions.KHR_texture_transform, KEYS.texTransform, `${where}.extensions.KHR_texture_transform`, problems);
+  }
+  for (const [i, material] of (json.materials ?? []).entries()) {
+    const pbr = material.pbrMetallicRoughness ?? {};
+    textureExtensions(pbr.baseColorTexture, `materials[${i}].pbrMetallicRoughness.baseColorTexture`);
+    textureExtensions(pbr.metallicRoughnessTexture, `materials[${i}].pbrMetallicRoughness.metallicRoughnessTexture`);
+    textureExtensions(material.normalTexture, `materials[${i}].normalTexture`);
+    textureExtensions(material.occlusionTexture, `materials[${i}].occlusionTexture`);
+    textureExtensions(material.emissiveTexture, `materials[${i}].emissiveTexture`);
+    const spec = material.extensions?.KHR_materials_specular;
+    if (spec) {
+      textureExtensions(spec.specularTexture, `materials[${i}].extensions.KHR_materials_specular.specularTexture`);
+      textureExtensions(spec.specularColorTexture, `materials[${i}].extensions.KHR_materials_specular.specularColorTexture`);
+    }
+  }
+}
+
+function outside(where, what, fix = 'Export the file again. If it stays so, the program that writes it is at fault.') {
+  return problem(`${where} ${what}`, fix);
+}
+
+function inRange(index, list) {
+  return Number.isInteger(index) && index >= 0 && index < list.length;
+}
+
+function accessorFit(accessor, views, binLen) {
+  const kind = own(KINDS, accessor?.componentType);
+  const wide = own(WIDTH, accessor?.type);
+  if (!accessor || !kind || !wide || !Number.isInteger(accessor.count) || accessor.count < 1) return { error: 'broken' };
+  const [size] = kind;
+  if (accessor.bufferView === undefined) return { zeros: true, count: accessor.count, wide, size, get: kind[1], full: kind[2], normalized: !!accessor.normalized };
+  if (!Number.isInteger(accessor.bufferView) || accessor.bufferView < 0 || accessor.bufferView >= views.length) return { error: 'outside' };
+  const view = views[accessor.bufferView];
+  const from = (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
+  const stride = view.byteStride || size * wide;
+  if (![from, stride].every((x) => Number.isInteger(x) && x >= 0) || stride < size * wide) return { error: 'broken' };
+  const need = size * wide;
+  if (from > binLen || from + need > binLen) return { error: 'outside' };
+  if (accessor.count > 1) {
+    if (stride === 0) return { error: 'broken' };
+    const room = binLen - from - need;
+    if (accessor.count - 1 > room / stride) return { error: 'outside' };
+  }
+  return { from, stride, size, wide, count: accessor.count, get: kind[1], full: kind[2], normalized: !!accessor.normalized };
+}
+
+function viewFit(view, binLen) {
+  const from = view.byteOffset ?? 0;
+  const long = view.byteLength;
+  if (![from, long].every((x) => Number.isInteger(x) && x >= 0)) return false;
+  if (from > binLen || long > binLen - from) return false;
+  return true;
+}
+
+function checkPointers(json, binLen, problems) {
+  const views = json.bufferViews ?? [];
+  const accessors = json.accessors ?? [];
+  const buffers = json.buffers ?? [];
+  const nodes = json.nodes ?? [];
+  const meshes = json.meshes ?? [];
+  const images = json.images ?? [];
+  const textures = json.textures ?? [];
+  const materials = json.materials ?? [];
+  const samplers = json.samplers ?? [];
+  const animations = json.animations ?? [];
+  const skins = json.skins ?? [];
+  const scenes = json.scenes ?? [];
+
+  for (const [i, buffer] of buffers.entries()) {
+    if (!Number.isInteger(buffer.byteLength) || buffer.byteLength < 0) problems.push(outside(`buffers[${i}].byteLength`, 'is not a length'));
+    else if (buffer.byteLength > binLen) problems.push(outside(`buffers[${i}]`, `asks for ${buffer.byteLength} bytes, and only ${binLen} are in the file`));
+  }
+  for (const [i, view] of views.entries()) {
+    if (view.buffer !== undefined && !inRange(view.buffer, buffers) && buffers.length) problems.push(outside(`bufferViews[${i}].buffer`, `points at ${view.buffer}, which is not in the file`));
+    if (!Number.isInteger(view.byteLength) || view.byteLength < 0) problems.push(outside(`bufferViews[${i}].byteLength`, 'is not a length'));
+    else if (!viewFit(view, binLen)) problems.push(outside(`bufferViews[${i}]`, 'reads past the end of the file'));
+  }
+  for (const [i, accessor] of accessors.entries()) {
+    const fit = accessorFit(accessor, views, binLen);
+    if (fit.error === 'outside') problems.push(outside(`accessors[${i}]`, 'reads past the end of the file'));
+    else if (fit.error === 'broken') problems.push(outside(`accessors[${i}]`, 'has impossible sizes'));
+    if (accessor.sparse) {
+      for (const part of ['indices', 'values']) {
+        const piece = accessor.sparse[part];
+        if (!piece) continue;
+        if (!inRange(piece.bufferView, views)) problems.push(outside(`accessors[${i}].sparse.${part}.bufferView`, `points at ${piece.bufferView}, which is not in the file`));
+      }
+    }
+  }
+  for (const [i, node] of nodes.entries()) {
+    if (node.mesh !== undefined && !inRange(node.mesh, meshes)) problems.push(outside(`nodes[${i}].mesh`, `points at ${node.mesh}, which is not in the file`));
+    if (node.skin !== undefined && !inRange(node.skin, skins)) problems.push(outside(`nodes[${i}].skin`, `points at ${node.skin}, which is not in the file`));
+    for (const child of node.children ?? []) {
+      if (!inRange(child, nodes)) problems.push(outside(`nodes[${i}].children`, `points at ${child}, which is not in the file`));
+    }
+  }
+  for (const [i, scene] of scenes.entries()) {
+    for (const n of scene.nodes ?? []) {
+      if (!inRange(n, nodes)) problems.push(outside(`scenes[${i}].nodes`, `points at ${n}, which is not in the file`));
+    }
+  }
+  if (json.scene !== undefined && !inRange(json.scene, scenes)) problems.push(outside('scene', `points at ${json.scene}, which is not in the file`));
+  for (const [i, mesh] of meshes.entries()) {
+    for (const [j, prim] of (mesh.primitives ?? []).entries()) {
+      if (prim.indices !== undefined && !inRange(prim.indices, accessors)) problems.push(outside(`meshes[${i}].primitives[${j}].indices`, `points at ${prim.indices}, which is not in the file`));
+      if (prim.material !== undefined && !inRange(prim.material, materials)) problems.push(outside(`meshes[${i}].primitives[${j}].material`, `points at ${prim.material}, which is not in the file`));
+      for (const [name, index] of Object.entries(prim.attributes ?? {})) {
+        if (!inRange(index, accessors)) problems.push(outside(`meshes[${i}].primitives[${j}].attributes.${name}`, `points at ${index}, which is not in the file`));
+      }
+    }
+  }
+  for (const [i, image] of images.entries()) {
+    if (image.bufferView !== undefined && !inRange(image.bufferView, views)) problems.push(outside(`images[${i}].bufferView`, `points at ${image.bufferView}, which is not in the file`));
+  }
+  for (const [i, texture] of textures.entries()) {
+    if (texture.source !== undefined && !inRange(texture.source, images)) problems.push(outside(`textures[${i}].source`, `points at ${texture.source}, which is not in the file`));
+    if (texture.sampler !== undefined && !inRange(texture.sampler, samplers)) problems.push(outside(`textures[${i}].sampler`, `points at ${texture.sampler}, which is not in the file`));
+  }
+  for (const [i, animation] of animations.entries()) {
+    const samps = animation.samplers ?? [];
+    for (const [j, channel] of (animation.channels ?? []).entries()) {
+      if (channel.sampler !== undefined && !inRange(channel.sampler, samps)) problems.push(outside(`animations[${i}].channels[${j}].sampler`, `points at ${channel.sampler}, which is not in the file`));
+      if (channel.target?.node !== undefined && !inRange(channel.target.node, nodes)) problems.push(outside(`animations[${i}].channels[${j}].target.node`, `points at ${channel.target.node}, which is not in the file`));
+    }
+    for (const [j, sampler] of samps.entries()) {
+      if (!inRange(sampler.input, accessors)) problems.push(outside(`animations[${i}].samplers[${j}].input`, `points at ${sampler.input}, which is not in the file`));
+      if (!inRange(sampler.output, accessors)) problems.push(outside(`animations[${i}].samplers[${j}].output`, `points at ${sampler.output}, which is not in the file`));
+    }
+  }
+  for (const [i, skin] of skins.entries()) {
+    if (skin.inverseBindMatrices !== undefined && !inRange(skin.inverseBindMatrices, accessors)) problems.push(outside(`skins[${i}].inverseBindMatrices`, `points at ${skin.inverseBindMatrices}, which is not in the file`));
+    if (skin.skeleton !== undefined && !inRange(skin.skeleton, nodes)) problems.push(outside(`skins[${i}].skeleton`, `points at ${skin.skeleton}, which is not in the file`));
+    for (const joint of skin.joints ?? []) {
+      if (!inRange(joint, nodes)) problems.push(outside(`skins[${i}].joints`, `points at ${joint}, which is not in the file`));
+    }
+  }
+}
+
+function unusedBin(json, bin, problems) {
+  if (!bin.length) return;
+  const used = Buffer.alloc(bin.length);
+  const cap = Math.min(json.buffers?.[0]?.byteLength ?? bin.length, bin.length);
+  for (const view of json.bufferViews ?? []) {
+    if (!viewFit(view, bin.length)) continue;
+    const from = view.byteOffset ?? 0;
+    used.fill(1, from, from + view.byteLength);
+  }
+  let run = 0;
+  for (let i = 0; i <= bin.length; i++) {
+    const on = i < bin.length && used[i] === 0;
+    if (on) run += 1;
+    else {
+      if (run) {
+        const start = i - run;
+        const slice = bin.subarray(start, i);
+        const zeros = slice.every((x) => x === 0);
+        const tailPad = start >= cap && zeros;
+        const alignPad = run <= 3 && zeros;
+        if (!tailPad && !alignPad) {
+          problems.push(problem(`bufferViews leave ${run} bytes unused from ${start}`, 'Pack the binary part so that every byte belongs to a buffer view, or fill unused padding with zeros of at most 3 bytes.'));
+          return;
+        }
+      }
+      run = 0;
+    }
+  }
+}
+
+function triangleCount(prim, json, binLen) {
+  const mode = prim.mode ?? 4;
+  if (mode < 4) return 0;
+  const index = prim.indices !== undefined ? prim.indices : prim.attributes?.POSITION;
+  const accessor = own(json.accessors, index);
+  if (!accessor) return 0;
+  const fit = accessorFit(accessor, json.bufferViews ?? [], binLen);
+  if (fit.error) return 0;
+  const n = accessor.count;
+  if (mode === 4) return Math.floor(n / 3);
+  if (mode === 5 || mode === 6) return Math.max(0, n - 2);
+  return 0;
+}
+
+function readPositions(accessor, json, bin) {
+  const fit = accessorFit(accessor, json.bufferViews ?? [], bin.length);
+  if (!fit || fit.error) return null;
+  const { wide, count } = fit;
+  if (wide !== 3) return null;
+  if (fit.zeros) return Array.from({ length: count }, () => [0, 0, 0]);
+  const view = new DataView(bin.buffer, bin.byteOffset, bin.length);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const p = [];
+    for (let k = 0; k < 3; k++) {
+      const x = view[fit.get](fit.from + i * fit.stride + k * fit.size, true);
+      p.push(fit.normalized ? Math.max(-1, x / fit.full) : x);
+    }
+    out.push(p);
+  }
+  return out;
+}
+
+function beginnings(json) {
+  const nodes = json.nodes ?? [];
+  const below = new Set(nodes.flatMap((n) => n.children ?? []));
+  return json.scenes?.[json.scene ?? 0]?.nodes ?? (json.scenes ? [] : nodes.map((_, i) => i).filter((i) => !below.has(i)));
+}
+
+function measure(json, bin, problems) {
+  const binLen = Math.min(bin.length, json.buffers?.[0]?.byteLength ?? bin.length);
+  const meshes = json.meshes ?? [];
+  const nodes = json.nodes ?? [];
+  const usedMeshes = new Set();
+  let triangles = 0;
+  const box = { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] };
+  let points = 0;
+
+  const walk = (i, above, stack) => {
+    if (!inRange(i, nodes)) return;
+    if (stack.has(i)) {
+      problems.push(problem(`nodes[${i}] is in a ring`, 'Break the cycle in the node tree.'));
+      return;
+    }
+    const node = nodes[i];
+    if (!isPlain(node)) return;
+    stack.add(i);
+    const m = times(above, Array.isArray(node.matrix) || node.translation || node.rotation || node.scale ? placeOf(node) : identity());
+    if (node.mesh !== undefined && inRange(node.mesh, meshes)) {
+      usedMeshes.add(node.mesh);
+      const mesh = meshes[node.mesh];
+      for (const prim of mesh.primitives ?? []) {
+        triangles += triangleCount(prim, json, binLen);
+        const pos = own(json.accessors, prim.attributes?.POSITION);
+        const pts = pos ? readPositions(pos, json, bin.subarray(0, binLen)) : null;
+        if (pts) {
+          for (const [x, y, z] of pts) {
+            const q = [0, 1, 2].map((r) => m[r] * x + m[4 + r] * y + m[8 + r] * z + m[12 + r]);
+            if (!q.every(Number.isFinite)) continue;
+            points += 1;
+            for (let k = 0; k < 3; k++) {
+              box.lo[k] = Math.min(box.lo[k], q[k]);
+              box.hi[k] = Math.max(box.hi[k], q[k]);
+            }
+          }
+        }
+      }
+    }
+    for (const child of node.children ?? []) walk(child, m, stack);
+    stack.delete(i);
+  };
+
+  for (const i of beginnings(json)) walk(i, identity(), new Set());
+  for (const [i, mesh] of meshes.entries()) {
+    if (usedMeshes.has(i)) continue;
+    for (const prim of mesh.primitives ?? []) triangles += triangleCount(prim, json, binLen);
+  }
+
+  const metres = points ? box.hi.map((h, k) => round(h - box.lo[k])) : [0, 0, 0];
+  const lowest = points ? box.lo[1] : 0;
+  const longest = points ? Math.max(...box.hi.map((h, k) => h - box.lo[k])) : 0;
+  return { triangles, metres, lowest, longest, points };
+}
+
+function sliceView(json, bin, index) {
+  const view = own(json.bufferViews, index);
+  if (!view || !viewFit(view, bin.length)) return null;
+  const from = view.byteOffset ?? 0;
+  return Buffer.from(bin.subarray(from, from + view.byteLength));
+}
+
+function lookAtPictures(json, bin, name, opts, problems, looks) {
+  const images = json.images ?? [];
+  const pictureLook = Object.hasOwn(opts, 'pictureLook') ? opts.pictureLook : pictureMod?.look;
+  for (const [i, image] of images.entries()) {
+    const imgName = image.name ?? `image ${i}`;
+    const where = `${name} images[${i}] (${imgName})`;
+    if (typeof pictureLook !== 'function') {
+      problems.push(problem(`NOT CHECKED ${where}: no check for pictures yet`, 'Wait until the picture check is there.'));
+      continue;
+    }
+    const bytes = image.bufferView !== undefined ? sliceView(json, bin, image.bufferView) : null;
+    if (!bytes) {
+      problems.push(problem(`${where} has no bytes inside the file`, 'Put the picture in the .glb buffer, with no uri.'));
+      continue;
+    }
+    let result;
+    try {
+      result = pictureLook(bytes, imgName, { kind: opts.kind, role: 'inside' });
+    } catch (e) {
+      problems.push(problem(`${where} could not be read: ${e.message}`, 'Export the picture as PNG or JPEG inside the .glb.'));
+      continue;
+    }
+    for (const item of result?.problems ?? []) problems.push(problem(`${where}: ${item.what}`, item.fix));
+    for (const item of result?.looks ?? []) looks.push({ what: `${where}: ${item.what}`, fix: item.fix });
+  }
+}
+
+function pack(json, binChunk) {
+  const jsonBytes = Buffer.from(JSON.stringify(json), 'utf8');
+  const jsonPad = (4 - (jsonBytes.length % 4)) % 4;
+  const jsonData = Buffer.concat([jsonBytes, Buffer.alloc(jsonPad, 0x20)]);
+  const jsonHead = Buffer.alloc(8);
+  jsonHead.writeUInt32LE(jsonData.length, 0);
+  jsonHead.writeUInt32LE(JSON_TYPE, 4);
+  const parts = [jsonHead, jsonData];
+  if (binChunk && binChunk.length) {
+    const binHead = Buffer.alloc(8);
+    binHead.writeUInt32LE(binChunk.length, 0);
+    binHead.writeUInt32LE(BIN_TYPE, 4);
+    parts.push(binHead, binChunk);
+  }
+  const body = Buffer.concat(parts);
+  const header = Buffer.alloc(12);
+  header.write('glTF', 0);
+  header.writeUInt32LE(2, 4);
+  header.writeUInt32LE(12 + body.length, 8);
+  return Buffer.concat([header, body]);
+}
+
+function strip(value, removed, path) {
+  if (Array.isArray(value)) {
+    value.forEach((item, i) => strip(item, removed, `${path}[${i}]`));
+    return;
+  }
+  if (!isPlain(value)) return;
+  if (Object.hasOwn(value, 'extras')) {
+    delete value.extras;
+    removed.push(`extras on ${path || 'the file'}`);
+  }
+  if (path === 'asset' && Object.hasOwn(value, 'copyright')) {
+    delete value.copyright;
+    removed.push('asset.copyright');
+  }
+  if (path === 'asset' && Object.hasOwn(value, 'generator')) {
+    delete value.generator;
+    removed.push('asset.generator');
+  }
+  for (const [k, v] of Object.entries(value)) strip(v, removed, path ? `${path}.${k}` : k);
+}
+
+export function look(bytes, name, opts = {}) {
+  const problems = [];
+  const looks = [];
+  const facts = {};
+  try {
+    const raw = Buffer.from(bytes);
+    if (raw.length > MAX_BYTES) {
+      problems.push(problem(`it is ${(raw.length / 1e6).toFixed(1)} MB, and 4 MB is the limit`, 'Make its pictures smaller.'));
+    }
+    const parsed = parseGlb(raw);
+    problems.push(...parsed.problems);
+    if (!parsed.json) return { facts, looks, problems };
+
+    const { json, bin } = parsed;
+    const ctx = { strings: [], extras: [], uris: [], extensionUses: [], tooDeep: false };
+    walkStrings(json, '', 1, ctx);
+    if (ctx.tooDeep) problems.push(problem(`its description is nested deeper than ${MAX_DEPTH}`, 'Flatten extras and unused objects, or export again from a simpler tool.'));
+    for (const where of ctx.extras) problems.push(problem(`${where} has extras`, 'Take extras out, or run the check with --clean.'));
+    for (const where of ctx.uris) problems.push(problem(`${where} is a uri, and none are taken (also not data:)`, 'Export one .glb with everything inside, and no uri fields.'));
+    for (const [where, ext] of ctx.extensionUses) refuseExtension(where, ext, problems);
+    const hidden = Object.hasOwn(opts, 'hidden') ? opts.hidden : hiddenSigns;
+    for (const [where, text] of ctx.strings) {
+      if (text.length > MAX_WORD) problems.push(problem(`${where} has ${text.length} signs, and ${MAX_WORD} is the limit`, 'Make the name shorter.'));
+      const bad = typeof hidden === 'function' ? hidden(text) : [];
+      if (bad.length) problems.push(problem(`${where} has signs that nobody sees`, 'Take out hidden signs (zero width, control, tags, turned writing).'));
+    }
+    checkSchema(json, problems);
+    const cap = Math.min(json.buffers?.[0]?.byteLength ?? bin.length, bin.length);
+    checkPointers(json, cap, problems);
+    unusedBin(json, bin, problems);
+
+    const measured = measure(json, bin, problems);
+    facts.triangles = measured.triangles;
+    facts.metres = measured.metres;
+    facts.pictures = json.images?.length ?? 0;
+    facts.clips = (json.animations ?? []).map((a, i) => a.name ?? `clip ${i}`);
+    if (measured.triangles > MAX_TRIANGLES) {
+      problems.push(problem(`it has ${measured.triangles} triangles, and ${MAX_TRIANGLES} is the limit`, 'Make it simpler: a thing in a game has thousands of triangles, not hundreds of thousands.'));
+    }
+    if (measured.points) {
+      if (Math.abs(measured.lowest) > FOOT_SLACK) {
+        looks.push({
+          what: `its foot is at ${round(measured.lowest)} m, not 0`,
+          fix: 'Move it so that it stands on y = 0. +y is up.',
+        });
+      }
+      if (measured.longest > MAX_METRES) {
+        looks.push({
+          what: `it is ${round(measured.longest)} m on its longest side`,
+          fix: 'One unit is one metre. Make it as big as the thing really is.',
+        });
+      }
+    }
+    lookAtPictures(json, bin, name, opts, problems, looks);
+    return { facts, looks, problems };
+  } catch (e) {
+    problems.push(problem(`${name} could not be read: ${e.message}`, 'Export the model as glTF binary (.glb) 2.0 with everything inside.'));
+    return { facts, looks, problems };
+  }
+}
+
+export function clean(bytes) {
+  const parsed = parseGlb(bytes);
+  if (!parsed.json) {
+    return { bytes, removed: [], left: [{ what: 'the whole file', why: parsed.problems[0]?.what ?? "it can't be read" }] };
+  }
+  const json = JSON.parse(JSON.stringify(parsed.json));
+  const removed = [];
+  strip(json, removed, '');
+  if (!removed.length) return { bytes, removed: [], left: [] };
+  return { bytes: pack(json, parsed.binChunk), removed, left: [] };
+}
