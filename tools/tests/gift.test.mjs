@@ -29,7 +29,7 @@ const run = async (commit) => { let out = ''; const code = await checkGift(repo,
 
 test('a gift is read out of its commit, and nothing of it lands in our folder', async () => {
   const r = await run(gift(one));
-  assert.equal(r.code, 0, r.out); assert.match(r.out, new RegExp(`read by the check of ${ours}\\n1 entry, all well`));
+  assert.equal(r.code, 0, r.out); assert.match(r.out, /\n1 entry, all well\n$/); assert.match(r.out, new RegExp(`read by the check of ${ours}\\n`));
   assert.deepEqual(fs.readdirSync(path.join(repo, 'things')), ['README.md']); assert.equal(git('status', '--porcelain'), '');
   assert.equal((await run(gift({ ...one, 'things/door-bolt/entry.json': entry({ kind: 'x' }) }))).code, 1);
 });
@@ -50,7 +50,7 @@ const step = (files, gone = []) => { put(files); for (const f of gone) fs.rmSync
 test('each commit of a gift keeps to its folder and stands on one other', async () => {
   const several = await run(beside(() => { step({ 'things/door-bolt/entry.json': entry({ name: 'Old bolt' }) }); step(one); }));
   assert.equal(several.code, 0, several.out); assert.match(several.out, /LOOK {2}entry\.json: an earlier commit/);
-  assert.doesNotMatch((await run(gift(one))).out, /LOOK/);
+  assert.doesNotMatch((await run(gift(one))).out, /another state/);
   await assert.rejects(run(beside(() => { step({ ...one, 'tools/hello.mjs': 'x' }); step({}, ['tools/hello.mjs']); })), /in each of its commits/);
   const side = beside(() => step({ 'tools/new.mjs': 'x' }));
   for (const how of ['ours', 'theirs']) {
@@ -65,6 +65,20 @@ test('each commit of a gift keeps to its folder and stands on one other', async 
   const alone = git('commit-tree', tree, '-m', 'gift'); await assert.rejects(run(alone), /stands on nothing/);
   await assert.rejects(run(ours), /nothing new/);
   await assert.rejects(run(beside(() => { for (let i = 0; i < 51; i++) step({ 'things/door-bolt/entry.json': entry({ name: `Bolt ${i}` }) }); })), /more than 50 commits/);
+});
+
+test('the words of each commit are put before the reader, on one line and not longer than the rest', async () => {
+  const says = (words) => beside(() => { put(one); git('add', '-A'); git('commit', '-qm', words); });
+  assert.match((await run(says('Add a door bolt\n\nRecorded at home.'))).out, /LOOK {2}commit [0-9a-f]{12} says: "Add a door bolt.*Recorded at home\."\n/);
+  const long = (await run(says(`Bolt\u200b \u001b[31m${'x'.repeat(5000)}`))).out;
+  assert.ok(long.length < 1500, `${long.length} signs`); assert.ok(!/[\u200b\u001b]/.test(long));
+  const two = (await run(beside(() => { step({ 'things/door-bolt/entry.json': entry() }); step(one); }))).out;
+  assert.equal(two.match(/ says: "step"/g).length, 2);
+});
+
+test('it says how many more old states there are', async () => {
+  const { out } = await run(beside(() => { for (let i = 0; i < 24; i++) step({ 'things/door-bolt/entry.json': entry({ name: `Bolt ${i}` }) }); step(one); }));
+  assert.equal(out.match(/holds it in another state/g).length, 20); assert.match(out, /and 4 more files in another state/);
 });
 
 test('a thing that is there already is not replaced', async () => {

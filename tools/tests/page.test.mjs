@@ -894,3 +894,24 @@ test("a card of another kind is really gone: the layout of a card does not win o
   const gone = css.search(/^\.thing\[hidden\]\{display:none\}/m);
   assert.ok(card >= 0 && gone > card);
 });
+
+test("the preview server gives an empty file, and the last bytes of one", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "serve-"));
+  fs.writeFileSync(path.join(dir, "none.txt"), "");
+  fs.writeFileSync(path.join(dir, "some.txt"), "0123456789");
+  const server = createServer(dir);
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  try {
+    const ask = async (name, range) => {
+      const r = await fetch("http://127.0.0.1:" + server.address().port + "/" + name, range ? { headers: { Range: range } } : {});
+      return [r.status, r.headers.get("content-range"), await r.text()];
+    };
+    assert.deepEqual(await ask("none.txt"), [200, null, ""]);
+    assert.deepEqual(await ask("some.txt", "bytes=-3"), [206, "bytes 7-9/10", "789"]);
+    assert.deepEqual(await ask("some.txt", "bytes=-30"), [206, "bytes 0-9/10", "0123456789"]);
+    assert.deepEqual(await ask("some.txt", "bytes=-0"), [200, null, "0123456789"]);
+  } finally {
+    server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
