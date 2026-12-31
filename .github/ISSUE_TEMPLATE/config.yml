@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Give something
+    url: https://github.com/TheOrcDev/blood-resources/blob/main/CONTRIBUTING.md
+    about: A model, picture, sound or music. That is a pull request, not an issue.
+  - name: Take something down without GitHub
+    url: https://github.com/TheOrcDev/blood-resources/blob/main/docs/rules.md
+    about: Everybody can read an issue. The other way stands in the rules.
