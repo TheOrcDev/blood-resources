@@ -12,6 +12,8 @@ import { showShort } from './lib/words.mjs';
 const MOST_FILES = 14; // 12 files, the preview and entry.json
 const MOST_BYTES = 10_000_000;
 const MOST_COMMITS = 50;
+const MOST_STATES = 20;
+const MOST_WORDS = 1000;
 const FILE = /^[a-z0-9_-]{1,40}\.[a-z0-9]{1,5}$/;
 
 function stop(what, fix) {
@@ -64,9 +66,17 @@ export async function checkGift(repo, commit, io = {}) {
     fs.mkdirSync(folder, { recursive: true });
     for (const name of names) fs.writeFileSync(path.join(folder, name), git(repo, ['cat-file', 'blob', `${commit}:things/${id}/${name}`]), { flag: 'wx' });
     write(`things/${id} at ${commit}, read by the check of ${ours}\n`);
-    for (const state of [...states].slice(0, 20)) {
+    // A commit's words come into our history with it, and people and agents read them there.
+    for (const [one] of chain) {
+      const said = git(repo, ['show', '-s', '--no-show-signature', '--format=%B', one]).toString('utf8').trim();
+      // Only what is shown here can be read by somebody before it is merged, so all of it has to fit.
+      if (Array.from(said).length > MOST_WORDS) stop(`commit ${one.slice(0, 12)} has a message of ${Array.from(said).length} signs, and ${MOST_WORDS} is the limit`, 'Ask for a single commit with a short message.');
+      write(`LOOK  commit ${one.slice(0, 12)} says: "${showShort(said, MOST_WORDS)}"\n       It stays in our history. Are these plain words about the gift?\n`);
+    }
+    for (const state of [...states].slice(0, MOST_STATES)) {
       write(`LOOK  ${showShort(state.split(' ').slice(1).join(' '))}: an earlier commit of the gift holds it in another state, which nobody checked\n       It would stay in our history. Ask for a single commit.\n`);
     }
+    if (states.size > MOST_STATES) write(`LOOK  and ${states.size - MOST_STATES} more files in another state\n       Ask for a single commit.\n`);
     return await check([`things/${id}`], { cwd: place, write });
   } finally {
     fs.rmSync(place, { recursive: true, force: true });

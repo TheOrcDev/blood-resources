@@ -10,6 +10,8 @@
 
 One entry for each pull request. At most five open ones for you at a time.
 
+Each commit changes only your folder and has a message of at most 1000 signs. Don't merge `main` into your branch and leave the button **Update branch** alone: nobody else touches your folder, so nothing gets old.
+
 **CC0:** anybody may use it for anything and need not name you. It can't be taken back. We suggest this.
 
 **CC BY:** anybody may use it for anything and has to name you.
