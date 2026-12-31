@@ -606,7 +606,8 @@ test('--json prints the same shape as read', async () => {
   await withFolder(modelFiles(), async (dir) => {
     const { code, out } = await capture([dir, '--json'], '/');
     const body = JSON.parse(out);
-    assert.ok(body.entry);
+    // The model in it is a made-up one, so the entry is refused and not handed on.
+    assert.equal(body.entry, null);
     assert.ok(Array.isArray(body.files));
     assert.ok(Array.isArray(body.problems));
     assert.equal(typeof code, 'number');

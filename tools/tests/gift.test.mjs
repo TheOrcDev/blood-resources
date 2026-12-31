@@ -40,6 +40,37 @@ test('a commit that changes anything else is not checked', async () => {
   await assert.rejects(run(gift(one, () => fs.symlinkSync('/etc/hostname', path.join(repo, 'things/door-bolt/b.mp3')))), /symbolic links/);
   await assert.rejects(run(gift(Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`things/door-bolt/a${i}.mp3`, SOUND])))), /has 15 files/);
   await assert.rejects(run(gift({ ...one, 'things/door-bolt/a.mp3': Buffer.alloc(10_000_001) })), /over 10 MB/);
+  for (const name of ['A.mp3', 'a\\b.mp3', '-a b.mp3', `${'a'.repeat(200)}.mp3`]) await assert.rejects(run(gift({ ...one, [`things/door-bolt/${name}`]: SOUND })), (e) => /not a name we take/.test(e.message) && e.message.length < 600, name);
+});
+
+/** Work on a commit of its own that is no branch, and back to main. */
+function beside(work) { git('checkout', '-q', '--detach', ours); work(); const commit = git('rev-parse', 'HEAD'); git('checkout', '-q', '-f', 'main'); git('clean', '-fdq'); return commit; }
+const step = (files, gone = []) => { put(files); for (const f of gone) fs.rmSync(path.join(repo, f)); git('add', '-A'); git('commit', '-qm', 'step'); };
+
+test('each commit of a gift keeps to its folder and stands on one other', async () => {
+  const several = await run(beside(() => { step({ 'things/door-bolt/entry.json': entry({ name: 'Old bolt' }) }); step(one); }));
+  assert.equal(several.code, 0, several.out); assert.match(several.out, /LOOK {2}entry\.json: an earlier commit/);
+  assert.doesNotMatch((await run(gift(one))).out, /LOOK/);
+  await assert.rejects(run(beside(() => { step({ ...one, 'tools/hello.mjs': 'x' }); step({}, ['tools/hello.mjs']); })), /in each of its commits/);
+  const side = beside(() => step({ 'tools/new.mjs': 'x' }));
+  for (const how of ['ours', 'theirs']) {
+    const merged = beside(() => { step(one); git('merge', '-q', '--no-ff', '-s', 'ours', '-m', 'join', side); if (how === 'theirs') git('checkout', '-q', side, '--', 'tools/new.mjs'); if (how === 'theirs') git('commit', '-q', '--amend', '--no-edit'); });
+    await assert.rejects(run(merged), /is a merge/);
+  }
+  // Two of our own commits as its parents, and the files of only the older one.
+  const older = ours, newer = beside(() => step({ 'tools/check.mjs': '// ours, mended\n' }));
+  const tree = git('rev-parse', `${gift(one)}^{tree}`), two = git('commit-tree', tree, '-p', older, '-p', newer, '-m', 'gift');
+  git('checkout', '-q', '--detach', newer); git('update-ref', 'refs/remotes/origin/main', newer);
+  try { await assert.rejects(run(two), /is a merge/); } finally { git('update-ref', 'refs/remotes/origin/main', ours); git('checkout', '-q', 'main'); }
+  const alone = git('commit-tree', tree, '-m', 'gift'); await assert.rejects(run(alone), /stands on nothing/);
+  await assert.rejects(run(ours), /nothing new/);
+  await assert.rejects(run(beside(() => { for (let i = 0; i < 51; i++) step({ 'things/door-bolt/entry.json': entry({ name: `Bolt ${i}` }) }); })), /more than 50 commits/);
+});
+
+test('a thing that is there already is not replaced', async () => {
+  const had = beside(() => step(one)); git('checkout', '-q', '--detach', had); git('update-ref', 'refs/remotes/origin/main', had);
+  put({ 'things/door-bolt/entry.json': entry({ maker: 'somebody-else' }) }); git('add', '-A'); git('commit', '-qm', 'gift'); const next = git('rev-parse', 'HEAD'); git('checkout', '-q', '--detach', had);
+  try { await assert.rejects(run(next), /is there already/); } finally { git('update-ref', 'refs/remotes/origin/main', ours); git('checkout', '-q', 'main'); }
 });
 
 test('it reads only with the tools of main as GitHub has it, and only a whole hash', async () => {

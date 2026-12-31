@@ -185,3 +185,22 @@ test('sounds: one rate for the whole file, a real one, and nothing beside it', (
 test('a kind that every object knows is still no kind', async () => {
   for (const kind of ['constructor', '__proto__', 'toString']) says(await read(thing(entry({ kind })).dir), /"kind" has to be/);
 });
+
+test('--json hands on an entry only if it is well, and stays short', async () => {
+  const good = await run(['--json', 'things/door-bolt'], thing(entry()).base);
+  assert.equal(JSON.parse(good.out).entry.name, 'Door bolt');
+  const deep = '['.repeat(1000) + '1,'.repeat(20000) + '1' + ']'.repeat(1000);
+  const bad = await run(['--json', 'things/door-bolt'], thing(JSON.stringify(entry()).replace(/}$/, `,"more":${deep}}`)).base);
+  assert.equal(JSON.parse(bad.out).entry, null); assert.ok(bad.out.length < 60_000, `${bad.out.length} signs`);
+});
+
+test('of tags and parts by others only the first ones are walked', async () => {
+  const many = await read(thing(entry({ tags: Array(300).fill('a b'), from: Array(300).fill({}) })).dir);
+  says(many, /1 to 6/); says(many, /5 is the limit/); assert.ok(many.problems.length < 100, `${many.problems.length}`);
+});
+
+test('what a model says about its copyright and its clips is put before the reader', () => {
+  for (const copyright of [['(c) A Studio'], { '(c) A Studio': 1 }, 7]) says(lookGlb(glb(model({ asset: { version: '2.0', copyright } })), 'a.glb'), /copyright is no words/);
+  const clips = lookGlb(glb(model({ animations: [{ name: 'Walk', channels: [], samplers: [] }] })), 'a.glb'); well(clips);
+  assert.ok(clips.looks.some((l) => /called: Walk/.test(l.what)));
+});
