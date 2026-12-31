@@ -148,24 +148,42 @@ function loadListed(listedPath) {
   return { things: data.things, gone };
 }
 
+function pairFromUrl(url) {
+  const m = String(url).match(/github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?$/i);
+  return m ? m[1] : null;
+}
+
+function pairFromEnv() {
+  const owner = process.env.VERCEL_GIT_REPO_OWNER;
+  const slug = process.env.VERCEL_GIT_REPO_SLUG;
+  if (owner && slug) return `${owner}/${slug}`;
+  const gh = process.env.GITHUB_REPOSITORY;
+  if (gh && /^[^/]+\/[^/]+$/.test(gh)) return gh;
+  return null;
+}
+
 function githubPair(repo) {
-  let url;
+  let url = '';
   try {
     url = git(repo, ['remote', 'get-url', 'origin']).toString('utf8').trim();
   } catch {
-    throw new IndexError(
-      `Need a GitHub remote named origin in ${repo}.\n` +
-        '       Set origin so file addresses can hold the entry\'s commit, never main.',
-    );
+    url = '';
   }
-  const m = url.match(/github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?$/i);
-  if (!m) {
+  if (url) {
+    const pair = pairFromUrl(url);
+    if (pair) return pair;
     throw new IndexError(
       `The remote origin isn't a GitHub address: ${stripSecrets(url)}\n` +
         '       Point origin at the GitHub repo.',
     );
   }
-  return m[1];
+  const fromEnv = pairFromEnv();
+  if (fromEnv) return fromEnv;
+  throw new IndexError(
+    `Need a GitHub remote named origin in ${repo}.\n` +
+      '       Set origin so file addresses can hold the entry\'s commit, never main.\n' +
+      '       On Vercel, VERCEL_GIT_REPO_OWNER and VERCEL_GIT_REPO_SLUG also work.',
+  );
 }
 
 function stripSecrets(url) {
