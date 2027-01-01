@@ -87,6 +87,24 @@ test('a good file is taken', () => {
   assert.deepEqual(result.facts.clips, []);
 });
 
+test('it names normals that have no length or a wrong one, and takes the file all the same', () => {
+  const corners = [[0, 0, 0], [1, 0, 0], [0, 1, 0]], up = [0, 0, 1];
+  const model = (normals, more = {}, parts = 1) => {
+    const bin = Buffer.concat([positions(corners), positions(normals)]);
+    return look(buildGlb(modelJson({
+      meshes: [{ primitives: Array(parts).fill({ attributes: { POSITION: 0, NORMAL: 1 }, mode: 4 }), name: 'mesh' }],
+      accessors: [modelJson().accessors[0], { bufferView: 1, componentType: 5126, count: normals.length, type: 'VEC3', ...more }],
+      bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: normals.length * 12 }], buffers: [{ byteLength: bin.length }],
+    }), bin), 'box.glb');
+  };
+  for (const fine of [[up, up, up], [[0.6, 0, 0.8], [0, -1, 0], [0.5774, 0.5774, 0.5774]]]) assert.deepEqual(looksWhat(model(fine)), []);
+  for (const odd of [[0, 0, 0], [0, 0, 2], [0, 0.5, 0], [NaN, 0, 1], [Infinity, 0, 0]]) {
+    const r = model([up, odd, up]); assert.deepEqual(looksWhat(r), ['1 of its 3 normals have no length or a wrong one'], String(odd)); assert.deepEqual(whats(r), []);
+  }
+  // Parts that share their normals count once.
+  assert.deepEqual(looksWhat(model([up, [0, 0, 0], [0, 0, 0]], {}, 5)), ['2 of its 3 normals have no length or a wrong one']);
+});
+
 test('it refuses anything that is not glTF 2, a length that does not fit, bytes after the end, and more than one binary part', () => {
   const good = triangle();
   const notGlb = look(Buffer.from('not a glb file!!'), 'x.glb');

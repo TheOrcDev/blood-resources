@@ -722,6 +722,26 @@ function measure(json, bin, problems) {
   return { triangles, metres, lowest, longest, points, aborted };
 }
 
+/** Normals say which way a surface looks, and light is worked out from them. One that isn't one long gives no direction or a wrong one. */
+function lookAtNormals(json, bin, problems, looks) {
+  const used = new Set((json.meshes ?? []).flatMap((mesh) => (mesh.primitives ?? []).map((prim) => prim.attributes?.NORMAL)).filter((i) => i !== undefined));
+  let read = 0;
+  let all = 0;
+  let bad = 0;
+  for (const i of used) {
+    const accessor = own(json.accessors, i);
+    if (!accessor) continue;
+    const got = visitPositions(accessor, i, json, bin, MAX_POINTS - read, (x, y, z) => {
+      const long = Math.hypot(x, y, z);
+      if (!(long > 0.9 && long < 1.1)) bad += 1;
+    }, problems);
+    if (!got.ok) return;
+    read += got.count;
+    all += got.count;
+  }
+  if (bad) looks.push({ what: `${bad} of its ${all} normals have no length or a wrong one`, fix: 'Light falls wrongly there. Let your program work the normals out again and export the model anew.' });
+}
+
 function sliceView(json, bin, index) {
   const view = own(json.bufferViews, index);
   if (!view || !viewFit(view, bin.length)) return null;
@@ -879,6 +899,7 @@ export function look(bytes, name, opts = {}) {
         });
       }
     }
+    if (!measured.aborted) lookAtNormals(json, bin.subarray(0, cap), problems, looks);
     lookAtPictures(json, bin, name, opts, problems, looks);
     return { facts, looks, problems };
   } catch (e) {
