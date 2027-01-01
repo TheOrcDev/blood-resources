@@ -1,0 +1,13 @@
+{
+  "name": "Four candles",
+  "kind": "model",
+  "what": "Four candles burnt down unevenly in one puddle of wax, over a metre high in the file. The wax glows softly as if they were lit, but there are no flames in it. Scale it down.",
+  "maker": "TheOrcDev",
+  "as": "OrcDev",
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Shaped by a script that AI agents wrote (Claude, Gemini and Codex). No pictures or models by others.",
+  "tags": ["candle", "wax", "desk", "light"],
+  "files": ["candles.glb"],
+  "from": []
+}
