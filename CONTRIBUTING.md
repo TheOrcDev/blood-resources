@@ -22,6 +22,8 @@ Fields and limits: [docs/entry.md](docs/entry.md). What we take and don't: [docs
 
 The pull request asks four ticks: you may give it, `from` names others, the licence can't be taken back, and the AI field is true.
 
+One more is up to you: to be named in [ORC BLOOD's repo](https://github.com/TheOrcDev/orc-blood) too. Once your thing is listed, a commit there has you as its author, and from its next version on GitHub counts you as a contributor. To see it on your own profile as well, GitHub also asks that you have forked that repo or opened an issue or a pull request in it.
+
 Every commit shows an address of yours to everybody, for good. To keep your own one private, switch on **Keep my email addresses private** in GitHub under Settings → Emails before you begin. Uploading in the browser then uses GitHub's hidden address by itself. For Git on your computer, copy that hidden address from the same page: you need it below.
 
 **Look before your first commit.** A gift with a commit that shows another mail address waits. We don't merge it and make no commit of our own from it. That goes for an address in a message too, such as in `Signed-off-by`, in `entry.json`, and in the name of a file.
@@ -38,7 +40,7 @@ Every commit shows an address of yours to everybody, for good. To keep your own 
 1. **Fork** this repo.
 2. **Make the folder on your computer:** name it `ID`. Write `entry.json` into it, from the sample in [docs/entry.md](docs/entry.md), and put the thing itself there. For a model or a picture, add `preview.jpg` (or `.png`): four wide to three high, 640 to 1280 wide. [docs/preview.md](docs/preview.md) shows how to make one.
 3. **Upload all of it at once:** on your fork open `things/`, Add file → Upload files, and drag the whole folder `ID` into the page. Each name in the list has to begin with `ID/`. Pick **Create a new branch for this commit** and commit. That is your one commit.
-4. Open a pull request to `main`. Open the menu on the green button and pick **Create draft pull request**. Tick the four boxes.
+4. Open a pull request to `main`. Open the menu on the green button and pick **Create draft pull request**. Tick the first four boxes, and the last if you like.
 
 If you can't run the check, save your files without metadata as above and say so in the pull request. A maintainer runs it.
 
@@ -83,7 +85,7 @@ In the browser that can't be done. Upload the whole folder once more, from `main
 
 ## For agents
 
-Ask your human how it was made and which licence they want. Guess neither. Read [AGENTS.md](AGENTS.md).
+Ask your human how it was made, which licence they want and whether they want to be named. Guess none of it. Read [AGENTS.md](AGENTS.md).
 
 Automatic comments may appear under your pull request, from the service that builds the page for example. They need no answer.
 
