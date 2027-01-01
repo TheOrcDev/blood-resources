@@ -722,24 +722,28 @@ function measure(json, bin, problems) {
   return { triangles, metres, lowest, longest, points, aborted };
 }
 
-/** Normals say which way a surface looks, and light is worked out from them. One that isn't one long gives no direction or a wrong one. Only a hint: where there are too many to read, it stops and refuses nothing. */
+// How far from one a normal's length may be. Rounding to whole bytes, the coarsest way a file can store it, stays below 0.014.
+const NORMAL_ROUNDING = 0.02;
+
+/** Normals say which way a surface looks, and light is worked out from them. One that isn't one long gives no direction or a wrong one. Only a hint: where there are too many to read, it stops, says so and refuses nothing. */
 function lookAtNormals(json, bin, looks) {
   const used = new Set((json.meshes ?? []).flatMap((mesh) => (mesh.primitives ?? []).map((prim) => prim.attributes?.NORMAL)).filter((i) => i !== undefined));
   let read = 0;
-  let all = 0;
   let bad = 0;
+  let stopped = false;
   for (const i of used) {
     const accessor = own(json.accessors, i);
-    if (!accessor) continue;
-    const got = visitPositions(accessor, i, json, bin, MAX_POINTS - read, (x, y, z) => {
-      const long = Math.hypot(x, y, z);
-      if (!(long > 0.9 && long < 1.1)) bad += 1;
+    const fit = accessor && accessorFit(accessor, json.bufferViews ?? [], bin.length);
+    if (!fit || fit.error || fit.wide !== 3) continue;
+    if (fit.count > MAX_POINTS - read) { stopped = true; break; }
+    read += fit.count;
+    // Without a part of the file behind them, all of them are zero.
+    if (fit.zeros) { bad += fit.count; continue; }
+    visitPositions(accessor, i, json, bin, MAX_POINTS, (x, y, z) => {
+      if (!(Math.abs(Math.hypot(x, y, z) - 1) <= NORMAL_ROUNDING)) bad += 1;
     }, []);
-    if (!got.ok) break;
-    read += got.count;
-    all += got.count;
   }
-  if (bad) looks.push({ what: `${bad} of its ${all} normals have no length or a wrong one`, fix: 'Light falls wrongly there. Let your program work the normals out again and export the model anew.' });
+  if (bad) looks.push({ what: `${bad} of ${stopped ? `the ${read} normals looked at` : `its ${read} normals`} have no length or a wrong one${stopped ? '. It has more, which were not looked at' : ''}`, fix: 'Light can fall wrongly there. Let your program work the normals out again and export the model anew.' });
 }
 
 function sliceView(json, bin, index) {
