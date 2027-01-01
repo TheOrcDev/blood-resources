@@ -1,6 +1,6 @@
 # What we take and what we don't
 
-Early: the page and the check aren't there yet, so nothing can be listed today. This is how it is meant to work, and it may still change. It is no legal advice.
+This is how it works today: the page is [resources.orcblood.dev](https://resources.orcblood.dev), and the check is `node tools/check.mjs`. It may still change. It is no legal advice.
 
 ## Yours to give
 - You made it, or an AI tool made it for you and the tool's terms let you give it away under the licence you chose. Free plans of some tools don't allow that, and some allow a thing in a game but not on its own. Look before you share.
@@ -16,7 +16,7 @@ Early: the page and the check aren't there yet, so nothing can be listed today. 
 Welcome, and always marked. In many places nobody owns what an AI made alone. A licence on it may then have little to hold on to, so CC0 is the honest choice.
 
 ## Not taken
-- Things out of games, films or stores, also changed ones
+- Things out of other people's games, films or stores, also changed ones. Out of a game of your own is fine if you made the thing yourself and may give it. Then say in the pull request which game it is from, and under which licence it lies there
 - Brands, logos and characters that belong to somebody
 - Real people: their face, their voice or a copy of either, also with an AI
 - Anything sexual, any hate, real violence, flags and signs of hate groups
@@ -25,7 +25,7 @@ Welcome, and always marked. In many places nobody owns what an AI made alone. A 
 ## Read, approved, merged, listed
 Every gift is read first. Then it waits until the owner of this repo has approved it on GitHub themselves, and only then it is merged. Our own things go through the same reading.
 
-Merged is not listed. A merged pull request puts your files into this repo. The page will show a thing only after two readers have looked at exactly those files. The readers are two AI models of different makers, and a maintainer decides where they aren't sure. They look for broken and hidden things. They can't prove who made a thing. If a file changes, it is read again.
+Merged is not listed. A merged pull request puts your files into this repo. The page shows a thing only after two readers have looked at exactly those files. The readers are two AI models of different makers, and a maintainer decides where they aren't sure. They look for broken and hidden things. They can't prove who made a thing. If a file changes, it is read again.
 
 Everything is shared as it is, without any warranty. Being listed isn't a legal check: look yourself at what you put into your game.
 

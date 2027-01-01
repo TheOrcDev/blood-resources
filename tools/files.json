@@ -441,5 +441,6 @@
   "things/tree-stump/stump_a_far.glb": {
     "from": "made here",
     "licence": "CC0-1.0"
-  }
+  },
+  "things/four-candles/candles.glb": { "from": "made here", "licence": "CC0-1.0" }
 }

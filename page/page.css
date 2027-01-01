@@ -70,6 +70,7 @@ h1{font-size:clamp(42px,7.6vw,145px);line-height:.9}
 .maker a{color:var(--fg);text-decoration:underline;text-decoration-color:var(--mut);text-underline-offset:4px}
 .maker a:hover{text-decoration-color:currentColor}
 .licence,.ai{color:var(--fg)}
+.what{margin:0;font-size:16px;line-height:1.4;color:var(--fg);overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 
 .acts{display:flex;flex-wrap:wrap;align-items:stretch;gap:10px;margin-top:auto;padding-top:10px}
 .copy,.file{display:grid;place-items:center;min-height:44px;padding:.4em 1em;border-radius:8px;font:800 clamp(16px,1.3vw,22px)/1 var(--big);cursor:pointer;text-align:center}

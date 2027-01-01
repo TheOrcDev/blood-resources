@@ -6,7 +6,7 @@
   "as": "OrcDev",
   "licence": "CC0-1.0",
   "ai": "all",
-  "how": "Shaped by a script that AI agents wrote (Claude, Gemini and Codex). No pictures or models by others.",
+  "how": "Shaped by a script that AI agents wrote (Claude, Gemini and Codex). No pictures or models by others. The normals in the wax pool were worked out anew from its triangles by a second script.",
   "tags": ["candle", "wax", "desk", "light"],
   "files": ["candles.glb"],
   "from": []

@@ -1,12 +1,12 @@
 {
   "name": "Sun Court arch",
   "kind": "model",
-  "what": "A low sandstone arch with blue tiles, chest high, for a dry court.",
+  "what": "A stone arch with blue tiles, two and a half metres high and over four and a half wide, for a dry court.",
   "maker": "TheOrcDev",
   "as": "OrcDev",
   "licence": "CC0-1.0",
   "ai": "all",
-  "how": "Shaped by a script that the AI Claude wrote, without pictures or models by others.",
+  "how": "Shaped by a script that the AI Claude wrote, without pictures or models by others. The grain and cracks in the picture come from ORC BLOOD, not from the file.",
   "tags": ["arch", "stone", "court"],
   "files": ["arch.glb"],
   "from": []

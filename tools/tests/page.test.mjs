@@ -895,6 +895,19 @@ test("a card of another kind is really gone: the layout of a card does not win o
   assert.ok(card >= 0 && gone > card);
 });
 
+test("a card says what the thing is, as plain words", () => {
+  const thing = { id: "door-bolt", name: "Door bolt", maker: "someone", licence: "CC0-1.0" };
+  const said = (what) => /<p class="what">(.*?)<\/p>/s.exec(cardHtml({ ...thing, what }, false))?.[1];
+  assert.equal(said("A door bolt that slides shut, for old doors."), "A door bolt that slides shut, for old doors.");
+  assert.equal(said("A <b>bolt</b> & \"more\"<script>"), "A &lt;b&gt;bolt&lt;/b&gt; &amp; &quot;more&quot;&lt;script&gt;");
+  assert.equal(said("A\u200b bolt\n\u202eof  iron"), "A bolt of iron");
+  assert.equal(said("x".repeat(500)).length, 200);
+  for (const none of [undefined, "", 7n, { a: 1 }]) assert.equal(said(none), undefined);
+  // Two lines of it, and a word without end breaks instead of pushing the card apart.
+  const rule = /(?:^|\n)\.what\{([^}]*)\}/.exec(fs.readFileSync(new URL("../../page/page.css", import.meta.url), "utf8"))?.[1].split(";") ?? [];
+  for (const part of ["overflow-wrap:anywhere", "display:-webkit-box", "-webkit-box-orient:vertical", "-webkit-line-clamp:2", "overflow:hidden"]) assert.ok(rule.includes(part), part);
+});
+
 test("the preview server gives an empty file, and the last bytes of one", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "serve-"));
   fs.writeFileSync(path.join(dir, "none.txt"), "");

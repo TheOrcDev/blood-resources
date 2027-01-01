@@ -6,7 +6,7 @@
   "as": "OrcDev",
   "licence": "CC0-1.0",
   "ai": "all",
-  "how": "Shaped by a script that the AI Claude wrote, without pictures or models by others.",
+  "how": "Shaped by a script that the AI Claude wrote, without pictures or models by others. A second script mended two normals. The grain in the picture comes from ORC BLOOD, not from the file.",
   "tags": ["boat", "wood", "water"],
   "files": ["dhow.glb"],
   "from": []

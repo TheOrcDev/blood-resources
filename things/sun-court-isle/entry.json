@@ -1,12 +1,12 @@
 {
   "name": "Sun Court isle",
   "kind": "model",
-  "what": "A small rocky isle, about nine metres across, for a harbour.",
+  "what": "A sandy isle with a few rocks, almost nine metres across, for a harbour. Its foot reaches under the water.",
   "maker": "TheOrcDev",
   "as": "OrcDev",
   "licence": "CC0-1.0",
   "ai": "all",
-  "how": "Shaped by a script that the AI Claude wrote, without pictures or models by others.",
+  "how": "Shaped by a script that the AI Claude wrote, without pictures or models by others. A second script mended the normals at its top. The grain in the picture comes from ORC BLOOD, not from the file.",
   "tags": ["island", "rock", "water"],
   "files": ["isle.glb"],
   "from": []

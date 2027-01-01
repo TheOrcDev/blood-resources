@@ -10,6 +10,8 @@
 
 One entry for each pull request. At most five open ones for you at a time.
 
+Each commit changes only your folder and has a message in plain text, at most 1000 signs. Don't merge `main` into your branch and leave the button **Update branch** alone: nobody else touches your folder, so nothing gets old.
+
 **CC0:** anybody may use it for anything and need not name you. It can't be taken back. We suggest this.
 
 **CC BY:** anybody may use it for anything and has to name you.
@@ -19,6 +21,8 @@ Your gift is read, and then the owner of this repo approves it themselves. That 
 Fields and limits: [docs/entry.md](docs/entry.md). What we take and don't: [docs/rules.md](docs/rules.md). `maker` is your GitHub name, without `@`.
 
 The pull request asks four ticks: you may give it, `from` names others, the licence can't be taken back, and the AI field is true.
+
+Every commit shows an address of yours to everybody, for good. To keep your own one private, switch on **Keep my email addresses private** in GitHub under Settings → Emails before you begin. Uploading in the browser then uses GitHub's hidden address by itself. For Git on your computer, copy that hidden address from the same page: you need it below.
 
 ## In the browser
 
@@ -36,6 +40,7 @@ Fork, then clone only what you need. You need Node 22 or newer. There is nothing
 ```sh
 git clone --depth=1 --filter=blob:none --sparse https://github.com/YOUR-NAME/blood-resources.git
 cd blood-resources
+git config user.email HIDDEN-ADDRESS        # for this clone only, see above
 git sparse-checkout set things tools docs   # the clone has only the files at the top
 git checkout -b ID
 mkdir things/ID
@@ -46,6 +51,7 @@ Write `things/ID/entry.json`. Put the files in that folder. For a model or a pic
 ```sh
 node tools/check.mjs things/ID
 node tools/check.mjs --clean things/ID
+git config user.email                       # this address everybody will see: is it the hidden one?
 git add things/ID
 git commit -m "Add ID"
 git push -u origin ID
@@ -56,6 +62,8 @@ Then open a **draft** pull request to `main`. If you can't run the check, say so
 ## For agents
 
 Ask your human how it was made and which licence they want. Guess neither. Read [AGENTS.md](AGENTS.md).
+
+Automatic comments may appear under your pull request, from the service that builds the page for example. They need no answer.
 
 ## Take something down
 

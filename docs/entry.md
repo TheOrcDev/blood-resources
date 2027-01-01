@@ -76,6 +76,7 @@ Files hold only what is needed to show or play them: no camera data, no place wh
 ## Models
 
 - Metres, +y is up, and a thing that stands has its foot at 0
+- The preview shows what is in the file. If the engine that drew it adds something, `how` says so. ORC BLOOD adds a fine grain to rough materials without pictures, and lays stone, wood, metal and the like over those whose name says it, such as `limestone`, `wood` or `brass`
 - The front looks to -z, as ORC BLOOD wants it. In Blender, turn the front to +Y and export with "+Y Up"
 - Extensions of glTF: `KHR_materials_specular`, `KHR_texture_transform`, `KHR_mesh_quantization`. No others, and no sparse accessors
 - Clips: at most 64, their names up to 64 signs of `a` to `z`, `A` to `Z`, digits, spaces and `_ . | -`

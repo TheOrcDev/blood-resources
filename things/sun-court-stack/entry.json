@@ -1,13 +1,13 @@
 {
   "name": "Sun Court stack",
   "kind": "model",
-  "what": "A short stack of cut stone, about a metre, for a court edge.",
+  "what": "A steep rock with grass on top, one metre high in the file. Scale it up, and it stands in the sea off a coast.",
   "maker": "TheOrcDev",
   "as": "OrcDev",
   "licence": "CC0-1.0",
   "ai": "all",
-  "how": "Shaped by a script that the AI Claude wrote, without pictures or models by others.",
-  "tags": ["stone", "stack", "court"],
+  "how": "Shaped by a script that the AI Claude wrote, without pictures or models by others. The grain and cracks in the picture come from ORC BLOOD, not from the file.",
+  "tags": ["rock", "sea", "cliff"],
   "files": ["stack.glb"],
   "from": []
 }

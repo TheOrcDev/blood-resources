@@ -87,6 +87,64 @@ test('a good file is taken', () => {
   assert.deepEqual(result.facts.clips, []);
 });
 
+test('it names normals that have no length or a wrong one, and takes the file all the same', () => {
+  const corners = [[0, 0, 0], [1, 0, 0], [0, 1, 0]], up = [0, 0, 1];
+  const model = (normals, more = {}, parts = 1) => {
+    const bin = Buffer.concat([positions(corners), positions(normals)]);
+    return look(buildGlb(modelJson({
+      meshes: [{ primitives: Array(parts).fill({ attributes: { POSITION: 0, NORMAL: 1 }, mode: 4 }), name: 'mesh' }],
+      accessors: [modelJson().accessors[0], { bufferView: 1, componentType: 5126, count: normals.length, type: 'VEC3', ...more }],
+      bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: normals.length * 12 }], buffers: [{ byteLength: bin.length }],
+    }), bin), 'box.glb');
+  };
+  for (const fine of [[up, up, up], [[0.6, 0, 0.8], [0, -1, 0], [0.5774, 0.5774, 0.5774]]]) assert.deepEqual(looksWhat(model(fine)), []);
+  for (const odd of [[0, 0, 0], [0, 0, 2], [0, 0.5, 0], [0, 0, 0.95], [0, 0, 1.05], [NaN, 0, 1], [Infinity, 0, 0]]) {
+    const r = model([up, odd, up]); assert.deepEqual(looksWhat(r), ['1 of its 3 normals have no length or a wrong one'], String(odd)); assert.deepEqual(whats(r), []);
+  }
+  // Lengths as whole bytes and shorts round them: always fine. Five in a hundred too short: never.
+  const stored = (size, full, length) => {
+    const many = 500, step = size * 4, bin = Buffer.alloc(36 + many * step); positions(corners).copy(bin);
+    for (let i = 0; i < many; i++) {
+      const z = 1 - 2 * (i + 0.5) / many, r = Math.sqrt(1 - z * z), way = [r * Math.cos(i * 2.4), r * Math.sin(i * 2.4), z];
+      way.forEach((v, k) => bin[size === 1 ? 'writeInt8' : 'writeInt16LE'](Math.trunc(v * length * full), 36 + i * step + k * size));
+    }
+    return look(buildGlb(modelJson({
+      extensionsUsed: ['KHR_mesh_quantization'], extensionsRequired: ['KHR_mesh_quantization'],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, mode: 4 }], name: 'mesh' }],
+      accessors: [modelJson().accessors[0], { bufferView: 1, componentType: size === 1 ? 5120 : 5122, normalized: true, count: many, type: 'VEC3' }],
+      bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: many * step, byteStride: step }], buffers: [{ byteLength: bin.length }],
+    }), bin), 'box.glb');
+  };
+  for (const [size, full] of [[1, 127], [2, 32767]]) {
+    const fine = stored(size, full, 1); assert.deepEqual(whats(fine), []); assert.deepEqual(looksWhat(fine), []);
+    assert.deepEqual(looksWhat(stored(size, full, 0.95)), ['500 of its 500 normals have no length or a wrong one']);
+  }
+  // Parts that share their normals count once.
+  assert.deepEqual(looksWhat(model([up, [0, 0, 0], [0, 0, 0]], {}, 5)), ['2 of its 3 normals have no length or a wrong one']);
+});
+
+test('the look at normals is a hint: more of them than it reads, in parts that nothing draws, stop no file', () => {
+  const many = 300_000, bin = Buffer.alloc(36 + many * 12);
+  positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]]).copy(bin);
+  for (let i = 0; i < many; i++) bin.writeFloatLE(1, 36 + i * 12);
+  bin.writeFloatLE(0, 36);
+  const far = { bufferView: 1, componentType: 5126, count: many, type: 'VEC3', min: [0, 0, 0], max: [1, 0, 0] }, zeros = (count) => ({ componentType: 5126, count, type: 'VEC3' });
+  const says = (...normals) => {
+    const r = look(buildGlb(modelJson({
+      meshes: [...modelJson().meshes, ...normals.map((_, i) => ({ primitives: [{ attributes: { POSITION: 1, NORMAL: i + 2 }, mode: 0 }] }))], accessors: [modelJson().accessors[0], far, ...normals],
+      bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: many * 12 }], buffers: [{ byteLength: bin.length }],
+    }), bin), 'box.glb');
+    assert.deepEqual(whats(r), []); return looksWhat(r);
+  };
+  const f = () => ({ ...far }), more = 'have no length or a wrong one. It has more, which were not looked at';
+  // No part of the file behind them: all are zero, and each counts.
+  assert.deepEqual(says(zeros(3)), ['3 of its 3 normals have no length or a wrong one']);
+  assert.deepEqual(says(f(), f(), f()), ['3 of its 900000 normals have no length or a wrong one']);
+  assert.deepEqual(says(f(), f(), f(), f()), [`3 of the 900000 normals looked at ${more}`]);
+  assert.deepEqual(says(f(), f(), f(), zeros(100_000)), ['100003 of its 1000000 normals have no length or a wrong one']);
+  assert.deepEqual(says(f(), f(), f(), zeros(100_001)), [`3 of the 900000 normals looked at ${more}`]);
+});
+
 test('it refuses anything that is not glTF 2, a length that does not fit, bytes after the end, and more than one binary part', () => {
   const good = triangle();
   const notGlb = look(Buffer.from('not a glb file!!'), 'x.glb');

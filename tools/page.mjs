@@ -8,6 +8,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");
 const EXTRAS = ["find", "hear", "turn"];
 const NAME_SIGNS = 40;
+const WHAT_SIGNS = 200;
 
 export function esc(value) {
   return String(value)
@@ -18,12 +19,16 @@ export function esc(value) {
     .replace(/'/g, "&#39;");
 }
 
-/** The name people see on the card: one line, no hidden signs, 40 signs at most. */
+/** A maker's words as people see them on the card: one line, no hidden signs, `most` signs. */
+function plainWords(words, most) {
+  const line = words.replace(/\s+/g, " ");
+  const unseen = new Set(hidden(line));
+  const plain = Array.from(line).filter((sign) => !unseen.has(sign)).join("").replace(/ +/g, " ").trim();
+  return Array.from(plain).slice(0, most).join("");
+}
+
 function shownName(thing) {
-  const name = (text(thing && thing.as) || text(thing && thing.maker)).replace(/\s+/g, " ");
-  const unseen = new Set(hidden(name));
-  const plain = Array.from(name).filter((sign) => !unseen.has(sign)).join("").replace(/ +/g, " ").trim();
-  return Array.from(plain).slice(0, NAME_SIGNS).join("");
+  return plainWords(text(thing && thing.as) || text(thing && thing.maker), NAME_SIGNS);
 }
 
 export function copyLine(id, thing) {
@@ -376,6 +381,8 @@ export function cardHtml(thing, lazy, localAudio) {
   html += '<div class="body">';
   html += "<h2><a href=\"#" + esc(id) + '">' + esc(name) + "</a></h2>";
   html += makerLine(thing);
+  const what = plainWords(text(thing.what), WHAT_SIGNS);
+  if (what) html += '<p class="what">' + esc(what) + "</p>";
   if (kindText) html += '<p class="kind">' + esc(kindText) + "</p>";
   if (licenceText) html += '<p class="licence">' + esc(licenceText) + "</p>";
   if (madeWithAi(ai)) html += '<p class="ai">made with AI</p>';
