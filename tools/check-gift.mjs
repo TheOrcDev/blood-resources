@@ -10,7 +10,7 @@ import { main as check } from './check.mjs';
 import { git as gitOf, IndexError, listEntryFiles } from './index.mjs';
 import { addressInCommit, headerFits, headOf, MOST_HEADER } from './lib/commit.mjs';
 import { addressInJson } from './lib/json.mjs';
-import { addressInFile, isWords } from './lib/parts.mjs';
+import { searchFile } from './lib/parts.mjs';
 import { addressesIn, nameHoldsAddress, notPlain, showNoAddress, showPath, showWhole, signs } from './lib/words.mjs';
 
 const MOST_FILES = 14; // 12 files, the preview and entry.json
@@ -121,23 +121,25 @@ function changesOf(repo, parent, one) {
 
 const SHOWS = 'shows something like a mail address';
 const LONG = 'is longer than anybody reads here, and a mail address may stand';
+const MORE = 'holds more than is looked through here, and a mail address may stand in entry.json';
 
 /**
  * Looks through everything that a gift brings into our history for something like a mail address, before anything else, so that no other
  * mistake hides one: the words of each commit, the names of files, and each state of each file. `waits` has for each commit what is the
  * matter, in words of ours. An entry.json or a commit that is too long to be read counts as well, since nobody knows what stands in it.
  * `missing` is true if something isn't in this clone: nothing is fetched, and nothing that was found is lost. `unread` counts other files
- * that were too large or too many.
+ * that were too large or too many, and `past` the bytes of those that a later commit changes or takes away.
  */
 function lookForAddresses(repo, chain) {
   const waits = new Map();
   let missing = false;
-  let unread = 0;
+  let unread = 0, past = 0;
   /** Reads an object if it is short enough. A missing one is no end of the search. */
   const from = (work) => { try { work(); } catch (e) { if (e?.constructor !== Error) throw e; missing = true; } };
   const size = (object) => Number(git(repo, ['cat-file', '-s', object]).toString('utf8'));
   const add = (one, how) => waits.set(one, (waits.get(one) ?? new Set()).add(how));
   const states = new Map();
+  const kept = [0, 0, 0];
   const names = new Set();
   // Each commit comes before the one it stands on, whatever dates they say.
   for (const [one, parent = NOTHING] of chain) {
@@ -155,32 +157,38 @@ function lookForAddresses(repo, chain) {
         const last = !names.has(name);
         names.add(name);
         if (!file || /^0+$/.test(blob)) continue;
-        const key = `${blob} ${name}`, entry = path.posix.basename(name).toLowerCase() === 'entry.json';
-        if (!states.has(key)) states.set(key, { blob, name, entry, rank: entry ? 0 : last ? 1 : 2, commits: [] });
-        states.get(key).commits.push(one);
+        // The same bytes are read once, whatever they are called. What is over the limit isn't even kept in mind, only that there is more.
+        const entry = path.posix.basename(name).toLowerCase() === 'entry.json', key = `${blob} ${entry}`, rank = entry ? 0 : last ? 1 : 2;
+        const known = states.get(key);
+        if (known) { known.commits.add(one); known.rank = Math.min(known.rank, rank); continue; }
+        if (kept[rank] >= MOST_LOOKS) { if (entry) add(one, MORE); else unread += 1; continue; }
+        kept[rank] += 1;
+        states.set(key, { blob, entry, rank, commits: new Set([one]) });
       }
     });
   }
   // Each entry.json of each commit first, then the files as they are in the end, so that nothing else uses up what may be read.
   let left = MOST_IN_ALL;
   let looks = MOST_LOOKS;
-  for (const { blob, entry, commits } of [...states.values()].sort((a, b) => a.rank - b.rank)) {
+  for (const { blob, entry, rank, commits } of [...states.values()].sort((a, b) => a.rank - b.rank)) {
     from(() => {
       const long = looks > 0 ? size(blob) : Infinity;
       looks -= 1;
+      if (rank === 2 && looks >= 0) past += long;
       if (long > (entry ? MOST_READ : MOST_FILE) || long > left) {
-        if (entry) for (const one of commits) add(one, `${looks < 0 || long > left ? 'holds more than is looked through here, and a mail address may stand' : LONG} in entry.json`);
+        if (entry) for (const one of commits) add(one, looks < 0 || long > left ? MORE : `${LONG} in entry.json`);
         else unread += 1;
         return;
       }
       left -= long;
       const bytes = git(repo, ['cat-file', 'blob', blob]);
-      // So many words are only skimmed.
-      if (long > MOST_READ && isWords(bytes)) unread += 1;
-      if (entry ? addressInJson(bytes) : addressInFile(bytes)) for (const one of commits) add(one, `${SHOWS} ${entry ? 'in entry.json' : 'inside another file'}`);
+      const { address, cut } = entry ? { address: addressInJson(bytes), cut: false } : searchFile(bytes);
+      // So many words in one file are only skimmed.
+      if (cut) unread += 1;
+      if (address) for (const one of commits) add(one, `${SHOWS} ${entry ? 'in entry.json' : 'inside another file'}`);
     });
   }
-  return { waits, missing, unread };
+  return { waits, missing, unread, past };
 }
 
 /** Checks the one entry that `commit` brings to `repo`. Gives the exit code of the check, or 3 if the gift waits. */
@@ -191,7 +199,7 @@ export async function checkGift(repo, commit, io = {}) {
   // A tag points to a commit and has a hash and words of its own.
   if (git(repo, ['cat-file', '-t', commit]).toString('utf8').trim() !== 'commit') stop('that is the hash of something else than a commit', 'Name the hash of the commit itself.');
   const chain = chainOf(repo, ours, commit);
-  const { waits, missing, unread } = lookForAddresses(repo, chain);
+  const { waits, missing, unread, past } = lookForAddresses(repo, chain);
   if (missing && !waits.size) stop('not all of it is in this clone', 'Fetch it again into a whole clone. Nothing was checked.');
 
   // Nothing is said before it is clear whether the gift waits: then nobody is told to ask the giver for anything. The second of two
@@ -217,17 +225,21 @@ export async function checkGift(repo, commit, io = {}) {
   // The last line is the one that people read, so it says what counts most.
   if (waiting) {
     const sure = [...waits.values()].filter((all) => [...all].some((how) => how.startsWith(SHOWS))).length, may = waits.size - sure;
-    const who = sure ? `${sure} of its commits ${sure === 1 ? 'shows' : 'show'}${may ? `, and ${may} more may show,` : ''}` : inFile ? 'One of its files says' : `${may} of its commits may show`;
-    write(`WRONG  ${who} something like a mail address, see above. Don't merge this gift, however well its files are\n       ${HOLD}\n`);
+    const who = sure ? `${sure} of its commits ${sure === 1 ? 'shows' : 'show'}${may ? `, and ${may} more may show,` : ''}` : inFile ? 'one of its files says' : `${may} of its commits may show`;
+    write(`WRONG  Don't merge this gift, however well its files are\n       The gift waits: ${who} something like a mail address. It is not merged, and no commit of ours takes its place.\n`);
     return 3;
   }
   if (failed) throw failed;
   if (unread) {
-    write(`WRONG  ${unread} of the files in its commits were not looked through for a mail address: they are too large or too many. Don't merge this gift\n       Ask for a single commit with the files of docs/entry.md.\n`);
+    write(`WRONG  Don't merge this gift, however well its files are\n       ${unread} of the files in its commits were not looked through for a mail address, or not to their end: they are too large or too many. Ask for a single commit with the files of docs/entry.md.\n`);
+    return end.code || 1;
+  }
+  if (past > MOST_BYTES) {
+    write(`WRONG  Don't merge this gift, however well its files are\n       Files that its later commits change or take away hold over 10 MB, and they would stay in our history. Ask for a single commit with the files of docs/entry.md.\n`);
     return end.code || 1;
   }
   if (!end.refused) return end.code;
-  write(`WRONG  ${end.refused} of its commits can't come into our history, see above. Don't merge this gift, however well its files are\n       Ask for a single commit, made with Git or on GitHub.\n`);
+  write(`WRONG  Don't merge this gift, however well its files are\n       ${end.refused} of its commits can't come into our history, see above. Ask for a single commit, made with Git or on GitHub.\n`);
   return end.code || 1;
 }
 
@@ -248,12 +260,13 @@ async function checkChain(repo, commit, ours, chain, { say, sayError, address, s
       const m = /^things\/([a-z0-9-]{3,40})\/([^/]+)$/.exec(name);
       if (!m) stop(`${showPath(name)}: a gift changes only its own folder in things/, in each of its commits`, 'Read this one by hand. Nothing was checked.');
       ids.add(m[1]);
+      if (ids.size > 1) stop('it changes more than one thing, and a gift is one', 'Ask for one pull request for each.');
       if (/^0+$/.test(blob)) continue;
       states.add(`${blob} ${m[2]}`);
       if (m[2] === 'entry.json' && Number(ask('cat-file', '-s', blob)) > MOST_ENTRY) stop(`entry.json has more than ${MOST_ENTRY / 1024} KB in ${one.slice(0, 12)}, and nobody reads that`, 'Ask for a single commit with the fields of docs/entry.md.');
     }
   }
-  if (ids.size !== 1) stop(`it changes ${ids.size} things, and a gift is one`, 'Ask for one pull request for each.');
+  if (ids.size !== 1) stop('it changes nothing', 'Ask for a single commit with the files of docs/entry.md.');
   const [id] = ids;
   if (ask('ls-tree', '--name-only', ours, '--', `things/${id}`)) stop(`things/${id} is there already`, 'A new thing needs a name of its own. A wanted change of an old one is read by hand.');
   const names = [...listEntryFiles(repo, commit, id, git)];

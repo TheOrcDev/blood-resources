@@ -46,10 +46,12 @@ export function addressInJson(text, only = (words) => words) {
   const all = text;
   // One without an end goes on to the last sign, so that nobody begins again at each quote in it.
   const word = /"[^"\\]*(?:\\[^][^"\\]*)*(?:"|\\?$)/g;
-  const holds = (one) => {
-    const words = only(plainAt(one));
+  const holds = (piece) => {
+    const words = only(plainAt(piece));
     // The page of somebody at some hosts is https://host/@name, and Flickr's accounts are numbers with an @N in them. Neither is an address.
-    const plain = /^https:\/\//i.test(words) ? words.replace(/\/@(?=[^\s@])/g, '/').replace(/^(https:\/\/(?:www\.)?flickr\.com\/(?:photos|people)\/\d{5,12})@(?=N\d\d(?:[/?#]|$))/i, '$1') : words;
+    // Only one @ in all of it can be that, and only in the path: not in the host, nor behind a ? or #.
+    const one = words.indexOf('@') === words.lastIndexOf('@') && /^https:\/\/[^/?#\s]/i.test(words);
+    const plain = one ? words.replace(/^([^?#\s]*\/)@(?=[^\s@])/, '$1').replace(/^(https:\/\/(?:www\.)?flickr\.com\/(?:photos|people)\/\d{5,12})@(?=N\d\d(?:[/?#]|$))/i, '$1') : words;
     return addressesIn(plain).length > 0;
   };
   for (const [piece] of all.matchAll(word)) {
