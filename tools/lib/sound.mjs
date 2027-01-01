@@ -14,6 +14,7 @@ const MPEG1_HZ = [44100, 48000, 32000];
 const MPEG2_HZ = [22050, 24000, 16000];
 const MPEG25_HZ = [11025, 12000, 8000];
 
+const AGAIN = 'This file carries text besides the sound. Save it again without metadata, or run the check with --clean.';
 export function look(bytes, name, opts = {}) {
   const u8 = asU8(bytes);
   const kind = opts.kind;
@@ -25,6 +26,7 @@ export function look(bytes, name, opts = {}) {
     problems.push({
       what: `it is ${mb(u8.length)}, and 6 MB is the limit`,
       fix: 'Make it smaller',
+      limit: true,
     });
   }
 
@@ -40,6 +42,7 @@ export function look(bytes, name, opts = {}) {
         problems.push({
           what: 'it is silent all through',
           fix: 'Give a sound that can be heard',
+          limit: true,
         });
       }
     }
@@ -65,6 +68,7 @@ export function look(bytes, name, opts = {}) {
       problems.push({
         what: `it is ${tenth(facts.seconds)} seconds, and ${limit} is the limit for ${label}`,
         fix: 'Make it shorter',
+        limit: true,
       });
     }
     facts.seconds = tenth(facts.seconds);
@@ -154,7 +158,7 @@ function readWav(u8) {
   if (leftover > 0) {
     problems.push({
       what: `it has ${leftover} bytes after the end`,
-      fix: 'Cut them off',
+      fix: AGAIN,
     });
   }
 
@@ -164,7 +168,7 @@ function readWav(u8) {
     if (c.id !== 'fmt ' && c.id !== 'data') {
       problems.push({
         what: `it has a ${labelPart(c.id)} part, and a WAV may hold only fmt and data`,
-        fix: 'Take it out with --clean',
+        fix: AGAIN,
       });
     }
   }
@@ -341,13 +345,13 @@ function readMp3(u8) {
   for (const tag of scan.tags) {
     problems.push({
       what: `it has ${tag.what}, and an MP3 may hold only its frames`,
-      fix: 'Take it out with --clean',
+      fix: AGAIN,
     });
   }
   if (scan.leftover > 0) {
     problems.push({
       what: `it has ${scan.leftover} bytes after the end`,
-      fix: 'Cut them off',
+      fix: AGAIN,
     });
   }
   if (scan.frames.length === 0) {
@@ -562,7 +566,8 @@ function mb(n) {
   return `${r} MB`;
 }
 
+const KNOWN = new Set(['LIST', 'JUNK', 'PAD ', 'bext', 'cue ', 'fact', 'iXML', 'id3 ', 'ID3 ', 'inst', 'smpl', 'acid', 'PEAK', 'XMP ']);
 function labelPart(id) {
-  const t = id.replace(/\0/g, '').trim();
-  return t || 'unknown';
+  // Any other name is a stranger's word, so nobody repeats it.
+  return KNOWN.has(id) ? id.trim() : 'unknown';
 }

@@ -123,15 +123,9 @@ export function showPath(name) {
   return nameHoldsAddress(name) ? '(a name with something like a mail address in it, not shown)' : showShort(name).replaceAll('@', '\\u{40}');
 }
 
-/** How the name of a file ends that a part of a model may be called after. None of them ends a host. */
-export const FILE_END = 'fbx|obj|blend|glb|gltf|dae|png|jpe?g|tga|psd|exr';
-const NO_HOST = new RegExp(`@(?:(?!\\s*[^\\s@]*\\.(?:\\p{L}|\\d+\\.\\d+\\.\\d))|(?=[\\p{L}\\p{N}_-]+\\.(?:${FILE_END})(?:\\.\\d{3})?(?![\\p{L}\\p{N}.@_-])))`, 'giu');
-/** `words` of a model without each @ that has no name with a point behind it: its parts are called hero@walk, hero@walk.001, or that with the end of a file. */
-export const pointed = (words) => words.replace(NO_HOST, ' ');
-
-/** The same for words out of a file. `only` may take away what is none there. */
-export function showWords(text, only = (words) => words) {
-  return addressesIn(only(String(text))).length ? '(words with something like a mail address in them, not shown)' : showShort(text).replaceAll('@', '\\u{40}');
+/** The same for words out of a file. */
+export function showWords(text) {
+  return addressesIn(String(text)).length ? '(words with something like a mail address in them, not shown)' : showShort(text).replaceAll('@', '\\u{40}');
 }
 
 /** All of a text like `showWhole`, without any @, so that no address can be read or copied from it. What stands at `found` is left out, and it says so. */

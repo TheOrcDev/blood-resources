@@ -25,6 +25,11 @@ export function twice(text) {
   return null;
 }
 
+/** Whether `bytes` are words to their end: UTF-8 without any sign that only a program writes. */
+export function isWords(bytes) {
+  try { return !/[\0-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { return false; }
+}
+
 /** The words in `bytes`, in each way that they may be meant. With a zero or a mark at the beginning they may have two bytes for each sign, in either order. */
 export function readings(bytes) {
   const [a, b] = bytes;
@@ -39,15 +44,15 @@ export function readings(bytes) {
 /**
  * Whether anything that somebody wrote in `text` is something like a mail address: each word of it as a program reads it, with its
  * escapes taken out. Names of fields count, and so does a field that stands there twice, of which JSON.parse gives only the last one.
- * It may be broken JSON: then what stands outside of the quotes counts as well. `text` may be the bytes of a file. `only` may take away what is none there.
+ * It may be broken JSON: then what stands outside of the quotes counts as well. `text` may be the bytes of a file.
  */
-export function addressInJson(text, only = (words) => words) {
-  if (typeof text !== 'string') return readings(text).some((one) => addressInJson(one, only));
+export function addressInJson(text) {
+  if (typeof text !== 'string') return readings(text).some(addressInJson);
   const all = text;
   // One without an end goes on to the last sign, so that nobody begins again at each quote in it.
   const word = /"[^"\\]*(?:\\[^][^"\\]*)*(?:"|\\?$)/g;
   const holds = (piece) => {
-    const words = only(plainAt(piece));
+    const words = plainAt(piece);
     // The page of somebody at some hosts is https://host/@name, and Flickr's accounts are numbers with an @N in them. Neither is an address.
     // Only one @ in all of it can be that, and only in the path: not in the host, nor behind a ? or #.
     const one = words.indexOf('@') === words.lastIndexOf('@') && /^https:\/\/[^/?#\s]/i.test(words);

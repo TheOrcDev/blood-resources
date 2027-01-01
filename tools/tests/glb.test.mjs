@@ -162,7 +162,7 @@ test('it refuses anything that is not glTF 2, a length that does not fit, bytes 
   assert.match(whats(look(v1, 'v1.glb')).join('\n'), /glTF 1/);
 
   const oldAsset = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], { asset: { version: '1.0' } });
-  assert.match(whats(look(oldAsset, 'old.glb')).join('\n'), /glTF 1\.0/);
+  assert.match(whats(look(oldAsset, 'old.glb')).join('\n'), /not glTF 2\.0 inside/);
 
   const cut = Buffer.from(good);
   cut.writeUInt32LE(cut.length + 80, 8);
@@ -212,7 +212,7 @@ test('it refuses every extension that docs/entry.md does not name', () => {
   assert.deepEqual(look(allowed, 'ok.glb').problems, []);
 });
 
-test('it refuses extras, and looks at every word: 64 signs at most, none that nobody sees', () => {
+test('it refuses extras, and looks at every word: 64 signs at most, and only plain ones', () => {
   const extras = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
     nodes: [{ mesh: 0, name: 'box', extras: { note: 'hidden' } }],
   });
@@ -221,24 +221,35 @@ test('it refuses extras, and looks at every word: 64 signs at most, none that no
   const oddKey = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
     meshes: [{ primitives: [{ attributes: { POSITION: 0 }, mode: 4 }], name: 'mesh', foo: 1 }],
   });
-  assert.match(whats(look(oddKey, 'foo.glb')).join('\n'), /"foo"/);
+  assert.match(whats(look(oddKey, 'foo.glb')).join('\n'), /meshes\[0\] has a field that nobody here knows/);
 
   const long = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
     asset: { version: '2.0', generator: 'g'.repeat(80), copyright: 'c'.repeat(70) },
   });
   const words = whats(look(long, 'long.glb')).join('\n');
   assert.match(words, /asset\.generator has 80 signs/);
-  assert.match(words, /asset\.copyright has 70 signs/);
+  assert.match(words, /it has a copyright line/);
 
   const hidden = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
     nodes: [{ mesh: 0, name: `box\u200b` }],
   });
-  assert.match(whats(look(hidden, 'zw.glb')).join('\n'), /nobody sees/);
+  assert.match(whats(look(hidden, 'zw.glb')).join('\n'), /signs we don't take/);
 
   const turned = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
     meshes: [{ primitives: [{ attributes: { POSITION: 0 }, mode: 4 }], name: `mesh\u202e` }],
   });
-  assert.match(whats(look(turned, 'rtl.glb')).join('\n'), /nobody sees/);
+  assert.match(whats(look(turned, 'rtl.glb')).join('\n'), /signs we don't take/);
+
+  // No message repeats a word of the file, and clean takes out the names that we don't take.
+  for (const name of ['a@b', 'a/b', 'a: b', 'caf\u00e9', 'a\nb']) {
+    const r = look(triangle(undefined, { nodes: [{ mesh: 0, name }] }), 'n.glb'); assert.deepEqual(whats(r), ["nodes[0].name has signs we don't take"]);
+    const out = clean(triangle(undefined, { nodes: [{ mesh: 0, name }] })); assert.deepEqual(out.removed, ['the name of nodes[0]']); assert.deepEqual(whats(look(out.bytes, 'n.glb')), []);
+  }
+  for (const generator of ['ORC BLOOD starters/art', 'bloodshot', 'glTF-Transform v4.1.0']) assert.deepEqual(whats(look(triangle(undefined, { asset: { version: '2.0', generator } }), 'g.glb')), []);
+  for (const generator of ['https://example.com', 'a@b']) assert.deepEqual(whats(look(triangle(undefined, { asset: { version: '2.0', generator } }), 'g.glb')), ["asset.generator has signs we don't take"]);
+  const odd = look(triangle(undefined, { SECRET: 1, extensionsUsed: ['SECRET'], asset: { version: 'SECRET' } }), 'o.glb'); assert.ok(odd.problems.length >= 3); assert.doesNotMatch(JSON.stringify(odd), /SECRET/);
+  // Numbers that no mesh, clip or skin uses are bytes that nobody sees.
+  const free = modelJson(); assert.match(whats(look(buildGlb({ ...free, accessors: [free.accessors[0], free.accessors[0]] }, positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]])), 'f.glb')).join('\n'), /nothing uses accessors\[1\]/);
 });
 
 test('it refuses unused bytes, a description over 1 MB, and one nested deeper than 32', () => {
@@ -316,7 +327,7 @@ test('it refuses more than 200,000 triangles, and gives each picture inside to p
   assert.equal(calls.length, 1);
   assert.equal(calls[0].role, 'inside');
   assert.equal(calls[0].kind, 'model');
-  assert.equal(calls[0].name, 'skin');
+  assert.equal(calls[0].name, 'image 0');
   assert.equal(calls[0].bytes, PNG.length);
   assert.deepEqual(stubbed.problems.filter((p) => p.what.includes('NOT CHECKED')), []);
 

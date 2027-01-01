@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { deflateSync } from 'node:zlib';
 import { look, clean } from '../lib/picture.mjs';
 
 const PNG_SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -33,7 +34,7 @@ function makePng({
   extra = [],
   afterIdat = [],
   after = Buffer.alloc(0),
-  idat = Buffer.from([0x78, 0x01, 0x01, 0x00, 0x00, 0xff, 0xff, 0x00, 0x00, 0x00, 0x01]),
+  idat = wide * high < 1e8 ? deflateSync(Buffer.alloc(high * (1 + wide * ({ 2: 3, 6: 4 }[colorType])))) : Buffer.alloc(9),
 } = {}) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(wide, 0);
@@ -383,10 +384,6 @@ test('only named PNG parts may be there', () => {
       { type: 'sRGB', data: Buffer.from([0]) },
       { type: 'pHYs', data: Buffer.from([0, 0, 0x0b, 0x13, 0, 0, 0x0b, 0x13, 1]) },
       { type: 'cHRM', data: Buffer.alloc(32) },
-      {
-        type: 'iCCP',
-        data: Buffer.concat([Buffer.from('ICC\0'), Buffer.from([0]), Buffer.alloc(8)]),
-      },
     ],
   });
   noProblems(thing(allowed, 'a.png'));
@@ -447,7 +444,7 @@ test('only named JPEG parts may be there', () => {
   const ok = makeJpeg({
     wide: 8,
     high: 8,
-    beforeSos: [iccApp2(Buffer.alloc(32)), jpegSeg(0xee, adobe)],
+    beforeSos: [jpegSeg(0xee, adobe)],
   });
   noProblems(thing(ok, 'a.jpg'));
 });
@@ -487,8 +484,7 @@ test('only named WebP parts may be there', () => {
       wide: 640,
       high: 480,
       chunks: [
-        webpChunk('VP8X', vp8xPayload(640, 480, 0x30)),
-        webpChunk('ICCP', Buffer.alloc(8)),
+        webpChunk('VP8X', vp8xPayload(640, 480, 0x10)),
         webpChunk('ALPH', Buffer.alloc(4)),
         webpChunk('VP8 ', vp8Payload(640, 480)),
       ],
@@ -499,73 +495,49 @@ test('only named WebP parts may be there', () => {
   assert.equal(ok.facts.clear, true);
 });
 
-test('a colour profile has at most 64 KB', () => {
-  const png = thing(
-    makePng({
-      wide: 8,
-      high: 8,
-      extra: [
-        {
-          type: 'iCCP',
-          data: Buffer.concat([
-            Buffer.from('ICC\0'),
-            Buffer.from([0]),
-            Buffer.alloc(64 * 1024 + 1),
-          ]),
-        },
-      ],
-    }),
-    'a.png',
-  );
-  has(png, /colour profile/);
-  has(png, /64 KB/);
-  allHaveFix(png);
+test('a colour profile is refused, and clean takes it out', () => {
+  const png = makePng({ wide: 8, high: 8, extra: [{ type: 'iCCP', data: Buffer.concat([Buffer.from('words\0\0'), deflateSync(Buffer.from('x'))]) }] });
+  const jpeg = makeJpeg({ wide: 8, high: 8, beforeSos: [iccApp2(Buffer.alloc(400), 1, 2), iccApp2(Buffer.alloc(300), 2, 2)] });
+  const webp = makeWebp({ wide: 640, high: 480, chunks: [webpChunk('VP8X', vp8xPayload(640, 480, 0x20)), webpChunk('ICCP', Buffer.alloc(9)), webpChunk('VP8 ', vp8Payload(640, 480))] });
+  for (const [bytes, name, see] of [[png, 'a.png', thing], [jpeg, 'a.jpg', thing], [webp, 'preview.webp', preview]]) {
+    const r = see(bytes, name); assert.deepEqual(r.problems.map((p) => p.what), ['it has a colour profile']); assert.match(r.problems[0].fix, /sRGB without a profile/);
+    const out = clean(bytes); assert.deepEqual(out.removed, ['a colour profile']); noProblems(see(out.bytes, name));
+  }
+  assert.equal(clean(webp).bytes[20], 0);
+});
 
-  const pngOk = thing(
-    makePng({
-      wide: 8,
-      high: 8,
-      extra: [
-        {
-          type: 'iCCP',
-          data: Buffer.concat([
-            Buffer.from('ICC\0'),
-            Buffer.from([0]),
-            Buffer.alloc(64 * 1024),
-          ]),
-        },
-      ],
-    }),
-    'a.png',
-  );
-  noProblems(pngOk);
+test('a comment is refused wherever it stands, and nothing of it is repeated', () => {
+  const com = jpegSeg(0xfe, Buffer.from('SECRET')), plain = makeJpeg({ wide: 8, high: 8 }), end = plain.length - 2, sos = plain.subarray(end - 10, end);
+  for (const bytes of [Buffer.concat([plain.subarray(0, 2), com, plain.subarray(2)]), Buffer.concat([plain.subarray(0, end), com, plain.subarray(end)]), Buffer.concat([plain.subarray(0, end), Buffer.from([1, 2, 0xff, 0, 3]), com, sos, plain.subarray(end)])]) {
+    const r = thing(bytes, 'a.jpg'); assert.deepEqual(r.problems.map((p) => p.what), ['it has a comment']); assert.equal(r.problems[0].fix, 'This file carries text besides the picture. Save it again without metadata, or run the check with --clean.'); noProblems(thing(clean(bytes).bytes, 'a.jpg'));
+  }
+  // The name of a part that nobody knows is a word too.
+  const odd = [makePng({ wide: 8, high: 8, extra: [{ type: 'joEy', data: Buffer.from('SECRET') }] }), 'a.png', thing], webp = [makeWebp({ wide: 640, high: 480, chunks: [webpChunk('VP8 ', vp8Payload(640, 480)), webpChunk('joEy', Buffer.from('SECRET'))] }), 'preview.webp', preview];
+  for (const [bytes, name, see] of [odd, webp]) { const r = see(bytes, name); has(r, /^it has a part that nobody here knows/); assert.doesNotMatch(JSON.stringify([r, clean(bytes).removed]), /joEy|SECRET/); }
+});
 
-  const jpeg = thing(
-    makeJpeg({
-      wide: 8,
-      high: 8,
-      beforeSos: [
-        iccApp2(Buffer.alloc(40000), 1, 2),
-        iccApp2(Buffer.alloc(30000), 2, 2),
-      ],
-    }),
-    'a.jpg',
-  );
-  has(jpeg, /colour profile/);
+test('the points of a PNG are the picture and nothing else', () => {
+  const points = deflateSync(Buffer.alloc(8 * 25)), none = /points are not as many as its size says/;
+  noProblems(thing(makePng({ wide: 8, high: 8, idat: points.subarray(0, 5), afterIdat: [{ type: 'IDAT', data: points.subarray(5) }] }), 'a.png'));
+  for (const idat of [Buffer.concat([points, Buffer.from('SECRET')]), deflateSync(Buffer.alloc(8 * 25 + 1)), deflateSync(Buffer.alloc(8 * 25 - 1)), Buffer.from('SECRET')]) has(thing(makePng({ wide: 8, high: 8, idat }), 'a.png'), none);
+  has(thing(makePng({ wide: 8, high: 8, extra: [{ type: 'IDAT', data: Buffer.from('SECRET') }] }), 'a.png'), none);
+  // Bits for each point, kinds, and interlaced ones: 8 by 5 points in seven small pictures.
+  const head = (bytes, ...more) => { const b = Buffer.from(bytes); more.forEach((v, k) => { b[24 + k] = v; }); return b; };
+  const lines = [[1, 1], [1, 1], [1, 2], [2, 2], [1, 4], [3, 4], [2, 8]].map(([h, w]) => h * (1 + Math.ceil(w / 8))).reduce((a, b) => a + b);
+  noProblems(thing(head(makePng({ wide: 8, high: 5, idat: deflateSync(Buffer.alloc(lines)) }), 1, 0, 0, 0, 1), 'a.png'));
+  noProblems(thing(head(makePng({ wide: 9, high: 5, idat: deflateSync(Buffer.alloc(5 * 3)) }), 1, 0), 'a.png'));
+  noProblems(thing(head(makePng({ wide: 9, high: 5, idat: deflateSync(Buffer.alloc(5 * 37)) }), 16, 4), 'a.png'));
+  has(thing(head(makePng({ wide: 8, high: 8 }), 8, 5), 'a.png'), none); has(thing(head(makePng({ wide: 8, high: 8 }), 8, 2, 0, 0, 2), 'a.png'), none);
+});
 
-  const webp = preview(
-    makeWebp({
-      wide: 640,
-      high: 480,
-      chunks: [
-        webpChunk('VP8X', vp8xPayload(640, 480, 0x20)),
-        webpChunk('ICCP', Buffer.alloc(64 * 1024 + 1)),
-        webpChunk('VP8 ', vp8Payload(640, 480)),
-      ],
-    }),
-    'preview.webp',
-  );
-  has(webp, /colour profile/);
+test('the parts that a picture needs hold nothing else either', () => {
+  for (const extra of [[{ type: 'PLTE', data: Buffer.alloc(771) }], [{ type: 'PLTE', data: Buffer.alloc(4) }], [{ type: 'PLTE', data: Buffer.alloc(3) }, { type: 'PLTE', data: Buffer.alloc(3) }], [{ type: 'tRNS', data: Buffer.alloc(257) }]]) has(thing(makePng({ wide: 8, high: 8, extra }), 'a.png'), /(?:PLTE|tRNS) part is there twice or has the wrong length/);
+  const table = Buffer.concat([Buffer.from([0]), Buffer.alloc(64, 1)]), codes = Buffer.concat([Buffer.from([0x10, 1]), Buffer.alloc(15), Buffer.from([7])]), more = Buffer.from('SECRET');
+  noProblems(thing(makeJpeg({ wide: 8, high: 8, beforeSos: [jpegSeg(0xdb, Buffer.concat([table, table])), jpegSeg(0xdb, Buffer.concat([Buffer.from([0x11]), Buffer.alloc(128, 1)])), jpegSeg(0xc4, Buffer.concat([codes, codes])), jpegSeg(0xdd, [0, 4])] }), 'a.jpg'));
+  for (const seg of [jpegSeg(0xdb, Buffer.concat([table, more])), jpegSeg(0xc4, Buffer.concat([codes, more])), jpegSeg(0xdd, Buffer.concat([Buffer.from([0, 4]), more])), jpegSeg(0xda, Buffer.concat([Buffer.from([1, 1, 0, 0, 63, 0]), more]))]) has(thing(makeJpeg({ wide: 8, high: 8, beforeSos: [seg] }), 'a.jpg'), /a header with more in it than it needs/);
+  const sof = makeJpeg({ wide: 8, high: 8 }), at = sof.indexOf(Buffer.from([0xff, 0xc0])); const long = Buffer.concat([sof.subarray(0, at + 13), more, sof.subarray(at + 13)]); long[at + 3] += 6; has(thing(long, 'a.jpg'), /a header with more in it than it needs/);
+  const x = vp8xPayload(640, 480, 0x10), pic = webpChunk('VP8 ', vp8Payload(640, 480)), alpha = webpChunk('ALPH', Buffer.alloc(4));
+  for (const chunks of [[webpChunk('VP8X', Buffer.concat([x, more])), pic], [webpChunk('VP8X', x), alpha, alpha, pic]]) has(preview(makeWebp({ wide: 640, high: 480, chunks }), 'preview.webp'), /a second (?:VP8X|ALPH) part or one of the wrong length/);
 });
 
 test('clean takes out a place, camera data and comments', () => {

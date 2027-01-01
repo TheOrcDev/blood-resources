@@ -2,8 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve, sep } from 'node:path';
 import { addressInJson, twice } from './json.mjs';
-import { addressInFile } from './parts.mjs';
-import { addressesIn, hasLink, hidden, pointed, showPath, showWords, signs } from './words.mjs';
+import { addressesIn, hasLink, hidden, showPath, showWords, signs } from './words.mjs';
 
 const FIELDS = ['name', 'kind', 'what', 'maker', 'licence', 'ai', 'how', 'tags', 'files', 'from'];
 const OPTIONAL_FIELDS = ['as'];
@@ -524,6 +523,18 @@ function parseEntry(jsonPath, raw, problems) {
   return data;
 }
 
+/**
+ * What stands in a file besides the parts that show or play it, as the kinds of these parts: [] if every part of it was read. Any file by
+ * itself, whatever else is wrong around it. Nobody reads what stands there, so nobody knows whether it holds a mail address.
+ */
+export async function besides(name, bytes, modules) {
+  const spec = MODULE_FOR[extname(name).toLowerCase()], mod = spec && (await loadModule(spec.file, modules));
+  if (!mod) return ['it is no picture, sound or model that we take'];
+  try {
+    return mod.look(bytes, name, { kind: 'model', role: PREVIEW.has(name) ? 'preview' : 'thing' }).problems.filter((p) => !p.limit).map((p) => showWords(p.what));
+  } catch { return ['it could not be read']; }
+}
+
 async function lookFile(disk, role, kind, opts, filesOut, problems, looks, unchecked, address) {
   const ext = extname(disk.name);
   const spec = MODULE_FOR[ext];
@@ -580,11 +591,10 @@ async function lookFile(disk, role, kind, opts, filesOut, problems, looks, unche
   const facts = result.facts && typeof result.facts === 'object' && !Array.isArray(result.facts) ? result.facts : {};
   // What a file says of itself is shown to people, and a mail address in it isn't.
   let holds = false;
-  const only = ext === '.glb' ? pointed : undefined;
-  const say = (words) => { if (addressesIn(only ? only(String(words)) : String(words)).length) holds = true; return showWords(words, only); };
+  const say = (words) => { if (addressesIn(String(words)).length) holds = true; return showWords(words); };
   for (const [k, v] of Object.entries(facts)) {
     if (k === 'name' || k === 'bytes' || k === 'sha256') continue;
-    if (addressInJson(JSON.stringify(v) ?? '', only)) holds = true;
+    if (addressInJson(JSON.stringify(v) ?? '')) holds = true;
     else rec[k] = v;
   }
   // A file can be wrong in a hundred thousand places. The first ones say enough.
@@ -602,8 +612,6 @@ async function lookFile(disk, role, kind, opts, filesOut, problems, looks, unche
       fix: look.fix,
     });
   }
-  // And words that the check doesn't show, such as the program that made a model.
-  if (!holds && addressInFile(bytes)) holds = true;
   if (holds) address(disk.where, 'the file says something like a mail address');
   if (role === 'thing') filesOut.push(rec);
 }
@@ -683,7 +691,6 @@ async function readAll(folder, opts) {
     }
   }
 
-  const looked = new Set([jsonName]);
   let entry = null;
   const jsonWhere = jsonDisk ? jsonDisk.where : slash(shown, jsonName);
   if (!jsonDisk) {
@@ -757,11 +764,9 @@ async function readAll(folder, opts) {
         for (const name of wanted) {
           const f = onDisk.get(name);
           if (!f) continue;
-          looked.add(f.name);
           await lookFile(f, 'thing', entry.kind, opts, files, problems, looks, unchecked, address);
         }
         for (const f of previewDisks) {
-          looked.add(f.name);
           await lookFile(f, 'preview', entry.kind, opts, files, problems, looks, unchecked, address);
         }
       }
@@ -770,15 +775,6 @@ async function readAll(folder, opts) {
     }
   }
 
-  // Whatever no check has read above, such as a file that "files" doesn't name. It is refused, and may hold an address all the same.
-  if (total <= MAX_BYTES) {
-    for (const f of disk.names.slice(0, 200)) {
-      if (looked.has(f.name)) continue;
-      let bytes = null;
-      try { bytes = readFileSync(f.path); } catch { continue; }
-      if (addressInFile(bytes)) address(f.where, 'the file says something like a mail address');
-    }
-  }
   return result;
 }
 

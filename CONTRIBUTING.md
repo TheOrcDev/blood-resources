@@ -10,7 +10,7 @@
 
 One entry for each pull request. At most five open ones for you at a time.
 
-Each commit changes only your folder and has a message in plain text, at most 1000 signs. Only `entry.json` may change in a later commit. If you change or take away any other file, put everything into one commit again, or open a new pull request: an old file would stay in our history, and nobody checked it. Don't merge `main` into your branch and leave the button **Update branch** alone: nobody else touches your folder, so nothing gets old.
+Each commit changes only your folder and has a message in plain text, at most 1000 signs. Only `entry.json` may change in a later commit. If you change or take away any other file, put everything into one commit again, or open a new pull request: an old file would stay in our history, and nobody checked it. Such a gift is not merged, and we don't write to you about it. Don't merge `main` into your branch and leave the button **Update branch** alone: nobody else touches your folder, so nothing gets old.
 
 **CC0:** anybody may use it for anything and need not name you. It can't be taken back. We suggest this.
 
@@ -26,6 +26,13 @@ Every commit shows an address of yours to everybody, for good. To keep your own 
 
 **Look before your first commit.** A gift with a commit that shows another mail address waits. We don't merge it and make no commit of our own from it. That goes for an address in a message too, such as in `Signed-off-by`, in `entry.json`, and in the name of a file.
 
+**Save without metadata before your first commit.** A picture, a sound or a model holds only what shows or plays it: no comment, no camera data, no tag with a title or a name, no colour profile, no copyright line. We don't read such words, so we can't know whether they hold an address. A gift with a file like that is not merged, and we don't write to you about it. So look yourself:
+
+- **With Node:** `node tools/check.mjs things/ID` names each file that carries more, and `node tools/check.mjs --clean things/ID` takes it out.
+- **Pictures by hand:** export as PNG or JPEG in sRGB and switch off metadata, comments and the colour profile. Most programs have a box for each in the window of the export. `--clean` takes a colour profile out too, and the colours can shift if the picture wasn't in sRGB.
+- **Sounds by hand:** export as WAV, 16-bit PCM, and leave title, artist and comments empty.
+- **Models by hand:** in Blender's glTF export leave Copyright empty and Custom Properties off. Names of parts are `a` to `z`, `A` to `Z`, digits, spaces and `_ . | -`, at most 64 signs.
+
 ## In the browser
 
 1. **Fork** this repo.
@@ -33,7 +40,7 @@ Every commit shows an address of yours to everybody, for good. To keep your own 
 3. **Upload:** open `things/ID/`, Add file → Upload files. Put the thing itself there. For a model or a picture, add `preview.jpg` (or `.png` / `.webp`): four wide to three high, 640 to 1280 wide.
 4. Open a pull request to `main`. Open the menu on the green button and pick **Create draft pull request**. Tick the four boxes.
 
-If you can't run the check, say so in the pull request. A maintainer runs it.
+If you can't run the check, save your files without metadata as above and say so in the pull request. A maintainer runs it.
 
 ## With Git
 

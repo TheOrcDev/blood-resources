@@ -72,7 +72,7 @@ Names of files: `a` to `z`, digits, `-` and `_`, up to 40 signs, then the ending
 
 One entry has at most 12 files and 10 MB. Nothing else is taken: no SVG, no archives, no `.gltf`, `.fbx` or `.blend`, no scripts.
 
-Files hold only what is needed to show or play them: no camera data, no place where a photo was taken, no comments. `node tools/check.mjs --clean things/ID` takes such things out for you.
+Files hold only what is needed to show or play them: no camera data, no place where a photo was taken, no comments, no tags, no colour profile (save pictures in sRGB) and no copyright line. Names in a model are `a` to `z`, `A` to `Z`, digits, spaces and `_ . | -`, at most 64 signs. A gift with more in a file is not merged: [CONTRIBUTING.md](../CONTRIBUTING.md) says how to save without. `node tools/check.mjs --clean things/ID` takes such things out for you.
 
 ## Models
 

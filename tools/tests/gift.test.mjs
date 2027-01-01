@@ -37,12 +37,15 @@ test('a gift is read out of its commit, and nothing of it lands in our folder', 
   assert.equal((await run(gift({ ...one, 'things/door-bolt/entry.json': entry({ kind: 'x' }) }))).code, 1);
 });
 
+/** Something in the gift is read by nobody: it is not merged, and nobody is told to write to the giver. `why` is what else it says. */
+const silent = (r, why = /./, what = '') => { assert.equal(r.code, 3, `${what}: ${r.out}`); assert.match(r.out, /\nWRONG {2}Don't merge this gift[^\n]*\n {7}Nobody writes to the giver, no comment and no review: [^\n]*(?:holds?|stands?) [^\n]*\. A mail address may stand there\. No commit of ours takes its place\.\n$/, what); assert.match(r.out, why, what); assert.doesNotMatch(r.out, /[@\uff20\ufe6b]|%40|u0040|example|SECRET|Ask for|ask the giver/i, what); };
+
 test('a commit that changes anything else is not checked', async () => {
-  for (const other of ['tools/check.mjs', 'AGENTS.md', '.gitattributes', 'out/hello.html', 'things/AGENTS.md', 'things/door-bolt/in/a.mp3']) await assert.rejects(run(gift({ ...one, [other]: 'x' })), /only its own folder/, other);
+  for (const other of ['tools/check.mjs', 'AGENTS.md', '.gitattributes', 'out/hello.html', 'things/AGENTS.md', 'things/door-bolt/in/a.mp3']) silent(await run(gift({ ...one, [other]: 'x' })), other.endsWith('a.mp3') ? /folder/ : /only its own folder/, other);
   await assert.rejects(run(gift({ ...one, 'things/other-one/entry.json': entry() })), /changes more than one thing/);
-  await assert.rejects(run(gift(one, () => fs.symlinkSync('/etc/hostname', path.join(repo, 'things/door-bolt/b.mp3')))), /symbolic links/);
-  await assert.rejects(run(gift(Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`things/door-bolt/a${i}.mp3`, SOUND])))), /has 15 files/);
-  await assert.rejects(run(gift({ ...one, 'things/door-bolt/a.mp3': Buffer.alloc(10_000_001) })), /over 10 MB/);
+  silent(await run(gift(one, () => fs.symlinkSync('/etc/hostname', path.join(repo, 'things/door-bolt/b.mp3')))), /symbolic links/);
+  silent(await run(gift(Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`things/door-bolt/a${i}.mp3`, SOUND])))), /has 15 files/);
+  silent(await run(gift({ ...one, 'things/door-bolt/a.mp3': Buffer.alloc(10_000_001) })), /over 10 MB/);
   for (const name of ['A.mp3', 'a\\b.mp3', '-a b.mp3', `${'a'.repeat(200)}.mp3`]) await assert.rejects(run(gift({ ...one, [`things/door-bolt/${name}`]: SOUND })), (e) => /not a name we take/.test(e.message) && e.message.length < 600, name);
 });
 
@@ -54,18 +57,18 @@ test('each commit of a gift keeps to its folder and stands on one other', async 
   const several = await run(beside(() => { step({ 'things/door-bolt/entry.json': entry({ name: 'Old bolt' }) }); step(one); }));
   assert.equal(several.code, 0, several.out); assert.match(several.out, /LOOK {2}entry\.json: an earlier commit/);
   assert.doesNotMatch((await run(gift(one))).out, /another state/);
-  await assert.rejects(run(beside(() => { step({ ...one, 'tools/hello.mjs': 'x' }); step({}, ['tools/hello.mjs']); })), /in each of its commits/);
+  silent(await run(beside(() => { step({ ...one, 'tools/hello.mjs': 'x' }); step({}, ['tools/hello.mjs']); })), /in each of its commits/);
   const side = beside(() => step({ 'tools/new.mjs': 'x' }));
   for (const how of ['ours', 'theirs']) {
     const merged = beside(() => { step(one); git('merge', '-q', '--no-ff', '-s', 'ours', '-m', 'join', side); if (how === 'theirs') git('checkout', '-q', side, '--', 'tools/new.mjs'); if (how === 'theirs') git('commit', '-q', '--amend', '--no-edit'); });
-    await assert.rejects(run(merged), /is a merge/);
+    silent(await run(merged), /is a merge/);
   }
   // Two of our own commits as its parents, and the files of only the older one.
   const older = ours, newer = beside(() => step({ 'tools/check.mjs': '// ours, mended\n' }));
   const tree = git('rev-parse', `${gift(one)}^{tree}`), two = git('commit-tree', tree, '-p', older, '-p', newer, '-m', 'gift');
   git('checkout', '-q', '--detach', newer); git('update-ref', 'refs/remotes/origin/main', newer);
   try { await assert.rejects(run(two), /is a merge/); } finally { git('update-ref', 'refs/remotes/origin/main', ours); git('checkout', '-q', 'main'); }
-  const alone = git('commit-tree', tree, '-m', 'gift'); await assert.rejects(run(alone), /stands on nothing/);
+  const alone = git('commit-tree', tree, '-m', 'gift'); silent(await run(alone), /stands on nothing/);
   await assert.rejects(run(ours), /nothing new/);
   await assert.rejects(run(beside(() => { for (let i = 0; i < 51; i++) step({ 'things/door-bolt/entry.json': entry({ name: `Bolt ${i}` }) }); })), /more than 50 commits/);
 });
@@ -247,8 +250,8 @@ test('a gift with an address in the name of a file waits, also if the file is go
     const r = await run(beside(() => { step({ ...one, [f]: SOUND }); step({}, [f]); })); waits(r, /1 entry, all well\nWRONG {2}Don't merge this gift[^\n]*\n {7}The gift waits: 2 of its commits show /, name);
   }
   // The @ of a picture is none, and is not shown as one either.
-  await assert.rejects(run(gift({ ...one, 'things/door-bolt/bolt@2x.png': 'x' })), /bolt\\u\{40\}2x\.png: that is not a name we take/);
-  const pic = await run(beside(() => { step({ ...one, 'things/door-bolt/bolt@2x.png': 'x' }); step({}, ['things/door-bolt/bolt@2x.png']); })); assert.equal(pic.code, 1, pic.out); assert.match(pic.out, /bolt\\u\{40\}2x\.png: an earlier commit/);
+  silent(await run(gift({ ...one, 'things/door-bolt/bolt@2x.png': 'x' })), /bolt\\u\{40\}2x\.png: that is not a name we take/);
+  const pic = await run(beside(() => { step({ ...one, 'things/door-bolt/bolt@2x.png': 'x' }); step({}, ['things/door-bolt/bolt@2x.png']); })); silent(pic, /bolt\\u\{40\}2x\.png: an earlier commit/);
 });
 
 test('a gift of very many things asks Git for no more than a few hundred files', async () => {
@@ -306,38 +309,9 @@ test('an address in entry.json makes the gift wait, in every field and however i
   const D = 'things/door-bolt/', other = Array.from({ length: 30 }, (_, i) => `${D}${[...'entry.json'].map((c, k) => (i + 1) >> k & 1 ? c.toUpperCase() : c).join('')}`).filter((f) => f !== E);
   waits(await run(beside(() => { good('x', { ...one, ...Object.fromEntries(other.map((f) => [f, '{}'])), [E]: raw('how', CODES[1]) }); good('y', one, other); })), why);
   waits(await run(beside(() => { good('x', { ...one, [other.at(-1)]: raw('how', CODES[1]) }); good('y', {}, [other.at(-1)]); })), why);
-  // Another file with words in it, and so many of them that not all are read: entry.json comes first.
-  waits(await run(beside(() => { good('x', { ...one, [`${D}notes.txt`]: `Ask ${REAL}` }); good('y', {}, [`${D}notes.txt`]); })), /inside another file/);
+  // Another file is not searched, however many there are: entry.json is, and it says more.
   const notes = Array.from({ length: 320 }, (_, i) => `${D}a${i}.txt`); waits(await run(beside(() => { good('x', { ...one, ...Object.fromEntries(notes.map((f) => [f, 'x'])), [E]: raw('how', CODES[1]) }); good('y', one, notes); })), why);
-  // The budget goes to entry.json first, over all commits, and a gift of which not all was read never ends well.
-  const later = (first) => beside(() => { good('x', { ...one, [E]: first }); good('y', Object.fromEntries(notes.map((f) => [f, `${f}`]))); good('z', one, notes); });
-  waits(await run(later(raw('how', CODES[1]))), why); const many = await run(later(entry({ name: 'Two' }))); assert.equal(many.code, 1, many.out); assert.match(many.out, /\n {7}\d+ of the files in its commits were not looked through for a mail address[^\n]*\n$/);
-  const long = await run(beside(() => { good('x', { ...one, [`${D}notes.txt`]: 'plain words\n'.repeat(100_000) }); good('y', {}, [`${D}notes.txt`]); })); assert.equal(long.code, 1, long.out); assert.match(long.out, /\n {7}1 of the files in its commits were not looked through for a mail address[^\n]*\n$/);
-  // The dates of commits may say anything: the files as they are in the end still come before all older ones.
-  const turned = beside(() => { process.env.GIT_COMMITTER_DATE = '2030-01-01T00:00:00Z'; try { good('x', { ...one, ...Object.fromEntries(notes.map((f) => [f, 'x'])) }); } finally { process.env.GIT_COMMITTER_DATE = '2001-01-01T00:00:00Z'; } try { good('y', { [`${D}a.mp3`]: Buffer.concat([SOUND, Buffer.from(REAL)]) }, notes); } finally { delete process.env.GIT_COMMITTER_DATE; } });
-  waits(await run(turned), /inside another file/);
-  // And a file that stays comes before those that a later commit takes away, also if it came together with them.
-  waits(await run(beside(() => { good('x', { ...one, ...Object.fromEntries(notes.map((f, i) => [f, `n${i}`])), [`${D}z.mp3`]: Buffer.concat([SOUND, Buffer.from(REAL)]) }); good('y', {}, notes); })), /inside another file/);
-  // A picture of an earlier commit whose words write the host in mixed letters, and words in two bytes between many signs of another script.
-  const gone = (name, bytes) => run(beside(() => { good('x', { ...one, [`${D}${name}`]: bytes }); good('y', {}, [`${D}${name}`]); }));
-  const field = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n\0\0\0\x1atEXtAuthor\0', 'latin1'), Buffer.from(REAL.replace('example', 'EXAMPLE')), Buffer.alloc(9000, 1)]); field.writeUInt32BE(7 + REAL.length, 8);
-  waits(await gone('a.png', field), /inside another file/);
-  const many2 = Buffer.from(`${'\u6728'.repeat(3000)} ${REAL} ${'\u6728'.repeat(3000)}`, 'utf16le'); waits(await gone('notes.txt', many2), /inside another file/); waits(await gone('notes.txt', Buffer.from(many2).swap16()), /inside another file/);
-  // What no check of its kind reads never passes, also if nothing is found in it: a file that goes again, and one that is changed.
-  const never = (r, n = 1) => { assert.equal(r.code, 1, r.out); assert.match(r.out, new RegExp(`all well\\nWRONG {2}Don't merge this gift[^\\n]*\\n {7}${n} of its files stand only in an earlier commit: [^\\n]*\\n$`)); };
-  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xda, 0, 2, 1, 2, 0xff, 0xfe, 0, 21]), Buffer.from(['someone', 'eXamPle.com'].join('@')), Buffer.alloc(9000, 1)]);
-  for (const [name, bytes] of [['a.jpg', jpeg], ['a.png', 'x'], ['b.mp3', SOUND], ['b.glb', 'x'], ['notes.txt', 'plain words'], ['xentry.json', '{}']]) { const all = { [`${D}${name}`]: Buffer.concat([Buffer.from(bytes), Buffer.from([0])]) }; never(await run(beside(() => { good('x', { ...one, ...all }); good('y', {}, Object.keys(all)); }))); }
-  never(await run(beside(() => { good('x', { ...one, [`${D}a.mp3`]: Buffer.concat([SOUND, SOUND]) }); good('y', one); })));
-  never(await run(beside(() => { good('x', { ...one, [`${D}b.txt`]: '1', [`${D}c.txt`]: '2' }); good('y', {}, [`${D}b.txt`, `${D}c.txt`]); })), 2);
-  // An entry.json that is mended later is fine, and so is a file that only gets another name.
-  const mended = await run(beside(() => { good('x', { ...one, [E]: entry({ name: 'Two' }) }); good('y', one); })); assert.equal(mended.code, 0, mended.out);
-  const renamed = await run(beside(() => { good('x', { ...one, [`${D}b.mp3`]: one[`${D}a.mp3`] }); good('y', {}, [`${D}b.mp3`]); })); assert.equal(renamed.code, 0, renamed.out); assert.match(renamed.out, /b\.mp3: an earlier commit/);
-  // A model whose description is longer than is read never passes, whether or not an address is met in it.
-  const model = (words) => { const b = Buffer.from(JSON.stringify({ asset: { version: '2.0' }, extras: words }).padEnd(1_200_000)), h = Buffer.alloc(20); h.write('glTF'); h.writeUInt32LE(2, 4); h.writeUInt32LE(20 + b.length, 8); h.writeUInt32LE(b.length, 12); h.write('JSON', 16); return Buffer.concat([h, b, Buffer.from([4, 0, 0, 0, 66, 73, 78, 0, 255, 0, 0, 0])]); };
-  for (const words of ['x', `${' '.repeat(1_100_000)}someone\\u0040example.com`]) { const r = await gone('a.glb', model(words)); assert.equal(r.code, 1, r.out); assert.match(r.out, /\n {7}1 of the files in its commits were not looked through for a mail address, or not to their end[^\n]*\n$/); }
-  waits(await gone('a.glb', model(REAL)), /inside another file/);
-  // A note in two bytes for each sign, with a mark at its beginning or without, gone again.
-  for (const words of [`Ask ${REAL}`, `\ufeffAsk ${REAL}`, '\ufeffAsk someone\uff20example.com']) for (const turn of [0, 1]) { const b = Buffer.from(words, 'utf16le'); if (turn) b.swap16(); waits(await run(beside(() => { good('x', { ...one, [`${D}notes.txt`]: b }); good('y', {}, [`${D}notes.txt`]); })), /inside another file/, words); }
+  waits(await run(beside(() => { good('x', { ...one, [E]: raw('how', CODES[1]) }); good('y', Object.fromEntries(notes.map((f) => [f, `${f}`]))); good('z', one, notes); })), why);
   // However long: what is too long to be read counts as one, since nobody knows.
   waits(await run(gift({ ...one, [E]: ' '.repeat(66_000) + raw('how', CODES[1]) })), why);
   waits(await run(gift({ ...one, [E]: ' '.repeat(1_100_000) + entry() })), /is longer than anybody reads here, and a mail address may stand in entry\.json\n[^]*1 of its commits may show/);
@@ -352,25 +326,39 @@ test('what was found is not lost when something is missing in the clone', async 
   await assert.rejects(without(beside(() => good('x', { ...one, [E]: text }))), /not all of it is in this clone\n.*whole clone/);
 });
 
-test('a model that says an address of its own makes the gift wait', async () => {
-  const glb = (copyright, more) => { const j = Buffer.from(JSON.stringify({ asset: { version: '2.0', copyright, ...more } })), b = Buffer.concat([j, Buffer.alloc((4 - j.length % 4) % 4, 32)]), h = Buffer.alloc(20); h.write('glTF', 0); h.writeUInt32LE(2, 4); h.writeUInt32LE(20 + b.length, 8); h.writeUInt32LE(b.length, 12); h.write('JSON', 16); return Buffer.concat([h, b]); };
-  const bolt = (copyright, more) => run(gift({ 'things/door-bolt/entry.json': entry({ kind: 'model', files: ['a.glb'] }), 'things/door-bolt/a.glb': glb(copyright, more) }));
-  for (const more of [{ generator: REAL }, { generator: CODES[1] }, { extras: { a: REAL } }]) waits(await bolt('x', more), /the file says something like a mail address/, JSON.stringify(more));
-  waits(await run(beside(() => { good('x', { 'things/door-bolt/entry.json': entry({ kind: 'model', files: ['a.glb'], name: 'Two' }) }); good('y', { 'things/door-bolt/entry.json': entry({ kind: 'model', files: ['a.glb'] }), 'things/door-bolt/a.glb': glb(REAL) }); })), /an earlier commit of the gift holds it in another state[^]*1 of its commits shows/);
-  waits(await bolt(`(c) ${REAL}`), /inside another file[^]*the file says something like a mail address[^]*\n {7}The gift waits: 1 of its commits shows something/);
-  // Whatever else is wrong, the model is read: also one that nobody names, one of an earlier state, and one whose parts stand the other way round.
-  const D = 'things/door-bolt/', E = `${D}entry.json`, e = entry({ kind: 'model', files: ['a.glb'] }), bad = glb('x', { generator: REAL }), fine = { [E]: e, [`${D}a.glb`]: glb('x') };
-  for (const files of [{ [E]: '{' }, {}, { [E]: entry() }, { [E]: e, [`${D}Big Name.glb`]: 'x' }, { [E]: e, [`${D}.x`]: 'x' }, { [E]: e, 'X.md': 'x' }, { [E]: e, [`${D}b.wav`]: Buffer.alloc(10_000_000) }, { [E]: e, ...Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`${D}b${i}.glb`, 'x'])) }]) waits(await run(gift({ ...files, [`${D}a.glb`]: bad })), /inside another file/, Object.keys(files).join(' '));
-  waits(await run(beside(() => { good('x', { ...fine, [`${D}a.glb`]: bad }); good('y', fine); })), /inside another file/); waits(await run(beside(() => { good('x', { ...one, [`${D}b.mp3`]: Buffer.from(`Ask ${REAL}`) }); good('y', {}, [`${D}b.mp3`]); })), /inside another file/);
-  waits(await run(gift(one, () => fs.symlinkSync(REAL, path.join(repo, `${D}x.glb`)))), /inside another file/);
-  const turned = Buffer.concat([bad.subarray(0, 12), Buffer.from([4, 0, 0, 0]), Buffer.from('BIN\0\0\0\0\0'), bad.subarray(12)]); turned.writeUInt32LE(turned.length, 8); waits(await run(gift({ [E]: e, [`${D}a.glb`]: turned })), /its description is not its first part/);
-  assert.match((await run(gift(one))).out, /only where words usually stand/);
-  // An address that only the check of the files themselves meets counts as well, should the search before it ever miss one.
+test('what stands only in an earlier commit is never merged, but for an entry.json that was mended', async () => {
+  const D = 'things/door-bolt/', E = `${D}entry.json`, old = (n = 1) => new RegExp(`no review: ${n} ${n === 1 ? 'stands' : 'stand'} only in an earlier commit`);
+  const gone = (files) => run(beside(() => { good('x', { ...one, ...files }); good('y', {}, Object.keys(files)); }));
+  for (const [name, bytes] of [['a.jpg', 'SECRET'], ['b.mp3', Buffer.concat([SOUND, SOUND])], ['notes.txt', 'plain words'], ['xentry.json', '{}'], ['old entry.json', 'SECRET'], ['a entry.json', '{}'], ['.x', 'x']]) silent(await gone({ [`${D}${name}`]: bytes }), old(), name);
+  silent(await gone({ [`${D}b.txt`]: '1', [`${D}c.txt`]: '2' }), old(2));
+  silent(await run(beside(() => { good('x', { ...one, [`${D}a.mp3`]: Buffer.concat([SOUND, SOUND]) }); good('y', one); })), old());
+  // By the name of entry.json too, if it is no text: a picture, signs that only a program writes, two bytes for each sign, or a link.
+  for (const bytes of [Buffer.from('\x89PNG\r\n\x1a\nSECRET', 'latin1'), Buffer.from('{"a":"\x01"}'), Buffer.from('{}', 'utf16le')]) { silent(await run(beside(() => { good('x', { ...one, [E]: bytes }); good('y', one); })), old()); silent(await run(gift({ ...one, [E]: bytes })), /entry\.json holds something besides[^\n]*it is no plain text/); }
+  silent(await run(beside(() => { put(one); fs.rmSync(path.join(repo, E)); fs.symlinkSync('SECRET', path.join(repo, E)); good('x', {}); fs.rmSync(path.join(repo, E)); good('y', one); })), old());
+  // One that is mended is fine, and so are a file that only gets another name and one that is taken away and put back.
+  for (const way of [() => { good('x', { ...one, [E]: entry({ name: 'Two' }) }); good('y', one); }, () => { good('x', { ...one, [`${D}b.mp3`]: one[`${D}a.mp3`] }); good('y', {}, [`${D}b.mp3`]); }, () => { good('x', one); good('y', {}, [`${D}a.mp3`]); good('z', one); }]) { const r = await run(beside(way)); assert.equal(r.code, 0, r.out); }
+});
+
+test('a file with more in it than what shows or plays it is never merged, and nobody writes to its giver', async () => {
+  const D = 'things/door-bolt/', E = `${D}entry.json`, e = entry({ kind: 'model', files: ['a.glb'] });
+  const glb = (asset, more) => { const j = Buffer.from(JSON.stringify({ asset: { version: '2.0', ...asset }, ...more })), b = Buffer.concat([j, Buffer.alloc((4 - j.length % 4) % 4, 32)]), h = Buffer.alloc(20); h.write('glTF', 0); h.writeUInt32LE(2, 4); h.writeUInt32LE(20 + b.length, 8); h.writeUInt32LE(b.length, 12); h.write('JSON', 16); return Buffer.concat([h, b]); };
+  const fine = { [E]: e, [`${D}a.glb`]: glb({ generator: 'bloodshot' }, { materials: [{ name: 'iron.001' }] }) }, bad = glb({ generator: REAL });
+  for (const [asset, more, kind] of [[{ generator: REAL }, {}, /asset\.generator has signs we don't take/], [{ generator: CODES[1] }, {}, /asset\.generator has signs/], [{ copyright: 'SECRET' }, {}, /it has a copyright line/], [{}, { extras: { a: 'SECRET' } }, /the file has extras/], [{}, { SECRET: 1 }, /a field that nobody here knows/], [{}, { materials: [{ name: 'hero@walk' }] }, /materials\[0\]\.name has signs/]]) silent(await run(gift({ [E]: e, [`${D}a.glb`]: glb(asset, more) })), kind);
+  // Pictures, sounds and anything else, each with the kind of what is in it and with what to do. Nobody says what it says.
+  const tag = Buffer.concat([Buffer.from('ID3\x03\0\x40\0\0\0\x0aSECRETword', 'latin1'), SOUND]), com = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xfe, 0, 8]), Buffer.from('SECRET'), Buffer.from([0xff, 0xd9])]);
+  for (const [name, bytes, kind] of [['a.mp3', tag, /a\.mp3 holds something besides what shows or plays it: it has an ID3 tag[^\n]*\n {7}This file carries more than the picture, the sound or the model\. Save it again without metadata\.\n/], ['preview.jpg', com, /preview\.jpg holds something besides[^\n]*it has a comment/], ['notes.txt', 'SECRET', /notes\.txt holds something besides[^\n]*it is no picture, sound or model that we take/], ['a.mp3', Buffer.concat([SOUND, Buffer.from('SECRET')]), /bytes after the end/]]) silent(await run(gift({ ...one, [`${D}${name}`]: bytes })), kind, name);
+  // Whatever else is wrong, and also if nobody names the file.
+  for (const files of [{ [E]: '{' }, {}, { [E]: entry() }, { [E]: e, [`${D}Big Name.glb`]: 'x' }, { [E]: e, 'X.md': 'x' }]) silent(await run(gift({ ...files, [`${D}a.glb`]: bad })), /a\.glb holds something besides/, Object.keys(files).join(' '));
+  waits(await run(gift({ [E]: entry({ how: `Ask ${REAL}` }), [`${D}a.glb`]: bad })), /in entry\.json/);
+  const many = await run(gift(Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`${D}a${i}.txt`, 'x'])))); silent(many, /40 of its files hold something/); assert.equal(many.out.match(/holds something besides/g).length, 20);
+  // What is only too long, too large or named wrong was read to its end, so the giver may hear of it.
+  const long = await run(gift({ ...one, [`${D}a.mp3`]: Buffer.concat(Array(1300).fill(SOUND)) })); assert.equal(long.code, 1, long.out); assert.match(long.out, /seconds, and 30 is the limit/);
+  // An address that only the check of the files themselves meets counts as well, should another one ever miss it.
   const late = { 'glb.mjs': { ...realGlb, look: (...all) => { const seen = realGlb.look(...all); return { ...seen, looks: [...(seen.looks ?? []), { what: `it says ${REAL}`, fix: 'x' }] }; } } };
-  waits(await run(gift(fine), late), /\n {7}The gift waits: one of its files says something/); assert.notEqual((await run(gift(fine))).code, 3);
-  // The parts of a model may be called like this, and the reader still sees no plain @.
-  for (const name of ['hero@walk', 'hero@walk.001']) { const named = await bolt(`Studio ${name}`, { animations: [{ name, channels: [], samplers: [] }], materials: [{ name }] }); assert.equal(named.code, 1, named.out); assert.doesNotMatch(named.out, /@|something like a mail address,|not shown/); assert.match(named.out, /hero\\u\{40\}walk/); }
-  const r = await bolt('(c) A Studio'); assert.equal(r.code, 1); assert.match(r.out, /copyright says "\(c\) A Studio"/);
+  waits(await run(gift(fine), late), /\n {7}The gift waits: one of its files says something/); assert.equal((await run(gift(fine))).code, 1);
+  // A check that fails or is not there has read nothing.
+  for (const glbs of [null, { look() { throw new Error('SECRET'); } }]) silent(await run(gift(fine), { 'glb.mjs': glbs }), /a\.glb holds something besides/);
+  assert.match((await run(gift(one))).out, /may still show or say a mail address\n {7}No check sees that\./);
 });
 
 test('an entry.json that nobody reads is not taken, in no commit', async () => {

@@ -9,8 +9,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { main as check } from './check.mjs';
 import { git as gitOf, IndexError, listEntryFiles } from './index.mjs';
 import { addressInCommit, headerFits, headOf, MOST_HEADER } from './lib/commit.mjs';
-import { addressInJson } from './lib/json.mjs';
-import { searchFile } from './lib/parts.mjs';
+import { addressInJson, isWords } from './lib/json.mjs';
+import { besides } from './lib/entry.mjs';
 import { addressesIn, nameHoldsAddress, notPlain, showNoAddress, showPath, showWhole, signs } from './lib/words.mjs';
 
 const MOST_FILES = 14; // 12 files, the preview and entry.json
@@ -20,11 +20,10 @@ const MOST_STATES = 20;
 const MOST_WORDS = 1000;
 const NOTHING = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'; // Git's own name for a folder with nothing in it
 const MOST_ENTRY = 64 * 1024; // many times what its fields may hold
-// What is looked through for a mail address: at most so much of one commit or entry.json, of any other file, and of all files together.
+// What is looked through for a mail address: at most so much of one commit or entry.json, and of all entry.json together.
 const MOST_READ = 1024 * 1024;
-const MOST_FILE = 30 * MOST_READ;
 const MOST_IN_ALL = 64 * MOST_READ;
-const MOST_LOOKS = 300; // files
+const MOST_LOOKS = 300; // different ones
 const FILE = /^[a-z0-9_-]{1,40}\.[a-z0-9]{1,5}$/;
 
 /** Git without the network: where something is missing it stops, and fetches nothing. */
@@ -114,7 +113,7 @@ function changesOf(repo, parent, one) {
   const all = [];
   for (let i = 0; i + 1 < pieces.length; i += 2) {
     const [, mode, , blob] = pieces[i].split(' ');
-    all.push({ blob, name: pieces[i + 1], file: /^1/.test(mode) && mode !== '160000' });
+    all.push({ blob, name: pieces[i + 1], file: /^1/.test(mode) && mode !== '160000', link: mode === '120000' });
   }
   return all;
 }
@@ -124,70 +123,70 @@ const LONG = 'is longer than anybody reads here, and a mail address may stand';
 const MORE = 'holds more than is looked through here, and a mail address may stand in entry.json';
 
 /**
- * Looks through everything that a gift brings into our history for something like a mail address, before anything else, so that no other
- * mistake hides one: the words of each commit, the names of files, and each state of each file. `waits` has for each commit what is the
- * matter, in words of ours. An entry.json or a commit that is too long to be read counts as well, since nobody knows what stands in it.
- * `missing` is true if something isn't in this clone: nothing is fetched, and nothing that was found is lost. `unread` counts other files
- * that were too large or too many.
+ * Looks at everything that a gift brings into our history, before anything else, so that no other mistake hides it. `waits` has for each
+ * commit where something like a mail address stands, in words of ours: in the commit itself, in the name of a file, or in an entry.json. One
+ * that is too long to be read counts as well, since nobody knows what stands in it. No other file is searched: each has to be made of the
+ * parts that show or play it and of nothing else. `unread` has the files that aren't, and `old` counts those that stand only in an earlier
+ * commit. `missing` is true if something isn't in this clone: nothing is fetched, and nothing that was found is lost.
  */
-function lookForAddresses(repo, chain) {
-  const waits = new Map();
+async function lookThrough(repo, chain, modules) {
+  const waits = new Map(), entries = new Map(), ends = new Map(), before = new Set(), names = new Set(), unread = new Map();
   let missing = false;
-  let unread = 0;
-  /** Reads an object if it is short enough. A missing one is no end of the search. */
-  const from = (work) => { try { work(); } catch (e) { if (e?.constructor !== Error) throw e; missing = true; } };
+  const from = async (work) => { try { await work(); } catch (e) { if (e?.constructor !== Error) throw e; missing = true; } };
   const size = (object) => Number(git(repo, ['cat-file', '-s', object]).toString('utf8'));
+  const read = (object) => git(repo, ['cat-file', 'blob', object]);
   const add = (one, how) => waits.set(one, (waits.get(one) ?? new Set()).add(how));
-  const states = new Map();
-  const kept = [0, 0, 0];
-  const names = new Set();
   // Each commit comes before the one it stands on, whatever dates they say.
   for (const [one, parent = NOTHING] of chain) {
-    from(() => {
+    await from(() => {
       if (size(one) > MOST_READ) { add(one, `${LONG} in its own words`); return; }
       const raw = git(repo, ['cat-file', 'commit', one]);
       if (!headerFits(raw)) add(one, `${LONG} in its header`);
       else if (addressInCommit(raw)) add(one, `${SHOWS} in its own words: its makers, its header or its message`);
     });
     // A name stays in our history too, also that of a file which a later commit takes away. So does each state of a file.
-    from(() => {
+    await from(() => {
       const changes = changesOf(repo, parent, one);
       if (changes.some((c) => nameHoldsAddress(c.name))) add(one, `${SHOWS} in the name of a file`);
-      for (const { file, blob, name } of changes) {
-        const last = !names.has(name);
+      for (const { file, link, blob, name } of changes) {
+        const last = !names.has(name), base = path.posix.basename(name);
         names.add(name);
         if (!file || /^0+$/.test(blob)) continue;
-        // The same bytes are read once, whatever they are called. What is over the limit isn't even kept in mind, only that there is more.
-        const entry = path.posix.basename(name).toLowerCase() === 'entry.json', key = `${blob} ${entry}`, rank = entry ? 0 : last ? 1 : 2;
-        const known = states.get(key);
-        if (known) { known.commits.add(one); known.rank = Math.min(known.rank, rank); continue; }
-        if (kept[rank] >= MOST_LOOKS) { if (entry) add(one, MORE); else unread += 1; continue; }
-        kept[rank] += 1;
-        states.set(key, { blob, entry, rank, commits: new Set([one]) });
+        // The same bytes are read once, whatever they are called.
+        if (base.toLowerCase() === 'entry.json') {
+          if (!entries.has(blob) && entries.size < MOST_LOOKS) entries.set(blob, { commits: new Set(), now: null });
+          const entry = entries.get(blob);
+          if (entry) { entry.commits.add(one); if (last) entry.now = name; } else add(one, MORE);
+        }
+        // Each state of an entry.json is read to its last word. Of any other file only the last state is checked.
+        if (last && base !== 'entry.json') ends.set(name, blob);
+        if (!last && (link || base !== 'entry.json')) before.add(blob);
       }
     });
   }
-  // Each entry.json of each commit first, then the files as they are in the end, so that nothing else uses up what may be read.
   let left = MOST_IN_ALL;
-  let looks = MOST_LOOKS;
-  for (const { blob, entry, commits } of [...states.values()].sort((a, b) => a.rank - b.rank)) {
-    from(() => {
-      const long = looks > 0 ? size(blob) : Infinity;
-      looks -= 1;
-      if (long > (entry ? MOST_READ : MOST_FILE) || long > left) {
-        if (entry) for (const one of commits) add(one, looks < 0 || long > left ? MORE : `${LONG} in entry.json`);
-        else unread += 1;
-        return;
-      }
+  for (const [blob, { commits, now }] of entries) {
+    await from(() => {
+      const long = size(blob);
+      if (long > MOST_READ || long > left) { for (const one of commits) add(one, long > left ? MORE : `${LONG} in entry.json`); return; }
       left -= long;
-      const bytes = git(repo, ['cat-file', 'blob', blob]);
-      const { address, cut } = entry ? { address: addressInJson(bytes), cut: false } : searchFile(bytes);
-      // So many words in one file are only skimmed.
-      if (cut) unread += 1;
-      if (address) for (const one of commits) add(one, `${SHOWS} ${entry ? 'in entry.json' : 'inside another file'}`);
+      const bytes = read(blob);
+      if (addressInJson(bytes)) for (const one of commits) add(one, `${SHOWS} in entry.json`);
+      // A picture or anything else by that name is no words.
+      if (!isWords(bytes)) { if (now === null) before.add(blob); else unread.set(now, ['it is no plain text']); }
     });
   }
-  return { waits, missing, unread };
+  let looks = 0;
+  for (const [name, blob] of ends) {
+    looks += 1;
+    if (looks > MOST_FILES) { unread.set(name, ['there are more files than anybody reads here']); continue; }
+    await from(async () => {
+      const kinds = size(blob) > MOST_BYTES ? ['it is over 10 MB'] : await besides(path.posix.basename(name), read(blob), modules);
+      if (kinds.length) unread.set(name, kinds);
+    });
+  }
+  const now = new Set(ends.values());
+  return { waits, missing, unread, old: [...before].filter((blob) => !now.has(blob)).length };
 }
 
 /** Checks the one entry that `commit` brings to `repo`. Gives the exit code of the check, or 3 if the gift waits. */
@@ -198,7 +197,7 @@ export async function checkGift(repo, commit, io = {}) {
   // A tag points to a commit and has a hash and words of its own.
   if (git(repo, ['cat-file', '-t', commit]).toString('utf8').trim() !== 'commit') stop('that is the hash of something else than a commit', 'Name the hash of the commit itself.');
   const chain = chainOf(repo, ours, commit);
-  const { waits, missing, unread } = lookForAddresses(repo, chain);
+  const { waits, missing, unread, old } = await lookThrough(repo, chain, io.modules);
   if (missing && !waits.size) stop('not all of it is in this clone', 'Fetch it again into a whole clone. Nothing was checked.');
 
   // Nothing is said before it is clear whether the gift waits: then nobody is told to ask the giver for anything. The second of two
@@ -212,15 +211,18 @@ export async function checkGift(repo, commit, io = {}) {
   };
   // Whatever is met when a commit's words are put before the reader counts as well. So the two can't disagree.
   const shows = (one) => { if (!waits.has(one)) waits.set(one, new Set([`${SHOWS} in its own words`])); };
-  let inFile = false, failed = null, end = { code: 1, refused: 0, old: 0 };
+  let inFile = false, failed = null, end = { code: 1, refused: 0 };
   // Everything else is looked at all the same, as far as it can be.
   try { end = await checkChain(repo, commit, ours, chain, { say, sayError, address: () => { inFile = true; }, shows, modules: io.modules }); } catch (e) { failed = e; }
 
   const waiting = waits.size > 0 || inFile;
-  if (waiting && failed) sayError(failed);
+  // Nobody knows what stands in something that nobody reads, so nobody writes to the giver about it.
+  const silent = waiting || unread.size > 0 || old > 0;
+  if (silent && failed) sayError(failed);
   for (const [one, all] of waits) for (const how of all) write(`WRONG  commit ${one.slice(0, 12)} ${how}\n       ${HOLD}\n`);
-  if (waiting && missing) write('WRONG  not all of it is in this clone, so more may be wrong in it\n');
-  for (const [text, advice] of said) write(`${text}${waiting ? '' : advice}\n`);
+  for (const [name, kinds] of [...unread].slice(0, MOST_STATES)) write(`WRONG  ${showPath(name)} holds something besides what shows or plays it: ${kinds.slice(0, 3).join('; ')}\n       This file carries more than the picture, the sound or the model. Save it again without metadata.\n`);
+  if (silent && missing) write('WRONG  not all of it is in this clone, so more may be wrong in it\n');
+  for (const [text, advice] of said) write(`${text}${silent ? '' : advice}\n`);
   // The last line is the one that people read, so it says what counts most.
   if (waiting) {
     const sure = [...waits.values()].filter((all) => [...all].some((how) => how.startsWith(SHOWS))).length, may = waits.size - sure;
@@ -228,16 +230,12 @@ export async function checkGift(repo, commit, io = {}) {
     write(`WRONG  Don't merge this gift, however well its files are\n       The gift waits: ${who} something like a mail address. It is not merged, and no commit of ours takes its place.\n`);
     return 3;
   }
+  if (silent) {
+    const why = [unread.size && `${unread.size} of its files ${unread.size === 1 ? 'holds' : 'hold'} something that nobody reads`, old && `${old} ${old === 1 ? 'stands' : 'stand'} only in an earlier commit`].filter(Boolean).join(', and ');
+    write(`WRONG  Don't merge this gift, however well its files are\n       Nobody writes to the giver, no comment and no review: ${why}. A mail address may stand there. No commit of ours takes its place.\n`);
+    return 3;
+  }
   if (failed) throw failed;
-  if (unread) {
-    write(`WRONG  Don't merge this gift, however well its files are\n       ${unread} of the files in its commits were not looked through for a mail address, or not to their end: they are too large or too many. Ask for a single commit with the files of docs/entry.md.\n`);
-    return end.code || 1;
-  }
-  // The search is a net. What only an earlier commit holds was read by no check of its kind, so it never passes, whatever the net says.
-  if (end.old) {
-    write(`WRONG  Don't merge this gift, however well its files are\n       ${end.old} of its files stand only in an earlier commit: nobody checked them, and they would stay in our history. Ask for a single commit with the files of docs/entry.md.\n`);
-    return end.code || 1;
-  }
   if (!end.refused) return end.code;
   write(`WRONG  Don't merge this gift, however well its files are\n       ${end.refused} of its commits can't come into our history, see above. Ask for a single commit, made with Git or on GitHub.\n`);
   return end.code || 1;
@@ -271,12 +269,9 @@ async function checkChain(repo, commit, ours, chain, { say, sayError, address, s
   if (ask('ls-tree', '--name-only', ours, '--', `things/${id}`)) stop(`things/${id} is there already`, 'A new thing needs a name of its own. A wanted change of an old one is read by hand.');
   const names = [...listEntryFiles(repo, commit, id, git)];
   if (names.length === 0 || names.length > MOST_FILES) stop(`things/${id} has ${names.length} files`, `1 to ${MOST_FILES} are taken, with the preview and entry.json.`);
-  const checkedToo = new Set();
   for (const name of names) {
     if (!FILE.test(name)) stop(`${showPath(name)}: that is not a name we take`, 'Use a to z, digits, - and _, up to 40 signs, then the ending.');
-    const blob = ask('rev-parse', `${commit}:things/${id}/${name}`);
-    checkedToo.add(blob);
-    states.delete(`${blob} ${name}`);
+    states.delete(`${ask('rev-parse', `${commit}:things/${id}/${name}`)} ${name}`);
   }
   let bytes = 0;
   for (const name of names) bytes += Number(ask('cat-file', '-s', `${commit}:things/${id}/${name}`));
@@ -288,7 +283,7 @@ async function checkChain(repo, commit, ours, chain, { say, sayError, address, s
     fs.mkdirSync(folder, { recursive: true });
     for (const name of names) fs.writeFileSync(path.join(folder, name), git(repo, ['cat-file', 'blob', `${commit}:things/${id}/${name}`]), { flag: 'wx' });
     say(`things/${id} at ${commit}, read by the check of ${ours}`);
-    say('LOOK  a picture or a sound is looked through for a mail address only where words usually stand\n       One that is drawn, spoken or packed is not found. Look at them and listen yourself.');
+    say('LOOK  a picture or a sound may still show or say a mail address\n       No check sees that. Look at them and listen yourself.');
     // A commit's words come into our history with it, and people and agents read them there.
     for (const [one] of chain) {
       try {
@@ -300,8 +295,6 @@ async function checkChain(repo, commit, ours, chain, { say, sayError, address, s
         sayError(e);
       }
     }
-    // An entry.json is words alone, and all of them were read. Nothing else may have been there before, but under another name.
-    const old = [...states].filter((state) => !state.endsWith(' entry.json') && !checkedToo.has(state.split(' ')[0])).length;
     for (const state of [...states].slice(0, MOST_STATES)) {
       say(`LOOK  ${showPath(state.split(' ').slice(1).join(' '))}: an earlier commit of the gift holds it in another state, which nobody checked\n       It would stay in our history.`, ' Ask for a single commit.');
     }
@@ -309,7 +302,7 @@ async function checkChain(repo, commit, ours, chain, { say, sayError, address, s
     let checked = '';
     const code = await check([`things/${id}`], { cwd: place, write: (s) => { checked += s; }, address, modules });
     say(checked.trimEnd());
-    return { code, refused: refused.size, old };
+    return { code, refused: refused.size };
   } finally {
     fs.rmSync(place, { recursive: true, force: true });
   }
