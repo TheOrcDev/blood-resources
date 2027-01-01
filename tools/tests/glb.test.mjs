@@ -139,6 +139,14 @@ test('the look at normals is a hint: more of them than it reads, in parts that n
   const f = () => ({ ...far }), more = 'have no length or a wrong one. It has more, which were not looked at';
   // No part of the file behind them: all are zero, and each counts.
   assert.deepEqual(says(zeros(3)), ['3 of its 3 normals have no length or a wrong one']);
+  // Good ones all, and still it says that it has not seen them all.
+  const fine = Buffer.alloc(4); fine.writeFloatLE(1); fine.copy(bin, 36);
+  assert.deepEqual(says(f(), f(), f()), []); assert.deepEqual(says(f(), f(), f(), zeros(100_001)), ['only 900000 of its normals were looked at, and it has more']);
+  bin.writeFloatLE(0, 36);
+  const pairs = { ...far, type: 'VEC2', min: undefined, max: undefined };
+  assert.deepEqual(says(pairs), ['some of its normals are not written as three numbers each']);
+  assert.deepEqual(says(f(), f(), f(), f(), pairs, zeros(1)), ['3 of the 900000 normals looked at have no length or a wrong one. It has more, which were not looked at', 'some of its normals are not written as three numbers each']);
+  assert.deepEqual(says(zeros(3), pairs), ['3 of its 3 normals have no length or a wrong one', 'some of its normals are not written as three numbers each']);
   assert.deepEqual(says(f(), f(), f()), ['3 of its 900000 normals have no length or a wrong one']);
   assert.deepEqual(says(f(), f(), f(), f()), [`3 of the 900000 normals looked at ${more}`]);
   assert.deepEqual(says(f(), f(), f(), zeros(100_000)), ['100003 of its 1000000 normals have no length or a wrong one']);

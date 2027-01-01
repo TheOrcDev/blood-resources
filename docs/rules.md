@@ -25,6 +25,8 @@ Welcome, and always marked. In many places nobody owns what an AI made alone. A 
 ## Read, approved, merged, listed
 Every gift is read first. Then it waits until the owner of this repo has approved it on GitHub themselves, and only then it is merged. Our own things go through the same reading.
 
+Every commit has to show GitHub's hidden address. A gift with a commit that shows another mail address waits. We don't merge it and make no commit of our own from it. How to hide yours stands in [CONTRIBUTING.md](../CONTRIBUTING.md).
+
 Merged is not listed. A merged pull request puts your files into this repo. The page shows a thing only after two readers have looked at exactly those files. The readers are two AI models of different makers, and a maintainer decides where they aren't sure. They look for broken and hidden things. They can't prove who made a thing. If a file changes, it is read again.
 
 Everything is shared as it is, without any warranty. Being listed isn't a legal check: look yourself at what you put into your game.

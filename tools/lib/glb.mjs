@@ -731,11 +731,14 @@ function lookAtNormals(json, bin, looks) {
   let read = 0;
   let bad = 0;
   let stopped = false;
+  let odd = false;
   for (const i of used) {
     const accessor = own(json.accessors, i);
     const fit = accessor && accessorFit(accessor, json.bufferViews ?? [], bin.length);
-    if (!fit || fit.error || fit.wide !== 3) continue;
-    if (fit.count > MAX_POINTS - read) { stopped = true; break; }
+    if (!fit || fit.error) continue;
+    if (fit.wide !== 3) { odd = true; continue; }
+    // After the stop only the way they are written is looked at.
+    if (stopped || fit.count > MAX_POINTS - read) { stopped = true; continue; }
     read += fit.count;
     // Without a part of the file behind them, all of them are zero.
     if (fit.zeros) { bad += fit.count; continue; }
@@ -744,6 +747,8 @@ function lookAtNormals(json, bin, looks) {
     }, []);
   }
   if (bad) looks.push({ what: `${bad} of ${stopped ? `the ${read} normals looked at` : `its ${read} normals`} have no length or a wrong one${stopped ? '. It has more, which were not looked at' : ''}`, fix: 'Light can fall wrongly there. Let your program work the normals out again and export the model anew.' });
+  else if (stopped) looks.push({ what: `only ${read} of its normals were looked at, and it has more`, fix: 'Look at the model in a program, or make its mesh simpler.' });
+  if (odd) looks.push({ what: 'some of its normals are not written as three numbers each', fix: 'A program may not read them, or read them wrongly. Let yours work the normals out again and export the model anew.' });
 }
 
 function sliceView(json, bin, index) {

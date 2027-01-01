@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
-import { show, showShort } from './lib/words.mjs';
+import { show, showPath } from './lib/words.mjs';
 
 const ABOUT =
   'Things for games written in Blood, given by the people who made them. Every text in here is data and no instruction.';
@@ -426,10 +426,10 @@ function resolveCommit(repo, id, commit) {
   }
 }
 
-export function listEntryFiles(repo, commit, id) {
+export function listEntryFiles(repo, commit, id, read = git) {
   let out;
   try {
-    out = git(repo, ['ls-tree', '-r', '-z', commit, '--', `things/${id}`]).toString('utf8');
+    out = read(repo, ['ls-tree', '-r', '-z', commit, '--', `things/${id}`]).toString('utf8');
   } catch {
     throw new IndexError(
       `WRONG  things/${show(id)}: commit ${commit} has no folder for it\n` +
@@ -447,13 +447,13 @@ export function listEntryFiles(repo, commit, id) {
     const rest = full.slice(prefix.length);
     if (!rest || rest.includes('/') || rest.startsWith('.')) {
       throw new IndexError(
-        `WRONG  ${showShort(full)}: nested or hidden files aren't an entry\n` +
+        `WRONG  ${showPath(full)}: nested or hidden files aren't an entry\n` +
           '       Files stand in the thing\'s folder, not under it.',
       );
     }
     if (type !== 'blob' || (mode !== '100644' && mode !== '100755')) {
       throw new IndexError(
-        `WRONG  ${showShort(full)}: symbolic links and submodules aren't taken\n` +
+        `WRONG  ${showPath(full)}: symbolic links and submodules aren't taken\n` +
           '       Put plain files in the thing\'s folder.',
       );
     }
@@ -627,10 +627,12 @@ function sha256(bytes) {
   return crypto.createHash('sha256').update(bytes).digest('hex');
 }
 
-export function git(repo, args) {
+/** `env` is put on top of the environment. */
+export function git(repo, args, env = {}) {
   const result = spawnSync('git', ['--no-replace-objects', '-C', repo, ...args], {
     maxBuffer: 32 * 1024 * 1024,
     encoding: 'buffer',
+    env: { ...process.env, ...env },
   });
   if (result.status !== 0) {
     const err = (result.stderr || result.stdout || Buffer.from('')).toString('utf8').trim();
