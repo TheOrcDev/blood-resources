@@ -1,0 +1,13 @@
+{
+  "name": "Open spell book",
+  "kind": "model",
+  "what": "An old spell book, lying open, three metres wide in the file. Drawn in it: a plant, a flask and two dials of rings and strokes. Its writing is no real language. Scale it down.",
+  "maker": "TheOrcDev",
+  "as": "OrcDev",
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Shaped by a script that AI agents wrote (Claude, Gemini and Codex), with Bloodshot. No pictures or models by others.",
+  "tags": ["book", "magic", "desk", "wizard"],
+  "files": ["spell_book.glb"],
+  "from": []
+}
