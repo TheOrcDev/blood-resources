@@ -154,6 +154,7 @@ function parseGlb(bytes) {
     if (kind === JSON_TYPE) {
       if (jsonChunk) problems.push(problem('there is more than one description in it', 'Export one .glb with a single JSON part.'));
       else jsonChunk = body;
+      if (chunkCount > 1) problems.push(problem('its description is not its first part', 'Export the model as glTF binary (.glb) 2.0.'));
     } else if (kind === BIN_TYPE) {
       bins += 1;
       if (bins > 1) problems.push(problem('there is more than one binary part', 'Export one .glb with a single BIN part.'));

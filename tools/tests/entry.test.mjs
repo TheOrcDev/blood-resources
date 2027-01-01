@@ -753,6 +753,14 @@ test('a mail address in an entry or in the words of a file is refused and shown 
   // The name of the folder itself.
   for (const id of [REAL, `a-${REAL}`]) { const at = mkdtempSync(join(tmpdir(), 'named-')); try { const dir = join(at, 'things', id); mkdirSync(dir, { recursive: true }); for (const [name, content] of Object.entries(modelFiles({ name: 'x'.repeat(50) }))) writeFileSync(join(dir, name), content); for (let i = 0; i < 210; i++) writeFileSync(join(dir, `.x${i}`), ''); assert.ok(hasWhat((await read(dir)).problems, 'and more')); for (const how of [[dir], [dir, '--json'], [], ['--json'], ['--clean'], [`${dir}-none`], [`${dir}-none`, '--clean']]) { const { code, out } = await capture(how, at); assert.ok(code > 0); assert.doesNotMatch(out, shown, how.join(' ')); } } finally { rmSync(at, { recursive: true, force: true }); } }
   assert.doesNotMatch((await capture([`--${REAL}`], '/')).out, shown);
+  // A cleaned file that can't be written: the system names its whole path, and we don't.
+  for (const more of [[], ['--json']]) { const at = mkdtempSync(join(tmpdir(), 'unwritten-')); try {
+    const dir = join(at, 'things', REAL); mkdirSync(dir, { recursive: true }); for (const [name, content] of Object.entries(modelFiles())) writeFileSync(join(dir, name), content);
+    const glb = { ...okModule(), clean() { rmSync(join(dir, 'boulder.glb')); mkdirSync(join(dir, 'boulder.glb')); return { bytes: Buffer.from('new'), removed: [], left: [] }; } };
+    let out = ''; const code = await main([dir, '--clean', ...more], { cwd: '/', write: (s) => { out += s; }, modules: { ...STUBS, 'glb.mjs': glb } }); assert.equal(code, 2); assert.match(out, /could not be written/); assert.doesNotMatch(out, shown);
+  } finally { rmSync(at, { recursive: true, force: true }); } }
+  // Files that nobody names, beside an entry that can't be read.
+  for (const [files, name = 'other.glb'] of [[{ 'entry.json': '{' }], [{}], [{ 'entry.json': JSON.stringify(goodEntry()) }], [{ 'entry.json': JSON.stringify(goodEntry({ files: ['Other One.glb'] })) }, 'Other One.glb'], [{}, 'preview.jpg']]) await withFolder({ ...files, [name]: Buffer.concat([Buffer.from([0, 255]), Buffer.from(REAL)]) }, async (dir) => quiet(await read(dir, { modules: STUBS })));
   // What lies beside the folders in things/.
   const at = mkdtempSync(join(tmpdir(), 'strays-')); try { mkdirSync(join(at, 'things', 'a-thing'), { recursive: true }); writeFileSync(join(at, 'things', REAL), 'x'); const { code, out } = await capture([], at); assert.equal(code, 1); assert.doesNotMatch(out, shown); } finally { rmSync(at, { recursive: true, force: true }); }
 });

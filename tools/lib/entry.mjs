@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve, sep } from 'node:path';
-import { addressInBytes, addressInJson, twice } from './json.mjs';
-import { addressesIn, hasLink, hidden, showPath, showWords, signs } from './words.mjs';
+import { addressInJson, twice } from './json.mjs';
+import { addressInFile } from './parts.mjs';
+import { addressesIn, hasLink, hidden, pointed, showPath, showWords, signs } from './words.mjs';
 
 const FIELDS = ['name', 'kind', 'what', 'maker', 'licence', 'ai', 'how', 'tags', 'files', 'from'];
 const OPTIONAL_FIELDS = ['as'];
@@ -579,10 +580,11 @@ async function lookFile(disk, role, kind, opts, filesOut, problems, looks, unche
   const facts = result.facts && typeof result.facts === 'object' && !Array.isArray(result.facts) ? result.facts : {};
   // What a file says of itself is shown to people, and a mail address in it isn't.
   let holds = false;
-  const say = (words) => { if (addressesIn(String(words)).length) holds = true; return showWords(words); };
+  const only = ext === '.glb' ? pointed : undefined;
+  const say = (words) => { if (addressesIn(only ? only(String(words)) : String(words)).length) holds = true; return showWords(words, only); };
   for (const [k, v] of Object.entries(facts)) {
     if (k === 'name' || k === 'bytes' || k === 'sha256') continue;
-    if (addressInJson(JSON.stringify(v) ?? '')) holds = true;
+    if (addressInJson(JSON.stringify(v) ?? '', only)) holds = true;
     else rec[k] = v;
   }
   // A file can be wrong in a hundred thousand places. The first ones say enough.
@@ -600,9 +602,8 @@ async function lookFile(disk, role, kind, opts, filesOut, problems, looks, unche
       fix: look.fix,
     });
   }
-  // Words that the check doesn't show, such as the program that made a model. In a file that is refused they may stand anywhere.
-  if (ext === '.glb' && bytes.length > 20 && addressInJson(bytes.subarray(20, 20 + Math.min(bytes.readUInt32LE(12), MAX_JSON)))) holds = true;
-  if (!holds && wrong.length && addressInBytes(bytes)) holds = true;
+  // And words that the check doesn't show, such as the program that made a model.
+  if (!holds && addressInFile(bytes)) holds = true;
   if (holds) address(disk.where, 'the file says something like a mail address');
   if (role === 'thing') filesOut.push(rec);
 }
@@ -682,6 +683,7 @@ async function readAll(folder, opts) {
     }
   }
 
+  const looked = new Set([jsonName]);
   let entry = null;
   const jsonWhere = jsonDisk ? jsonDisk.where : slash(shown, jsonName);
   if (!jsonDisk) {
@@ -755,9 +757,11 @@ async function readAll(folder, opts) {
         for (const name of wanted) {
           const f = onDisk.get(name);
           if (!f) continue;
+          looked.add(f.name);
           await lookFile(f, 'thing', entry.kind, opts, files, problems, looks, unchecked, address);
         }
         for (const f of previewDisks) {
+          looked.add(f.name);
           await lookFile(f, 'preview', entry.kind, opts, files, problems, looks, unchecked, address);
         }
       }
@@ -766,6 +770,15 @@ async function readAll(folder, opts) {
     }
   }
 
+  // Whatever no check has read above, such as a file that "files" doesn't name. It is refused, and may hold an address all the same.
+  if (total <= MAX_BYTES) {
+    for (const f of disk.names.slice(0, 200)) {
+      if (looked.has(f.name)) continue;
+      let bytes = null;
+      try { bytes = readFileSync(f.path); } catch { continue; }
+      if (addressInFile(bytes)) address(f.where, 'the file says something like a mail address');
+    }
+  }
   return result;
 }
 
@@ -834,7 +847,15 @@ async function cleanOne(disk, opts, reports) {
     Buffer.isBuffer(next) && Buffer.isBuffer(bytes)
       ? next.equals(bytes)
       : Buffer.from(next).equals(Buffer.from(bytes));
-  if (!same) writeFileSync(disk.path, next);
+  if (!same) {
+    try {
+      writeFileSync(disk.path, next);
+    } catch {
+      // What the system says about it holds the whole path, so it isn't handed on.
+      reports.push({ where: disk.where, unchecked: true, failed: 'the cleaned file could not be written', removed: [], left: [] });
+      return;
+    }
+  }
   reports.push({ where: disk.where, removed, left, wrote: !same });
 }
 

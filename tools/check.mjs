@@ -129,12 +129,15 @@ export async function main(argv = process.argv.slice(2), io = {}) {
   }
 
   for (const folder of folders) {
+    const failed = [];
     if (parsed.doClean) {
-      const reports = await clean(folder, { cwd });
+      const reports = await clean(folder, { cwd, modules: io.modules });
+      failed.push(...reports.filter((r) => r.failed));
       if (!parsed.json) printClean(write, reports);
       if (reports.some((r) => r.unchecked)) code = 2;
     }
-    const result = await read(folder, { cwd });
+    const result = await read(folder, { cwd, modules: io.modules });
+    for (const r of failed) result.problems.push({ where: r.where, what: r.failed, fix: 'Look whether the file may be changed, and run it again.' });
     results.push(result);
     // The gift check has to know it: such a gift waits.
     if (result.address) io.address?.();
@@ -156,5 +159,11 @@ export async function main(argv = process.argv.slice(2), io = {}) {
 }
 
 if (isMain()) {
-  process.exitCode = await main();
+  try {
+    process.exitCode = await main();
+  } catch (err) {
+    // Nothing was decided. What the system says may hold the path of a file.
+    console.error(`STOPPED  ${showWords(err?.message ?? String(err))}`);
+    process.exitCode = 2;
+  }
 }

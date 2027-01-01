@@ -36,24 +36,18 @@ export function readings(bytes) {
   return all;
 }
 
-/** Whether the bytes of a picture, a sound or a model hold something that can only be a mail address. Looser than that, chance would find one in them. */
-export function addressInBytes(bytes) {
-  const plain = /[a-z0-9._%+-]{2,64}@(?:[a-z0-9-]{1,63}\.)+[a-z]{2,24}/gi;
-  return [bytes.toString('latin1'), ...(bytes.includes(0) ? readings(bytes).slice(1) : [])].some((text) => (text.match(plain) ?? []).some((one) => addressesIn(one).length > 0));
-}
-
 /**
  * Whether anything that somebody wrote in `text` is something like a mail address: each word of it as a program reads it, with its
  * escapes taken out. Names of fields count, and so does a field that stands there twice, of which JSON.parse gives only the last one.
- * It may be broken JSON: then what stands outside of the quotes counts as well. `text` may be the bytes of a file.
+ * It may be broken JSON: then what stands outside of the quotes counts as well. `text` may be the bytes of a file. `only` may take away what is none there.
  */
-export function addressInJson(text) {
-  if (typeof text !== 'string') return readings(text).some(addressInJson);
+export function addressInJson(text, only = (words) => words) {
+  if (typeof text !== 'string') return readings(text).some((one) => addressInJson(one, only));
   const all = text;
   // One without an end goes on to the last sign, so that nobody begins again at each quote in it.
   const word = /"[^"\\]*(?:\\[^][^"\\]*)*(?:"|\\?$)/g;
   const holds = (one) => {
-    const words = plainAt(one);
+    const words = only(plainAt(one));
     // The page of somebody at some hosts is https://host/@name, and Flickr's accounts are numbers with an @N in them. Neither is an address.
     const plain = /^https:\/\//i.test(words) ? words.replace(/\/@(?=[^\s@])/g, '/').replace(/^(https:\/\/(?:www\.)?flickr\.com\/(?:photos|people)\/\d{5,12})@(?=N\d\d(?:[/?#]|$))/i, '$1') : words;
     return addressesIn(plain).length > 0;
