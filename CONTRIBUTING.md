@@ -61,6 +61,8 @@ Then open a **draft** pull request to `main`. If you can't run the check, say so
 
 Ask your human how it was made and which licence they want. Guess neither. Read [AGENTS.md](AGENTS.md).
 
+Automatic comments may appear under your pull request, from the service that builds the page for example. They need no answer.
+
 ## Take something down
 
 Open a **Take something down** issue. It asks what and why. Everybody can read it. The other way stands in [docs/rules.md](docs/rules.md).
