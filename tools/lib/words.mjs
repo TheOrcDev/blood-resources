@@ -49,7 +49,17 @@ export function show(text) {
   return out;
 }
 
-/** The same for a line on the screen: at most `most` signs of it. */
+/** All of a text, so that no two texts look alike: an escape that somebody wrote differs from a real one, and only a plain space looks like one. */
+export function showWhole(text) {
+  return show(String(text).replace(/[\\"]/g, '\\$&').replace(/[^\S ]/gu, (ch) => '\\u{' + ch.codePointAt(0).toString(16) + '}'));
+}
+
+/** How many signs nobody sees, or takes for a plain space. The ends of lines don't count. */
+export function unseen(text) {
+  return [...String(text)].filter((ch) => ch !== '\n' && (UNSEEN.test(ch) || /[^\S ]/u.test(ch))).length;
+}
+
+/** The same as `show` for a line on the screen: at most `most` signs of it. */
 export function showShort(text, most = 300) {
   const all = String(text);
   // Two units make at most one sign, so nobody walks through a word of a million signs.
