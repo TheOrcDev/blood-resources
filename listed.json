@@ -134,9 +134,9 @@
       }
     },
     "slipstream-lock": {
-      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "commit": "e40c65df4ccace5a1b3ac9bda9661dcf0b2c02ba",
       "files": {
-        "entry.json": "62f60cf58efcaac61ff6afb2f5497cb9cd83892f2660c1fbd4959ac4aca84a8f",
+        "entry.json": "df691e19a27b389e16c90a1e8ec8cdb79b0b2044ecd21e604ff897f6da920536",
         "lock.glb": "7d10f5ca6d50725964463be86ee66c7b21d9dcd03b6205466d158702d3cba5af",
         "preview.jpg": "c4095c9c6ee9cb8bd4c3bacb4476fae6d22869327580dab0ffbc40cfd52cb5df"
       }
@@ -230,11 +230,11 @@
       }
     },
     "sun-court-arch": {
-      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "commit": "e40c65df4ccace5a1b3ac9bda9661dcf0b2c02ba",
       "files": {
         "arch.glb": "a4fc964a269f2c71f2545b554dcee585870d4fdcd9aab03fa0c6b324c468ce02",
-        "entry.json": "889d0a7acc3eaf29bb99274fab9d2bb05849cc0ee157178a7426bdbf10558369",
-        "preview.jpg": "d0b447a61031778be5f4f11506645d9d1965dfee9c55d3280368368183174df8"
+        "entry.json": "8748bd2373a5345c90729153d796d4bf940389c529454d60dfffd78407de2b3f",
+        "preview.jpg": "5aa308e1cc0e86019975406e657b90319d9eda2c694de3516803e850cc3d8198"
       }
     },
     "sun-court-brazier": {
@@ -254,27 +254,27 @@
       }
     },
     "sun-court-dhow": {
-      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "commit": "e40c65df4ccace5a1b3ac9bda9661dcf0b2c02ba",
       "files": {
         "dhow.glb": "c84e4839df0c4110edf56514dc25c91f021171782981cdba7adada2120a2702b",
         "entry.json": "e6f0a445b8a4e0466734a9b0ae314a715f710f04e3e012f3efd1d22abdfcd7e1",
-        "preview.jpg": "2b1822ea2c6fa998f9b4368d53e6ffc152786086ae12c86031ae78a9f084ccba"
+        "preview.jpg": "fefb0cdb030f263cce29facba382a89cf6160019b8a018129d57cce07930ce26"
       }
     },
     "sun-court-frond": {
-      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "commit": "e40c65df4ccace5a1b3ac9bda9661dcf0b2c02ba",
       "files": {
         "entry.json": "b5822565b20ed0fab7f298ee81c31ef39e1e2348f8c04acd1217f860003d672e",
         "frond.glb": "4178093ea71b78391ba5755dc59cc9d1e66fc3cd3fc0faab4bc44336246e6160",
-        "preview.jpg": "b4d9c0cc9244bd43144de0dcecab4d7fa99dafc96d6a127d5c2f25237416c199"
+        "preview.jpg": "a5a56affbb86ed55705af04773cf429dbe99b9c5fc7b0e7d7598715acb9d143b"
       }
     },
     "sun-court-isle": {
-      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "commit": "e40c65df4ccace5a1b3ac9bda9661dcf0b2c02ba",
       "files": {
-        "entry.json": "41d17a7f17f23ba3155880973de7c4bae0eb79551d83c8405e07966c73ad5310",
+        "entry.json": "12732ca093ead9866fc9f0ab9a07ca0479570be94b307fd955c051ffcb6e2206",
         "isle.glb": "f4f3c6551b8c94532dfdbbb43778fd66b9081dc3d22d8cc31d52f076b77ec0fa",
-        "preview.jpg": "b00c10a10c3b617df67ab83b53f7e318f9d848bdc73d9605b9bf7317703178d6"
+        "preview.jpg": "6fc2d12fb72daa96f9e1abd281529046e4c89e398437f1c8cc0bfa270cc67232"
       }
     },
     "sun-court-music": {
@@ -285,35 +285,43 @@
       }
     },
     "sun-court-pad": {
-      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "commit": "e40c65df4ccace5a1b3ac9bda9661dcf0b2c02ba",
       "files": {
         "entry.json": "0cc646856ff319924bc35df2056741c38edbbf298721eb4e79482b6871849bb4",
         "pad.glb": "4a4a9f9d42a1d111c0c4a9f3b06bd4cf956c9602b4338c81d0a27127fa84552f",
-        "preview.jpg": "13e7518ce6995726e532684df37430b1cc56ead677cede0e764570b6d13a8531"
+        "preview.jpg": "a3911a3521933f1de7bbe3d795cc481d7e7bc70f70a28cf9f18a814cd5a59769"
       }
     },
     "sun-court-ruin": {
-      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "commit": "e40c65df4ccace5a1b3ac9bda9661dcf0b2c02ba",
       "files": {
-        "entry.json": "28ee58d706a8fcb41a508214191b35257709d6087f73b11655f12ee2a1606537",
-        "preview.jpg": "29c551cc2e690d311d7d8047cb6c141f34c923d7acfab9c7f937088ecea7e941",
+        "entry.json": "ec067cd74c8e2e0be85496aef8a005b9cedad641957eb453f269342a2eea09f1",
+        "preview.jpg": "af3a8c57b1725b6cfc9497b71e3a62bb62e3875f77c6c5122d54bca1c14831d6",
         "ruin.glb": "646a8cacb77e50a2d6fb04f477061a59eca6700b38a1b42c17e22c91ad66dcc8"
       }
     },
     "sun-court-stack": {
-      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "commit": "e40c65df4ccace5a1b3ac9bda9661dcf0b2c02ba",
       "files": {
-        "entry.json": "82196c6ef72f52ac1ccfd00f2bafb8de6b51410e8e59f3297879fcb06883841b",
-        "preview.jpg": "19ce279310d58dbaf9147d1d1e2a2596b512d81b470882382e779a3e765a98a7",
+        "entry.json": "627b3216e1f40aae400843bedc5257b40e2d0a1153bfed583962ad793d1a72ba",
+        "preview.jpg": "3916ec7545bb9beaab7a944b523f4b27371c93651162e1fd82554d7e81a48285",
         "stack.glb": "306178feee5b2408199fd4c2b285e5fcaa0b129a18794926b1ce21a918c5d78e"
       }
     },
     "sun-court-trunk": {
-      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "commit": "e40c65df4ccace5a1b3ac9bda9661dcf0b2c02ba",
       "files": {
         "entry.json": "3705cdc2f0bbef512369bb97f4e05a248ec1764f234885866a6cf21e7823baea",
-        "preview.jpg": "06ff9fc089f80ab9dff88f6c040813f33d13fa6d4a577901d3eba578d4d5cf72",
+        "preview.jpg": "d109c2ea70a9090c095ed2efa1a36074083ec670287a6b1a9ba1d8289943d214",
         "trunk.glb": "6c9f6238f3dd75b998da2c9a153d939416203eba4f6b0322f5ae74e4cbba52a8"
+      }
+    },
+    "table-cauldron": {
+      "commit": "e40c65df4ccace5a1b3ac9bda9661dcf0b2c02ba",
+      "files": {
+        "cauldron.glb": "42efc18502fc6a99a07146338eb70d2529d9f1bf041300b77b0758f51185b0ba",
+        "entry.json": "85f47fcf661c16526b857ce7ece5c31138b66092ad4f32a27764d595c5ae9984",
+        "preview.jpg": "4f05c3ffc33695e2cf2f22291f2718957657594e4f4e1b986c26585f2182b56d"
       }
     },
     "tree-stump": {
@@ -323,6 +331,14 @@
         "preview.jpg": "74fd79ad3b14961d776631b7fcd98883c3767f287aaf3e4f11705ffabe70e58a",
         "stump_a.glb": "00bb4899bfba4f2c276d4cf2cb84dade7f7670a2cd668355763ad2f376d60502",
         "stump_a_far.glb": "bce37b693bab148a04d9cece2a33caf5e69682a1387675f77e2179c2d9400ba3"
+      }
+    },
+    "woodland-skull": {
+      "commit": "e40c65df4ccace5a1b3ac9bda9661dcf0b2c02ba",
+      "files": {
+        "entry.json": "f1d9c2bd099548e3b971ef934a7a8add87955051bc8965288f04e8c844ea3ebf",
+        "preview.jpg": "7600cd5f49136832935f2efbb4414310d655ff784fc2f93244979bfef939f41f",
+        "skull.glb": "8b7445e2823bfe766ce88e68a2090b2b302070f29ff6e0903a9d123d38cc49ff"
       }
     }
   },
