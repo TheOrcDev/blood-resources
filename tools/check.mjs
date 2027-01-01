@@ -18,7 +18,7 @@ function parseArgs(argv) {
     if (a === '--json') json = true;
     else if (a === '--clean') doClean = true;
     else if (a.startsWith('-')) {
-      return { error: `unknown flag ${show(a)}` };
+      return { error: `unknown flag ${showPath(a)}` };
     } else paths.push(a);
   }
   return { json, doClean, paths };

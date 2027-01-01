@@ -1,4 +1,5 @@
 // What a commit says about itself before its message: who made it, and whatever else somebody wrote there. All of it comes into our history with a gift.
+import { readings } from './json.mjs';
 import { addressesIn, GITHUB, hiddenLogin, notPlain, signs } from './words.mjs';
 
 const MOST_NAME = 100;
@@ -70,20 +71,25 @@ export function headOf(raw, odd) {
   return { author, committer, other: committer.name !== author.name || committer.mail !== author.mail, more: more.join('\n'), signed: Object.values(signed).reduce((a, b) => a + b, 0) };
 }
 
+/** Whether the header in the raw bytes of a commit is short enough to be read. Else nothing takes it apart. */
+export const headerFits = (raw) => raw.length <= MOST_HEADER || raw.subarray(0, MOST_HEADER + 2).includes('\n\n');
+
 /**
- * Whether anything in the raw bytes of a commit is something like a mail address that isn't GitHub's hidden one. It takes every commit as it
- * comes, also one that is refused for something else. Its makers have to show a hidden address, so any other one counts, whatever it is.
+ * Whether anything in the raw bytes of a commit is something like a mail address that isn't GitHub's hidden one. It takes every commit whose
+ * header fits, also one that is refused for something else. Its makers have to show a hidden address, so any other one counts, whatever it is.
  */
 export function addressInCommit(raw) {
-  const all = raw.toString('utf8').replaceAll('\0', '');
-  const end = all.indexOf('\n\n');
-  const lines = (end < 0 ? all : all.slice(0, end)).split('\n', 100_000);
-  const rest = [end < 0 ? '' : all.slice(end)];
-  for (const line of lines) {
-    const m = /^(?:author|committer) ([^<>]*)<([^<>]*)>[^<>]*$/.exec(line);
-    if (!m) { rest.push(line); continue; }
-    if (m[2] !== GITHUB && !hiddenLogin(m[2])) return true;
-    rest.push(m[1]);
+  const gap = raw.subarray(0, MOST_HEADER + 2).indexOf('\n\n');
+  const end = gap < 0 ? Math.min(raw.length, MOST_HEADER) : gap;
+  const holds = (words) => addressesIn(words).length > 0;
+  const rest = [];
+  for (const line of raw.subarray(0, end).toString('utf8').replaceAll('\0', '').split('\n')) {
+    if (!/^(?:author|committer)(?: |$)/.test(line)) { rest.push(line); continue; }
+    // The address is what stands in the last <..>, as in PERSON. All around it are words.
+    const m = /^([^]*)<([^<>]*)>([^]*)$/.exec(line);
+    if (!m || (m[2] !== GITHUB && !hiddenLogin(m[2]))) return true;
+    rest.push(m[1], m[3]);
   }
-  return rest.some((words) => addressesIn(words).length > 0);
+  // Joined, since a line of the header may go on in the next one.
+  return holds(rest.join('\n')) || readings(raw.subarray(end)).some(holds);
 }

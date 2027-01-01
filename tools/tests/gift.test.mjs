@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { checkGift, messageOf, wordsOf } from '../check-gift.mjs';
-import { headOf } from '../lib/commit.mjs';
+import { addressInCommit, headOf } from '../lib/commit.mjs';
 import { addressesIn } from '../lib/words.mjs';
 
 const at = fs.mkdtempSync(path.join(os.tmpdir(), 'gift-test-')), repo = path.join(at, 'repo');
@@ -150,7 +150,7 @@ test('it says who made a commit, and never an address', () => {
 
 // How people and programs write an address, and how one could be hidden behind a harmless one.
 const WRITTEN = [REAL, `<${REAL}>`, `(${REAL})`, `mailto:${REAL}`, `${REAL}.`, '"someone"@example.com', '"someone"@localhost', '"some one"@example.com', 'someone @ example.com', 'someone@ example.com', 'someone%40example.com', 'someone\uff20example.com', 'someone\ufe6bexample.com', 'someone\\@example.com',
-  ...['[127.0.0.1]', '127.0.0.1', 'localhost', 'example', 'उदाहरण.भारत', '2x.example.com', '4x.example', 'example.png'].map((host) => `someone@${host}`), '木@example.com', `${REAL}-bolt@2x.png`, `${REAL}@users.noreply.github.com`, `${REAL}/x@users.noreply.github.com`, `${HIDDEN}@example.com`, `${HIDDEN}.test`, '1+bolt[bot]@users.noreply.github.com.test', `someone'${GITHUB}`, `<o'${GITHUB}>`, `o'${HIDDEN}`, `a]${HIDDEN}`, `"a" b)${GITHUB}`, `${GITHUB}(a).example.com`, 'x[bot]y[bot]@users.noreply.github.com', 'someone&#64;example.com', 'someone%2540example.com', `${REAL}[bot]@users.noreply.github.com`, '[bot]@users.noreply.github.com', `${REAL}/Editor`, `Dear/${REAL}`, `${GITHUB} ${REAL}`, `${HIDDEN},${REAL}`, 'noreply@example.com', `${'x'.repeat(90)}@example.com`];
+  ...['[127.0.0.1]', '127.0.0.1', 'localhost', 'example', 'उदाहरण.भारत', '2x.example.com', '4x.example', 'example.png', '163.example', '1.2.3.example.com'].map((host) => `someone@${host}`), '木@example.com', `${REAL}-bolt@2x.png`, `${REAL}@users.noreply.github.com`, `${REAL}/x@users.noreply.github.com`, `${HIDDEN}@example.com`, `${HIDDEN}.test`, '1+bolt[bot]@users.noreply.github.com.test', `someone'${GITHUB}`, `<o'${GITHUB}>`, `o'${HIDDEN}`, `a]${HIDDEN}`, `"a" b)${GITHUB}`, `${GITHUB}(a).example.com`, 'x[bot]y[bot]@users.noreply.github.com', 'someone&#64;example.com', 'someone&#64example.com', 'someone%40 example.com', 'someone&#64; example.com', 'someone\\x40example.com', 'someone%2540example.com', `${REAL}[bot]@users.noreply.github.com`, '[bot]@users.noreply.github.com', `${REAL}/Editor`, `Dear/${REAL}`, `${GITHUB} ${REAL}`, `${HIDDEN},${REAL}`, 'noreply@example.com', `${'x'.repeat(90)}@example.com`];
 const HARMLESS = ['a door @ home', '@someone', 'thanks, @someone.', HIDDEN, GITHUB, `<${GITHUB}>`, '1+bolt[bot]@users.noreply.github.com', 'Co-authored-by: bolt[bot] <49+bolt[bot]@users.noreply.github.com>', 'bolt@2x.png', '100% 40 x'];
 
 test('an address is in no output, wherever it stands and however it is written', () => {
@@ -167,6 +167,29 @@ test('an address is in no output, wherever it stands and however it is written',
     assert.ok(!all.includes('@'), all); assert.equal(all.split(words.replaceAll('@', '\\u{40}')).length, 4, all);
   }
   assert.throws(() => wordsOf(made({ says: REAL })), /The gift waits: it is not merged/);
+});
+
+test('a number behind an @ is no address, so that nobody has to wait for it', () => {
+  for (const words of ['Recorded @ 44.1 kHz with a phone', 'Mixed down @1.5x speed', 'for the jam @ 20:30, in one evening', 'Shot at f/2.8 @ 1/60 s.', 'with three@0.170.0', 'three@0.170.0.', 'phone@ 44.1 kHz', 'bolt@2x']) assert.deepEqual(addressesIn(words), [], words);
+  for (const words of [...['1.2.3.4', '163.example', ' 163.example', '1.5x.example', `2x ${REAL}`, `2x@example.com`].map((host) => `someone@${host}`), `@1.5x ${REAL}`]) assert.ok(addressesIn(words).length, words);
+});
+
+test('what is looked for and what is shown of a commit never disagree', async () => {
+  const tree = git('rev-parse', `${gift(one)}^{tree}`), ok = `Some <${HIDDEN}> 1700000000 +0000`, L = (a, c = ok, more = '', says = 'Bolt') => spawnSync('git', ['-C', repo, 'hash-object', '-t', 'commit', '-w', '--literally', '--stdin'], { input: `tree ${tree}\nparent ${ours}\nauthor ${a}\ncommitter ${c}\n${more}\n${says}\n` }).stdout.toString().trim();
+  const odd = ['Some <x <someone> 1700000000 +0000', 'Some >x <someone> 1700000000 +0000', 'Some <x <bolt@2x.png> 1700000000 +0000', `Some <${HIDDEN}> ${REAL} 1700000000 +0000`, `Some <${HIDDEN}> <${REAL}> 1700000000 +0000`, `Some <${REAL}> <${HIDDEN}> 1700000000 +0000`, 'Some <> 1700000000 +0000', 'Some'];
+  for (const line of odd) { waits(await run(L(line)), /in its own words/, line); waits(await run(L(ok, line)), /in its own words/, line); waits(await run(L(ok, ok, `author ${line}\n`)), /in its own words/, line); }
+  for (const more of ['x-note someone@\n example.com\n', 'x-note someone\n @example.com\n', `author Else <${HIDDEN}> ${REAL}\n`, `mergetag object ${ours}\n type commit\n tag x\n tagger A <${REAL}> 1 +0000\n \n hi\n`]) waits(await run(L(ok, ok, more)), /in its own words/, more);
+  // A word, a number and a hidden one around them are none.
+  for (const [a, more] of [[ok, 'x-note three@0.170.0\n'], [ok.replace('Some', 'Some <x'), ''], [ok, `author ${ok}\n`]]) { const r = await run(L(a, ok, more)); assert.equal(r.code, 0, r.out); }
+  // Git's own way to name another writing, and a message with two bytes for each sign.
+  const wide = Buffer.concat([Buffer.from(`tree ${tree}\nparent ${ours}\nauthor ${ok}\ncommitter ${ok}\nencoding UTF-16LE\n\n`), Buffer.from('someone\uff20example.com', 'utf16le')]);
+  waits(await run(spawnSync('git', ['-C', repo, 'hash-object', '-t', 'commit', '-w', '--literally', '--stdin'], { input: wide }).stdout.toString().trim()), /in its own words/);
+  // The search by itself, without the net below it.
+  for (const how of [{ at: REAL }, { byAt: REAL }, { name: REAL }, { by: REAL }, { says: REAL }, { more: `x-note ${REAL}\n` }, { more: 'x-note someone@\n example.com\n' }, { more: `author A <${HIDDEN}> ${REAL}\n` }, { more: 'author A\n' }]) assert.equal(addressInCommit(made(how)), true, JSON.stringify(how));
+  assert.equal(addressInCommit(made()), false); assert.equal(addressInCommit(made({ name: 'Dear reader', by: 'GitHub', byAt: GITHUB, more: asHead(PGP), says: 'a door @ home' })), false);
+  // The display is the net below the search.
+  let told = 0; wordsOf(made({ at: REAL }), 'it', () => { told += 1; }); assert.equal(told, 1); wordsOf(made(), 'it', () => { told += 1; }); assert.equal(told, 1);
+  assert.throws(() => wordsOf(made({ says: REAL })), (e) => e.waits === true); assert.throws(() => wordsOf(made({ says: 'a\tb' })), (e) => !e.waits);
 });
 
 test('whatever else stands in a header is shown, each line as it is', () => {
@@ -205,11 +228,13 @@ test('the check puts the maker of each commit before the reader, and a real addr
   assert.match(out, /commit [0-9a-f]{12} was made by "Some One", with the hidden address of the account someone\n/); assert.match(out, /holds more in its header than Git needs: "change-id kkmp"/);
   for (const how of [{ at: REAL }, { byAt: REAL }, { name: REAL }, { name: `Alex ${REAL}/Editor` }, { says: `Bolt\n\nSigned-off-by: S <${REAL}>\n` }, { says: `Bolt\n\n${REAL}` }, { more: `x-note ${REAL}\n` }]) { const r = await run(keep(how)); assert.equal(r.code, 3, r.out); assert.match(r.out, /1 entry, all well\nWRONG {2}1 of its commits shows something like a mail address, .*\n {7}.*The gift waits: it is not merged, and no commit of ours takes its place\.\n$/); assert.ok(!r.out.includes('@')); }
   const long = await run(keep({ says: 'x'.repeat(50_000) })); assert.equal(long.code, 1); assert.match(long.out, /far longer than any we take/); assert.ok(long.out.length < 2000);
+  // Nobody reads so much, so nobody knows whether an address stands in it.
+  for (const how of [{ more: `x-note ${'x '.repeat(30_000)}\n` }, { says: 'x '.repeat(600_000) }]) { const r = await run(keep(how)); assert.equal(r.code, 3); assert.match(r.out, /is longer than anybody reads here, and a mail address may stand in its (?:header|own words)\n/); assert.match(r.out, /1 of its commits may show/); assert.ok(r.out.length < 2000); }
   git('tag', '-a', '-m', 'Dear reader', 'marked', keep()); await assert.rejects(run(git('rev-parse', 'refs/tags/marked')), /something else than a commit/); git('tag', '-d', 'marked');
 });
 
 /** The gift waits: it ends with 3, its last two lines say so, no address is shown, and nobody is told to ask the giver for anything. */
-const waits = (r, why = /./, what = '') => { assert.equal(r.code, 3, `${what}: ${r.out}`); assert.match(r.out, /\nWRONG {2}[^\n]* something like a mail address, see above\. Don't merge this gift[^\n]*\n {7}[^\n]*The gift waits: it is not merged, and no commit of ours takes its place\.\n$/, what); assert.match(r.out, why, what); assert.doesNotMatch(r.out, /[@\uff20\ufe6b]|%40|u0040|#64|example|^ {7}Ask for/m, what); };
+const waits = (r, why = /./, what = '') => { assert.equal(r.code, 3, `${what}: ${r.out}`); assert.match(r.out, /\nWRONG {2}[^\n]* something like a mail address, see above\. Don't merge this gift[^\n]*\n {7}[^\n]*The gift waits: it is not merged, and no commit of ours takes its place\.\n$/, what); assert.match(r.out, why, what); assert.doesNotMatch(r.out, /[@\uff20\ufe6b]|%40|u0040|#64|example|Ask for|ask the giver/i, what); };
 const as = (mail) => (words, files, gone = []) => { put(files); for (const f of gone) fs.rmSync(path.join(repo, f)); git('add', '-A'); git('-c', `user.email=${mail}`, 'commit', '-qm', words); }, real = as(REAL), good = as(HIDDEN);
 
 test('a gift with an address in the name of a file waits, also if the file is gone again', async () => {
@@ -240,11 +265,14 @@ test('a gift waits whatever else is wrong in it', async () => {
   waits(await run(spawnSync('git', ['-C', repo, '-c', `user.email=${REAL}`, '-c', 'user.name=S', 'commit-tree', tree, '-m', 'x']).stdout.toString().trim()), /stands on nothing/);
   waits(await run(git('commit-tree', git('rev-parse', `${gift({ ...one, [`${D}entry.json`]: entry({ how: `Ask ${REAL}` }) })}^{tree}`), '-m', 'x')), /in entry\.json\n[^]*stands on nothing/);
   waits(await run(beside(() => { for (let i = 0; i < 51; i++) real('x', { [`${D}entry.json`]: entry({ name: `Bolt ${i}` }) }); })), /more than 50 commits/);
+  // Good commits, a few too many: what was looked through is said as it is.
+  const many = (n) => beside(() => { for (let i = 0; i < n; i++) good('x', { [`${D}entry.json`]: entry({ name: `Bolt ${i}` }) }); });
+  await assert.rejects(run(many(51)), /more than 50 commits\n.*All of them were looked through/); await assert.rejects(run(many(52)), /more than 50 commits\n.*Only 52 were looked through.*there may be more/);
 });
 
 /** How the same address can stand in the bytes of entry.json. Only the first one is plain to somebody who looks for an @. */
-const CODES = [REAL, 'someone\\u0040example.com', '\\u0073omeone\\u0040\\u0065xample.com', 'someone\\uFF20example.com', 'someone%40example.com', 'someone&#64;example.com', 'someone&#x40;example.com', 'someone&commat;example.com', 'someone\\\\u0040example.com', '\\"someone\\"@example.com', "o'someone@example.com", `${REAL}@users.noreply.github.com`, 'someone\\u0040\\nexample.com', `<${REAL}>`, 'mailto:someone\\/x@example.com'];
-const SAFE = [HIDDEN, '1+bolt[bot]@users.noreply.github.com', HIDDEN.replace('@', '\\u0040'), GITHUB, 'bolt@2x.png', 'by @someone', 'a door @ home'];
+const CODES = [REAL, 'someone\\u0040example.com', '\\u0073omeone\\u0040\\u0065xample.com', 'someone\\uFF20example.com', 'someone%40example.com', 'someone\\u002540example.com', 'someone\\ufe6bexample.com', 'someone&#64;example.com', 'someone&#x40;example.com', 'someone&commat;example.com', 'someone\\\\u0040example.com', '\\"someone\\"@example.com', "o'someone@example.com", `${REAL}@users.noreply.github.com`, 'someone\\u0040\\nexample.com', `<${REAL}>`, 'mailto:someone\\/x@example.com'];
+const SAFE = [HIDDEN, '1+bolt[bot]@users.noreply.github.com', HIDDEN.replace('@', '\\u0040'), GITHUB, 'bolt@2x.png', 'by @someone', 'a door @ home', 'phone @ 44.1 kHz', 'three@0.170.0'];
 
 test('an address in entry.json makes the gift wait, in every field and however it is written', async () => {
   const E = 'things/door-bolt/entry.json', base = JSON.parse(entry()), raw = (field, words) => JSON.stringify({ ...base, [field]: 'HERE' }).replace('"HERE"', () => `"${words}"`);
@@ -252,16 +280,39 @@ test('an address in entry.json makes the gift wait, in every field and however i
   for (const words of CODES) { const how = `At home, ask ${words} for more.`; waits(await run(gift({ ...one, [E]: raw('how', how) })), why, words); }
   // In each field, in the name of a field, deep inside, and in the first of two fields of one name, which no program hands on.
   const at = `"${CODES[1]}"`, all = JSON.stringify(base), put2 = (more) => all.replace(/}$/, () => `,${more}}`), part = (more) => put2(`"more":${more}`).replace(',"more"', ',"x"');
+  const WIDE = ['', '\ufeff'].flatMap((mark) => { const b = () => Buffer.from(mark + raw('how', 'someone\uff20example.com'), 'utf16le'); return [b(), b().swap16()]; });
   for (const text of [...['name', 'what', 'maker', 'as', 'licence', 'ai', 'kind', 'more'].map((f) => raw(f, CODES[1])), all.replace('["door"]', `[${at}]`), all.replace('["a.mp3"]', `["a.mp3",${at}]`), all.replace('"from":[]', () => `"from":[{"what":"x","maker":${at},"licence":"CC0-1.0","page":"https://example.com/"}]`), all.replace('"from":[]', () => '"from":[{"what":"x","maker":"y","licence":"CC0-1.0","page":"https://example.com/?to=someone%40example.com"}]'),
-    put2(`${at}:1`), part(`[[[{"a":[${at}]}]]]`), part(`{${at}:{}}`), all.replace('{', () => `{"how":${at},`), put2('"how":"Recorded at home with a phone."').replace(JSON.stringify(base.how), () => at), `{"how":${at}`, `${all} // ${REAL}`, `${all}\n${CODES[1]}`, REAL, `\ufeff${raw('how', CODES[1])}`, Buffer.from(raw('how', REAL), 'utf16le'), Buffer.from(raw('how', CODES[1]), 'utf16le'), raw('how', `a \\q ${CODES[3]}`)]) waits(await run(gift({ ...one, [E]: text })), why, String(text).slice(-200));
+    put2(`${at}:1`), part(`[[[{"a":[${at}]}]]]`), part(`{${at}:{}}`), all.replace('{', () => `{"how":${at},`), put2('"how":"Recorded at home with a phone."').replace(JSON.stringify(base.how), () => at), `{"how":${at}`, `${all} // ${REAL}`, `${all}\n${CODES[1]}`, REAL, `\ufeff${raw('how', CODES[1])}`, Buffer.from(raw('how', REAL), 'utf16le'), Buffer.from(raw('how', CODES[1]), 'utf16le'), ...WIDE, raw('how', `a \\q ${CODES[3]}`), raw('how', 'a \\q someone\\u002540example.com')]) waits(await run(gift({ ...one, [E]: text })), why, String(text).slice(-200));
   // It stays in our history when a later commit takes it out.
   waits(await run(beside(() => { good('x', { ...one, [E]: raw('how', CODES[1]) }); good('y', one); })), /in entry\.json\n[^]*1 entry, all well\nWRONG {2}1 of its commits shows/);
   waits(await run(beside(() => { good('x', { [E]: raw('how', CODES[1]) }); good('y', { 'things/door-bolt/a.mp3': SOUND }, [E]); good('z', one); })), why);
+  for (const text of WIDE) waits(await run(beside(() => { good('x', { ...one, [E]: text }); good('y', one); })), why);
+  // Names that differ only in capitals, more than any gift has files, stand before the real one. They are gone again.
+  const D = 'things/door-bolt/', other = Array.from({ length: 30 }, (_, i) => `${D}${[...'entry.json'].map((c, k) => (i + 1) >> k & 1 ? c.toUpperCase() : c).join('')}`).filter((f) => f !== E);
+  waits(await run(beside(() => { good('x', { ...one, ...Object.fromEntries(other.map((f) => [f, '{}'])), [E]: raw('how', CODES[1]) }); good('y', one, other); })), why);
+  waits(await run(beside(() => { good('x', { ...one, [other.at(-1)]: raw('how', CODES[1]) }); good('y', {}, [other.at(-1)]); })), why);
+  // Another file with words in it, and so many of them that not all are read: entry.json comes first.
+  waits(await run(beside(() => { good('x', { ...one, [`${D}notes.txt`]: `Ask ${REAL}` }); good('y', {}, [`${D}notes.txt`]); })), /in a file with words/);
+  const notes = Array.from({ length: 220 }, (_, i) => `${D}a${i}.txt`); waits(await run(beside(() => { good('x', { ...one, ...Object.fromEntries(notes.map((f) => [f, 'x'])), [E]: raw('how', CODES[1]) }); good('y', one, notes); })), why);
+  // However long: what is too long to be read counts as one, since nobody knows.
+  waits(await run(gift({ ...one, [E]: ' '.repeat(66_000) + raw('how', CODES[1]) })), why);
+  waits(await run(gift({ ...one, [E]: ' '.repeat(1_100_000) + entry() })), /is longer than anybody reads here, and a mail address may stand in entry\.json\n[^]*1 of its commits may show/);
+});
+
+test('what was found is not lost when something is missing in the clone', async () => {
+  const E = 'things/door-bolt/entry.json', text = entry({ how: 'Recorded at home, and then it was lost.' }), without = async (commit) => {
+    const blob = git('rev-parse', `${commit}:${E}`), at = path.join(repo, '.git/objects', blob.slice(0, 2), blob.slice(2)), kept = fs.readFileSync(at);
+    fs.rmSync(at, { force: true }); try { return await run(commit); } finally { fs.writeFileSync(at, kept); }
+  };
+  waits(await without(beside(() => real('x', { ...one, [E]: text }))), /not all of it is in this clone/);
+  await assert.rejects(without(beside(() => good('x', { ...one, [E]: text }))), /not all of it is in this clone\n.*whole clone/);
 });
 
 test('a model that says an address of its own makes the gift wait', async () => {
-  const glb = (copyright) => { const j = Buffer.from(JSON.stringify({ asset: { version: '2.0', copyright } })), b = Buffer.concat([j, Buffer.alloc((4 - j.length % 4) % 4, 32)]), h = Buffer.alloc(20); h.write('glTF', 0); h.writeUInt32LE(2, 4); h.writeUInt32LE(20 + b.length, 8); h.writeUInt32LE(b.length, 12); h.write('JSON', 16); return Buffer.concat([h, b]); };
-  const bolt = (copyright) => run(gift({ 'things/door-bolt/entry.json': entry({ kind: 'model', files: ['a.glb'] }), 'things/door-bolt/a.glb': glb(copyright) }));
+  const glb = (copyright, more) => { const j = Buffer.from(JSON.stringify({ asset: { version: '2.0', copyright, ...more } })), b = Buffer.concat([j, Buffer.alloc((4 - j.length % 4) % 4, 32)]), h = Buffer.alloc(20); h.write('glTF', 0); h.writeUInt32LE(2, 4); h.writeUInt32LE(20 + b.length, 8); h.writeUInt32LE(b.length, 12); h.write('JSON', 16); return Buffer.concat([h, b]); };
+  const bolt = (copyright, more) => run(gift({ 'things/door-bolt/entry.json': entry({ kind: 'model', files: ['a.glb'] }), 'things/door-bolt/a.glb': glb(copyright, more) }));
+  for (const more of [{ generator: REAL }, { generator: CODES[1] }, { extras: { a: REAL } }]) waits(await bolt('x', more), /the file says something like a mail address/, JSON.stringify(more));
+  waits(await run(beside(() => { good('x', { 'things/door-bolt/entry.json': entry({ kind: 'model', files: ['a.glb'], name: 'Two' }) }); good('y', { 'things/door-bolt/entry.json': entry({ kind: 'model', files: ['a.glb'] }), 'things/door-bolt/a.glb': glb(REAL) }); })), /an earlier commit of the gift holds it in another state[^]*One of its files says/);
   waits(await bolt(`(c) ${REAL}`), /the file says something like a mail address[^]*\nWRONG {2}One of its files says something/);
   const r = await bolt('(c) A Studio'); assert.equal(r.code, 1); assert.match(r.out, /copyright says "\(c\) A Studio"/);
 });
@@ -279,8 +330,8 @@ test('a hidden address in entry.json is no reason to wait, and no @ of it is sho
     for (const text of [JSON.stringify(base).replace(/}$/, () => `,"${words}":1}`), JSON.stringify(base).replace('["door"]', () => `["${words}"]`), JSON.stringify(base).replace('["a.mp3"]', () => `["a.mp3","${words}"]`)]) { const bad = await run(gift({ ...one, [E]: text })); assert.equal(bad.code, 1, bad.out); assert.ok(!bad.out.includes('@'), bad.out); }
   }
   // The page of somebody at some hosts.
-  for (const page of ['https://example.com/@someone', 'https://example.com/@someone/a-door?x=1']) assert.equal((await run(gift({ ...one, [E]: JSON.stringify({ ...base, from: [{ what: 'x', maker: 'y', licence: 'CC0-1.0', page }] }) }))).code, 0, page);
-  for (const page of ['https://example.com/@someone@example.com', 'https://example.com/someone@example.com', 'https://someone@example.com/']) waits(await run(gift({ ...one, [E]: JSON.stringify({ ...base, from: [{ what: 'x', maker: 'y', licence: 'CC0-1.0', page }] }) })), /./, page);
+  for (const page of ['https://www.flickr.com/photos/12345678@N00/987654321/', 'https://flickr.com/people/12345678@N00', 'https://example.com/%40someone', 'https://example.com/@someone', 'https://example.com/@someone/a-door?x=1']) assert.equal((await run(gift({ ...one, [E]: JSON.stringify({ ...base, from: [{ what: 'x', maker: 'y', licence: 'CC0-1.0', page }] }) }))).code, 0, page);
+  for (const page of ['https://example.com/photos/12345678@N00/', 'https://example.com/someone/@ example.com', 'https://example.com/someone/@@example.com', ...['N00.example.com', 'N00x'].map((more) => `https://www.flickr.com/photos/12345678@${more}/`), 'https://example.com/@someone@example.com', 'https://example.com/someone@example.com', 'https://someone@example.com/']) waits(await run(gift({ ...one, [E]: JSON.stringify({ ...base, from: [{ what: 'x', maker: 'y', licence: 'CC0-1.0', page }] }) })), /./, page);
 });
 
 test('the guide and the rules say that such a gift waits, and promise nothing', () => {

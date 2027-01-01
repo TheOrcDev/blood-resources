@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { main as check } from './check.mjs';
 import { git as gitOf, IndexError, listEntryFiles } from './index.mjs';
-import { addressInCommit, headOf, MOST_HEADER } from './lib/commit.mjs';
+import { addressInCommit, headerFits, headOf, MOST_HEADER } from './lib/commit.mjs';
 import { addressInJson } from './lib/json.mjs';
 import { addressesIn, nameHoldsAddress, notPlain, showNoAddress, showPath, showWhole, signs } from './lib/words.mjs';
 
@@ -19,6 +19,11 @@ const MOST_STATES = 20;
 const MOST_WORDS = 1000;
 const NOTHING = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'; // Git's own name for a folder with nothing in it
 const MOST_ENTRY = 64 * 1024; // many times what its fields may hold
+// What is looked through for a mail address: at most so much of one commit or file, and so much of all files together.
+const MOST_READ = 1024 * 1024;
+const MOST_TEXTS = 4 * MOST_READ;
+const MOST_LOOKS = 200; // files
+const MEDIA = /\.(?:glb|png|jpe?g|webp|wav|mp3)$/i;
 const FILE = /^[a-z0-9_-]{1,40}\.[a-z0-9]{1,5}$/;
 
 /** Git without the network: where something is missing it stops, and fetches nothing. */
@@ -30,7 +35,8 @@ function stop(what, fix) {
 
 /** The owner's word: a gift with a mail address in it waits. Nobody merges it, and nobody makes a commit of ours from it. */
 const HOLD = 'It is not shown here. The gift waits: it is not merged, and no commit of ours takes its place.';
-const wait = (what) => stop(what, HOLD);
+/** The same for a mail address. Whoever catches it knows by `waits` that the gift waits. */
+const wait = (what) => { try { stop(what, HOLD); } catch (e) { e.waits = true; throw e; } };
 
 /** The message in the raw bytes of a commit. Only plain text passes, and the one line end that Git puts behind it is all that falls away. */
 export function messageOf(raw, what = 'the commit') {
@@ -55,8 +61,8 @@ export function messageOf(raw, what = 'the commit') {
 /** Whether this person's line shows a mail address that isn't one of GitHub's. */
 const showsAddress = (p) => p.addresses.length > 0 || !(p.github || p.login);
 
-/** What a reader has to see of a commit before it comes into our history: who made it, what else its header holds, and its message. A mail address is named, never shown. */
-export function wordsOf(raw, what = 'the commit') {
+/** What a reader has to see of a commit before it comes into our history: who made it, what else its header holds, and its message. A mail address is named, never shown, and `shows` is called for one that doesn't end the reading. */
+export function wordsOf(raw, what = 'the commit', shows = () => {}) {
   const made = 'Ask for a single commit, made with Git or on GitHub.';
   const said = messageOf(raw, what);
   if (addressesIn(said).length) wait(`${what} has a mail address in its message, or something like one`);
@@ -65,6 +71,7 @@ export function wordsOf(raw, what = 'the commit') {
   const who = (did, p) => {
     const from = p.github ? 'with the address of GitHub itself' : p.login ? `with the hidden address of the account ${p.login}` : "with a mail address that isn't GitHub's hidden one, not shown here";
     const bare = showsAddress(p);
+    if (bare) shows();
     lines.push(`LOOK  ${what} was ${did} by "${showNoAddress(p.name, p.addresses)}", ${from}\n       ${bare ? `Don't merge it: the address would stay in our history for all to see. ${HOLD}` : 'The name stays in our history. Anybody can write any name there. Is it that of the giver?'}\n`);
   };
   who('made', head.author);
@@ -97,8 +104,8 @@ function ourMain(repo) {
   return ours;
 }
 
-/** Every commit from `ours` to `commit`, each with those it stands on, at most one more than we take. */
-const chainOf = (repo, ours, commit) => git(repo, ['rev-list', '--parents', `--max-count=${MOST_COMMITS + 1}`, `${ours}..${commit}`]).toString('utf8').split('\n').filter(Boolean).map((line) => line.split(' '));
+/** Every commit from `ours` to `commit`, each with those it stands on, at most two more than we take. */
+const chainOf = (repo, ours, commit) => git(repo, ['rev-list', '--parents', `--max-count=${MOST_COMMITS + 2}`, `${ours}..${commit}`]).toString('utf8').split('\n').filter(Boolean).map((line) => line.split(' '));
 
 /** The files that a commit changes: the name of each and the hash of what it holds then, which is all zeros if it is gone. */
 function changesOf(repo, parent, one) {
@@ -111,18 +118,53 @@ function changesOf(repo, parent, one) {
   return all;
 }
 
-/** Where a commit shows something like a mail address, each in a few words of ours. Asked before anything else, so that no other mistake in it hides that. */
-function addressesOf(repo, one, parent) {
-  const size = (object) => Number(git(repo, ['cat-file', '-s', object]).toString('utf8'));
-  const found = [];
-  // What is longer is not read, and is refused below.
-  if (size(one) <= MOST_BYTES && addressInCommit(git(repo, ['cat-file', 'commit', one]))) found.push('in its own words: its makers, its header or its message');
-  // A name stays in our history too, also that of a file which a later commit takes away. So does each state of entry.json.
-  const changes = changesOf(repo, parent, one);
-  if (changes.some((c) => nameHoldsAddress(c.name))) found.push('in the name of a file');
-  const entries = changes.filter((c) => c.file && path.posix.basename(c.name).toLowerCase() === 'entry.json').slice(0, MOST_FILES);
-  if (entries.some((c) => size(c.blob) <= MOST_ENTRY && addressInJson(git(repo, ['cat-file', 'blob', c.blob]).toString('utf8')))) found.push('in entry.json');
-  return found;
+const SHOWS = 'shows something like a mail address';
+
+/**
+ * Looks through everything that a gift brings into our history for something like a mail address, before anything else, so that no other
+ * mistake hides one. `waits` has for each commit what is the matter, in words of ours. What is too long to be read counts as well, since
+ * nobody knows what stands in it. `missing` is true if something isn't in this clone: nothing is fetched, and nothing that was found is lost.
+ */
+function lookForAddresses(repo, chain) {
+  const waits = new Map();
+  let missing = false;
+  let left = MOST_TEXTS;
+  let looks = MOST_LOOKS;
+  const LONG = 'is longer than anybody reads here, and a mail address may stand';
+  for (const [one, parent = NOTHING] of chain) {
+    const add = (how) => waits.set(one, (waits.get(one) ?? new Set()).add(how));
+    /** Reads an object if it is short enough. A missing one is no end of the search. */
+    const from = (work) => { try { work(); } catch (e) { if (e?.constructor !== Error) throw e; missing = true; } };
+    const size = (object) => Number(git(repo, ['cat-file', '-s', object]).toString('utf8'));
+    from(() => {
+      if (size(one) > MOST_READ) { add(`${LONG} in its own words`); return; }
+      const raw = git(repo, ['cat-file', 'commit', one]);
+      if (!headerFits(raw)) add(`${LONG} in its header`);
+      else if (addressInCommit(raw)) add(`${SHOWS} in its own words: its makers, its header or its message`);
+    });
+    // A name stays in our history too, also that of a file which a later commit takes away. So does each state of a file.
+    let changes = [];
+    from(() => { changes = changesOf(repo, parent, one); });
+    if (changes.some((c) => nameHoldsAddress(c.name))) add(`${SHOWS} in the name of a file`);
+    const isEntry = (c) => path.posix.basename(c.name).toLowerCase() === 'entry.json';
+    // entry.json first, so that no other file uses up what may be read.
+    for (const c of changes.filter((f) => f.file && !MEDIA.test(f.name)).sort((a, b) => isEntry(b) - isEntry(a))) {
+      from(() => {
+        const entry = isEntry(c);
+        const long = looks-- > 0 ? size(c.blob) : Infinity;
+        if (long > MOST_READ || long > left) {
+          // Any other file is named below as one that nobody checked, or refused.
+          if (entry) add(`${LONG} in entry.json`);
+          return;
+        }
+        left -= long;
+        const bytes = git(repo, ['cat-file', 'blob', c.blob]);
+        // Zeros in any other file mean that it holds no words.
+        if ((entry || !bytes.includes(0)) && addressInJson(bytes)) add(`${SHOWS} ${entry ? 'in entry.json' : 'in a file with words'}`);
+      });
+    }
+  }
+  return { waits, missing };
 }
 
 /** Checks the one entry that `commit` brings to `repo`. Gives the exit code of the check, or 3 if the gift waits. */
@@ -133,41 +175,49 @@ export async function checkGift(repo, commit, io = {}) {
   // A tag points to a commit and has a hash and words of its own.
   if (git(repo, ['cat-file', '-t', commit]).toString('utf8').trim() !== 'commit') stop('that is the hash of something else than a commit', 'Name the hash of the commit itself.');
   const chain = chainOf(repo, ours, commit);
-  const waits = new Map();
-  for (const [one, parent] of chain) {
-    const found = addressesOf(repo, one, parent ?? NOTHING);
-    if (found.length) waits.set(one, found);
-  }
-  if (!waits.size) {
-    let inFile = false;
-    const code = await checkChain(repo, commit, ours, chain, write, () => { inFile = true; });
-    if (!inFile) return code;
-    return last('One of its files says');
-  }
-  for (const [one, found] of waits) write(`WRONG  commit ${one.slice(0, 12)} shows something like a mail address ${found.join(', and ')}\n       ${HOLD}\n`);
-  // Everything else is looked at all the same, as far as it can be. But nobody asks the giver for anything.
-  const quiet = (s) => write(s.replace(/^ {7}Ask for .*\n/gm, ''));
-  try {
-    await checkChain(repo, commit, ours, chain, quiet);
-  } catch (e) {
-    quiet(e instanceof IndexError ? `${e.message}\n` : 'WRONG  something went wrong that this check does not know\n');
-  }
-  return last(`${waits.size} of its commits ${waits.size === 1 ? 'shows' : 'show'}`);
+  const { waits, missing } = lookForAddresses(repo, chain);
+  if (missing && !waits.size) stop('not all of it is in this clone', 'Fetch it again into a whole clone. Nothing was checked.');
 
+  // Nothing is said before it is clear whether the gift waits: then nobody is told to ask the giver for anything. The second of two
+  // pieces is such advice.
+  const said = [];
+  const say = (text, advice = '') => said.push([text, advice]);
+  // The first line of a mistake says what is wrong, and the others what to do about it.
+  const sayError = (e) => {
+    const [what, ...fix] = e instanceof IndexError ? e.message.split('\n') : ['WRONG  something went wrong that this check does not know'];
+    say(what, fix.map((line) => `\n${line}`).join(''));
+  };
+  // Whatever is met when a commit's words are put before the reader counts as well. So the two can't disagree.
+  const shows = (one) => { if (!waits.has(one)) waits.set(one, new Set([`${SHOWS} in its own words`])); };
+  let inFile = false, failed = null, end = { code: 1, refused: 0 };
+  // Everything else is looked at all the same, as far as it can be.
+  try { end = await checkChain(repo, commit, ours, chain, { say, sayError, address: () => { inFile = true; }, shows }); } catch (e) { failed = e; }
+
+  const waiting = waits.size > 0 || inFile;
+  if (waiting && failed) sayError(failed);
+  for (const [one, all] of waits) for (const how of all) write(`WRONG  commit ${one.slice(0, 12)} ${how}\n       ${HOLD}\n`);
+  if (waiting && missing) write('WRONG  not all of it is in this clone, so more may be wrong in it\n');
+  for (const [text, advice] of said) write(`${text}${waiting ? '' : advice}\n`);
   // The last line is the one that people read, so it says what counts most.
-  function last(who) {
+  if (waiting) {
+    const sure = inFile || [...waits.values()].some((all) => [...all].some((how) => how.includes('shows')));
+    const who = waits.size ? `${waits.size} of its commits ${sure ? (waits.size === 1 ? 'shows' : 'show') : 'may show'}` : 'One of its files says';
     write(`WRONG  ${who} something like a mail address, see above. Don't merge this gift, however well its files are\n       ${HOLD}\n`);
     return 3;
   }
+  if (failed) throw failed;
+  if (!end.refused) return end.code;
+  write(`WRONG  ${end.refused} of its commits can't come into our history, see above. Don't merge this gift, however well its files are\n       Ask for a single commit, made with Git or on GitHub.\n`);
+  return end.code || 1;
 }
 
-async function checkChain(repo, commit, ours, chain, write, address) {
+async function checkChain(repo, commit, ours, chain, { say, sayError, address, shows }) {
   const ask = (...a) => git(repo, a).toString('utf8').trim();
 
   // Every commit of the gift comes into our history, not only the last one, so each has to keep to the one folder. And each stands on
   // exactly one other: a merge can look small beside one of its two and still take away what the other one brought.
   if (chain.length === 0) stop('there is nothing new in it', 'It is on main already.');
-  if (chain.length > MOST_COMMITS) stop(`it has more than ${MOST_COMMITS} commits`, 'Read this one by hand. Not all of them were looked at: if one shows a mail address, the gift waits.');
+  if (chain.length > MOST_COMMITS) stop(`it has more than ${MOST_COMMITS} commits`, chain.length > MOST_COMMITS + 1 ? `Read this one by hand. Only ${chain.length} were looked through for a mail address, and there may be more: if one shows it, the gift waits.` : 'Read this one by hand. All of them were looked through for a mail address.');
   const ids = new Set();
   const states = new Set();
   // The commits that may not come into our history, whatever their files are like.
@@ -201,27 +251,26 @@ async function checkChain(repo, commit, ours, chain, write, address) {
     const folder = path.join(place, 'things', id);
     fs.mkdirSync(folder, { recursive: true });
     for (const name of names) fs.writeFileSync(path.join(folder, name), git(repo, ['cat-file', 'blob', `${commit}:things/${id}/${name}`]), { flag: 'wx' });
-    write(`things/${id} at ${commit}, read by the check of ${ours}\n`);
+    say(`things/${id} at ${commit}, read by the check of ${ours}`);
     // A commit's words come into our history with it, and people and agents read them there.
     for (const [one] of chain) {
       try {
-        write(wordsOf(rawOf(repo, one), `commit ${one.slice(0, 12)}`));
+        say(wordsOf(rawOf(repo, one), `commit ${one.slice(0, 12)}`, () => shows(one)).trimEnd());
       } catch (e) {
         if (!(e instanceof IndexError)) throw e;
+        if (e.waits) shows(one);
         refused.add(one);
-        write(`${e.message}\n`);
+        sayError(e);
       }
     }
     for (const state of [...states].slice(0, MOST_STATES)) {
-      write(`LOOK  ${showPath(state.split(' ').slice(1).join(' '))}: an earlier commit of the gift holds it in another state, which nobody checked\n       It would stay in our history. Ask for a single commit.\n`);
+      say(`LOOK  ${showPath(state.split(' ').slice(1).join(' '))}: an earlier commit of the gift holds it in another state, which nobody checked\n       It would stay in our history.`, ' Ask for a single commit.');
     }
-    if (states.size > MOST_STATES) write(`LOOK  and ${states.size - MOST_STATES} more files in another state\n       Ask for a single commit.\n`);
-    const code = await check([`things/${id}`], { cwd: place, write, address });
-    // Without `address` the gift waits already, and whoever asked says so.
-    if (!refused.size || !address) return code;
-    // Its files were looked at all the same. The last line is the one that people read.
-    write(`WRONG  ${refused.size} of its commits can't come into our history, see above. Don't merge this gift, however well its files are\n       Ask for a single commit, made with Git or on GitHub.\n`);
-    return code || 1;
+    if (states.size > MOST_STATES) say(`LOOK  and ${states.size - MOST_STATES} more files in another state`, '\n       Ask for a single commit.');
+    let checked = '';
+    const code = await check([`things/${id}`], { cwd: place, write: (s) => { checked += s; }, address });
+    say(checked.trimEnd());
+    return { code, refused: refused.size };
   } finally {
     fs.rmSync(place, { recursive: true, force: true });
   }

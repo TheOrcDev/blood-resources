@@ -53,7 +53,7 @@ For every field:
 - No signs that nobody sees, and none that turn the direction of writing. Some emoji have such a sign in them
 - `name` and `as` are letters of any language, digits, spaces and `' . , & ! -`, without an address or a licence's name: they go into the credit line
 - `name` doesn't say `unknown`, `not known`, `unclear`, `not sure`, `todo`, `tbd`, `don't know` or `n/a`: `orc publish` takes a line of credits with such words for an open question
-- No mail address in any field, however it is written. A gift with one waits, see [CONTRIBUTING.md](../CONTRIBUTING.md)
+- No mail address in any field or file, however it is written. A gift with one waits, see [CONTRIBUTING.md](../CONTRIBUTING.md). In doubt it counts as one, so leave out every `@` that you don't need. A number behind it is fine, and so is the page of an account in `page`, unless it has a second `@`
 - A field that isn't in the table is a mistake. Every field has to stand there once, except `as`
 
 Size, triangles, seconds and checksums are worked out from the files. Nobody writes them.

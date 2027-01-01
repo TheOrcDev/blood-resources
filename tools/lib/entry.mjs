@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve, sep } from 'node:path';
-import { addressInJson, twice } from './json.mjs';
+import { addressInBytes, addressInJson, twice } from './json.mjs';
 import { addressesIn, hasLink, hidden, showPath, showWords, signs } from './words.mjs';
 
 const FIELDS = ['name', 'kind', 'what', 'maker', 'licence', 'ai', 'how', 'tags', 'files', 'from'];
@@ -59,6 +59,11 @@ function problem(where, what, fix) {
 function slash(folder, name) {
   const base = String(folder).replaceAll('\\', '/').replace(/\/$/, '');
   return name ? `${base}/${showPath(name)}` : base;
+}
+
+/** A folder as it is shown. The real one is only for the disk. */
+function showFolder(folder) {
+  return String(folder).replaceAll('\\', '/').split('/').map(showPath).join('/');
 }
 
 function realRoot(folder, cwd) {
@@ -595,6 +600,9 @@ async function lookFile(disk, role, kind, opts, filesOut, problems, looks, unche
       fix: look.fix,
     });
   }
+  // Words that the check doesn't show, such as the program that made a model. In a file that is refused they may stand anywhere.
+  if (ext === '.glb' && bytes.length > 20 && addressInJson(bytes.subarray(20, 20 + Math.min(bytes.readUInt32LE(12), MAX_JSON)))) holds = true;
+  if (!holds && wrong.length && addressInBytes(bytes)) holds = true;
   if (holds) address(disk.where, 'the file says something like a mail address');
   if (role === 'thing') filesOut.push(rec);
 }
@@ -609,7 +617,7 @@ export async function read(folder, opts = {}) {
   const result = await readAll(folder, opts);
   if (result.problems.length > 4 * MOST_PROBLEMS) {
     result.problems.length = 4 * MOST_PROBLEMS;
-    result.problems.push(problem(String(folder), 'and more', 'Mend these first, then run the check again.'));
+    result.problems.push(problem(showFolder(folder), 'and more', 'Mend these first, then run the check again.'));
   }
   return result;
 }
@@ -625,7 +633,7 @@ async function readAll(folder, opts) {
     problems.push(problem(where, what, 'Take it out. Everybody could read it there, for good.'));
   };
   const root = realRoot(folder, opts.cwd);
-  const shown = String(folder).replaceAll('\\', '/');
+  const shown = showFolder(folder);
 
   const st = loadStat(root);
   if (!st) {
@@ -683,14 +691,16 @@ async function readAll(folder, opts) {
       problem(jsonWhere, 'entry.json is too large to read', 'Keep the fields short, as in docs/entry.md.'),
     );
   } else {
+    let bytes;
     let raw;
     try {
-      raw = readFileSync(jsonDisk.path, 'utf8').replace(/^\uFEFF/, '');
+      bytes = readFileSync(jsonDisk.path);
+      raw = bytes.toString('utf8').replace(/^\uFEFF/, '');
     } catch {
       problems.push(problem(jsonWhere, 'entry.json cannot be read', 'Put a JSON file there.'));
       return result;
     }
-    if (addressInJson(raw)) address(jsonWhere, 'entry.json holds something like a mail address, in a field or beside one');
+    if (addressInJson(bytes)) address(jsonWhere, 'entry.json holds something like a mail address, in a field or beside one');
     entry = parseEntry(jsonWhere, raw, problems);
     if (entry) {
       checkTextFields(jsonWhere, entry, problems);
@@ -832,7 +842,7 @@ async function cleanOne(disk, opts, reports) {
 export async function clean(folder, opts = {}) {
   const reports = [];
   const root = realRoot(folder, opts.cwd);
-  const shown = String(folder).replaceAll('\\', '/');
+  const shown = showFolder(folder);
   const st = loadStat(root);
   if (!st || !st.isDirectory() || st.isSymbolicLink()) {
     reports.push({

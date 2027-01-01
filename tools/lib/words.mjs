@@ -70,18 +70,24 @@ export function hiddenLogin(address) {
   return HIDDEN.exec(address)?.[1];
 }
 
-// Other ways to write an @: in a web address, in JSON and in HTML. Each may itself be written that way once more.
-const CODED = /\S(?:%(?:25)*40|\\u0040|&(?:amp;)*(?:#0*64|#x0*40|commat);)\S/i;
+// Other ways to write an @: the wide and the small one, and how it stands in a web address, in JSON, in a program and in HTML.
+const CODED = /[\uff20\ufe6b]|%(?:25)*40|%(?:25)*ef%(?:25)*bc%(?:25)*a0|\\u0040|\\uff20|\\x40|\\u\{0*40\}|&(?:amp;)*(?:#0*64(?!\d)|#x0*40(?![\da-f])|#65312|#xff20|commat);?/gi;
+
+/** `words` with each of them as a plain @. */
+export const plainAt = (words) => words.replace(CODED, '@');
+
+// "@ 44.1 kHz", "@1.5x", "@ 20:30", "three@0.170.0": a number behind it, which is no host. Four numbers are one.
+const NUMBER = /^\d+(?:[.:/]\d+){0,2} ?(?:x|k?hz|fps|bpm|px|ms|s|k|am|pm)?(?=$|[\s,;)!?"']|\.(?:\s|$))/i;
 
 /**
  * Whatever in `words` may be somebody's mail address: where it begins and ends, and whether it is `whole`, so that it can be cut out. In
  * doubt it is one. None are GitHub's hidden ones, a few that reach nobody, the `@2x.png` in a picture's name, and an @ before a name or between words.
  */
 export function addressesIn(words) {
-  // The wide @ and the small one are one too.
-  const text = words.replace(/[\uff20\ufe6b]/g, '@');
-  const coded = CODED.exec(text);
-  const found = coded ? [{ from: coded.index, end: coded.index + coded[0].length, whole: false }] : [];
+  const text = plainAt(words);
+  // Written in another way it is not cut out, but all of the words are left out.
+  if (text !== words) return addressesIn(text).length ? [{ from: 0, end: words.length, whole: false }] : [];
+  const found = [];
   // No honest name or message is that long, and each @ in it would be looked at.
   if (text.length > 20_000 && text.includes('@')) return [{ from: 0, end: words.length, whole: false }];
   for (let i = text.indexOf('@'); i >= 0; i = text.indexOf('@', i + 1)) {
@@ -93,6 +99,7 @@ export function addressesIn(words) {
     // A harmless one stands alone: what touches it may make a longer one of it, which is somebody's.
     const alone = /(?:^|[\s<([,;:"])$/.test(before.slice(0, before.length - left.length)) && /^\.*(?:$|[\s>)\],;:"'])/.test(after.slice(right.length));
     if (alone && (hiddenLogin(`${left}@${right}`) || NOBODY.test(`${left}@${right}`))) { i += right.length; continue; }
+    if (NUMBER.test(after.trimStart())) continue;
     // "@someone", "a door @ home": an address only if something like a domain follows, or if a quoted name or a bracket touches it.
     if ((!left || !right) && !/^\s*\S*[.:]\S/.test(after) && !/["')\]>]$/.test(before)) continue;
     // It can be cut out only if it is clear where it begins and ends: else words beside it would fall away with it.
@@ -107,7 +114,7 @@ export function addressesIn(words) {
 export function nameHoldsAddress(name) {
   const all = String(name);
   // No honest path is that long. In doubt it holds one.
-  if (all.length > 4096) return /[@\uff20\ufe6b]/.test(all) || CODED.test(all);
+  if (all.length > 4096) return plainAt(all).includes('@');
   return all.split('/').some((part) => addressesIn(part).length > 0);
 }
 
