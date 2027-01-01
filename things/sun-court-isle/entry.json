@@ -6,7 +6,7 @@
   "as": "OrcDev",
   "licence": "CC0-1.0",
   "ai": "all",
-  "how": "Shaped by a script that the AI Claude wrote, without pictures or models by others. The normals at its top were worked out anew from its triangles by a second script.",
+  "how": "Shaped by a script that the AI Claude wrote, without pictures or models by others. A second script mended the normals at its top. The grain in the picture comes from ORC BLOOD, not from the file.",
   "tags": ["island", "rock", "water"],
   "files": ["isle.glb"],
   "from": []
