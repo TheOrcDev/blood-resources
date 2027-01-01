@@ -25,15 +25,16 @@ function messageOf(repo, one) {
   const what = `commit ${one.slice(0, 12)}`;
   const raw = git(repo, ['cat-file', 'commit', one]);
   const gap = raw.indexOf('\n\n');
-  const other = /^encoding (.*)$/m.exec(raw.subarray(0, Math.max(gap, 0)).toString('latin1'));
-  if (gap < 0 || (other && !/^utf-?8$/i.test(other[1]))) stop(`${what} has a message that isn't written as UTF-8`, 'Ask for a single commit with a plain message.');
+  // Git ends a line of the header with a line feed and with nothing else, so a carriage return begins no line here.
+  const codes = raw.subarray(0, Math.max(gap, 0)).toString('latin1').split('\n').filter((line) => /^encoding/i.test(line));
+  if (gap < 0 || codes.length > 1 || (codes.length === 1 && !/^encoding utf-?8$/i.test(codes[0]))) stop(`${what} has a message that isn't written as UTF-8`, 'Ask for a single commit with a plain message.');
   let bytes = raw.subarray(gap + 2);
   if (bytes.at(-1) === 0x0a) bytes = bytes.subarray(0, -1);
   // A sign has at most four bytes, so a long one needn't be counted.
   const long = () => stop(`${what} has a message of more than ${MOST_WORDS} signs`, 'Signs that nobody sees count too. Ask for a single commit with a short message.');
   if (bytes.length > MOST_WORDS * 4) long();
-  let said;
-  try { said = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { said = '\0'; }
+  let said = '\0';
+  if (!raw.includes(0)) try { said = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { /* it stops below */ }
   if (said.includes('\0')) stop(`${what} has a message that can't be read as text`, 'Ask for a single commit with a plain message.');
   if (signs(said) > MOST_WORDS) long();
   return said;

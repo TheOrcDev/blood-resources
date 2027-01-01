@@ -108,7 +108,10 @@ test('two messages that differ never look alike', async () => {
 
 test('a message that is no plain UTF-8 stops the check', async () => {
   await assert.rejects(run(exactly(Buffer.from([0x42, 0xff, 0x42]))), /can't be read as text/); await assert.rejects(run(exactly('Bolt\0and more')), /can't be read as text/);
-  await assert.rejects(run(exactly('Bolt', 'encoding ISO-2022-JP\n')), /isn't written as UTF-8/); assert.equal((await run(exactly('Bolt', 'encoding UTF-8\n'))).code, 0);
+  await assert.rejects(run(exactly('Bolt', 'encoding ISO-2022-JP\n')), /isn't written as UTF-8/); for (const fine of ['UTF-8', 'utf8']) assert.equal((await run(exactly('Bolt', `encoding ${fine}\n`))).code, 0);
+  // A carriage return ends no line of a header: only the last line says how to read this message, and it says 1,002 signs.
+  for (const head of ['x-note note\rencoding UTF-8\nencoding ISO-8859-1\n', 'encoding UTF-8\nencoding ISO-8859-1\n', 'encoding UTF-8\nencoding UTF-8\n', 'encoding UTF-8\r\n', 'encoding UTF-8 \n', 'encoding \n']) await assert.rejects(run(exactly('\u00e9'.repeat(501), head)), /isn't written as UTF-8/, JSON.stringify(head));
+  await assert.rejects(run(exactly('Bolt', 'x-note a\0b\n')), /can't be read as text/);
 });
 
 test('it says how many more old states there are', async () => {
