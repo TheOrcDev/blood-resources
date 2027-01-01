@@ -149,7 +149,7 @@ function parseGlb(bytes) {
     }
     const long = b.readUInt32LE(at);
     const kind = b.readUInt32LE(at + 4);
-    if (long > limit - (at + 8)) {
+    if (!within(at + 8, long, limit)) {
       problems.push(problem(say(311, long), say(307)));
       return { problems };
     }
@@ -178,7 +178,7 @@ function parseGlb(bytes) {
   }
   let json;
   const text = jsonChunk.toString('utf8');
-  if (jsonChunk.length % 4 || /\s{4}$/.test(text.slice(-4))) problems.push(problem(say(448), say(315)));
+  if (jsonChunk.length % 4 || !text.startsWith('{') || !/\} {0,3}$/.test(text.slice(-4))) problems.push(problem(say(448), say(315)));
   try {
     json = JSON.parse(text);
   } catch {
@@ -368,33 +368,59 @@ function checkSchema(json, problems) {
   }
 }
 
-// Every list that a model has. Of these, each has exactly so many numbers; the others are as long as what they name.
-const NUMBERS = { matrix: 16, translation: 3, rotation: 4, baseColorFactor: 4, emissiveFactor: 3, specularColorFactor: 3, offset: 2 };
-const LISTS = new Set(['scenes', 'nodes', 'meshes', 'accessors', 'bufferViews', 'buffers', 'materials', 'textures', 'images', 'samplers', 'animations', 'skins', 'extensionsUsed', 'extensionsRequired', 'children', 'joints', 'primitives', 'targets', 'channels']);
+// What stands at each place of a model: a number, an index (a whole number from 0 on), yes or no, a word, a list of so many numbers, `[x]` for a
+// list of x, or fields with a kind each. MANY is a list as long as something else in the file, and ATTRS names points by what they are for.
+const MANY = 'many', ATTRS = 'attrs', N = 'number', I = 'index', B = 'yes or no', W = 'word', NONE = {};
+const MOVED = { KHR_texture_transform: { offset: 2, rotation: N, scale: 2, texCoord: I, extensions: NONE } };
+const TEXTURE = { index: I, texCoord: I, extensions: MOVED };
+const SHAPE = {
+  asset: { generator: W, version: W, minVersion: W, extensions: NONE },
+  scene: I,
+  scenes: [{ nodes: [I], name: W, extensions: NONE }],
+  nodes: [{ children: [I], skin: I, matrix: 16, mesh: I, rotation: 4, scale: 3, translation: 3, weights: MANY, name: W, extensions: NONE }],
+  meshes: [{ primitives: [{ attributes: ATTRS, indices: I, material: I, mode: I, targets: [ATTRS], extensions: NONE }], weights: MANY, name: W, extensions: NONE }],
+  accessors: [{ bufferView: I, byteOffset: I, componentType: I, normalized: B, count: I, type: W, max: MANY, min: MANY, name: W, extensions: NONE }],
+  bufferViews: [{ buffer: I, byteOffset: I, byteLength: I, byteStride: I, target: I, name: W, extensions: NONE }],
+  buffers: [{ uri: W, byteLength: I, name: W, extensions: NONE }],
+  materials: [{
+    name: W, emissiveFactor: 3, alphaMode: W, alphaCutoff: N, doubleSided: B, emissiveTexture: TEXTURE,
+    normalTexture: { ...TEXTURE, scale: N }, occlusionTexture: { ...TEXTURE, strength: N },
+    pbrMetallicRoughness: { baseColorFactor: 4, baseColorTexture: TEXTURE, metallicFactor: N, roughnessFactor: N, metallicRoughnessTexture: TEXTURE, extensions: NONE },
+    extensions: { KHR_materials_specular: { specularFactor: N, specularColorFactor: 3, specularTexture: TEXTURE, specularColorTexture: TEXTURE, extensions: NONE } },
+  }],
+  textures: [{ sampler: I, source: I, name: W, extensions: NONE }],
+  images: [{ uri: W, mimeType: W, bufferView: I, name: W, extensions: NONE }],
+  samplers: [{ magFilter: I, minFilter: I, wrapS: I, wrapT: I, name: W, extensions: NONE }],
+  animations: [{ channels: [{ sampler: I, target: { node: I, path: W, extensions: NONE }, extensions: NONE }], samplers: [{ input: I, interpolation: W, output: I, extensions: NONE }], name: W, extensions: NONE }],
+  skins: [{ inverseBindMatrices: I, skeleton: I, joints: [I], name: W, extensions: NONE }],
+  extensionsUsed: [W],
+  extensionsRequired: [W],
+  extensions: NONE,
+};
+const IS = { [N]: Number.isFinite, [I]: (x) => Number.isSafeInteger(x) && x >= 0, [B]: (x) => typeof x === 'boolean', [W]: (x) => typeof x === 'string', [MANY]: Array.isArray };
 
-/** Each list of numbers holds as many as its place asks for, and nothing that should be one number is a list. */
-function checkLists(json, problems) {
-  const wrong = (where) => { if (problems.length < MAX_PROBLEMS) problems.push(problem(say(445, where), say(307))); };
-  const exact = (list, long) => list === undefined || (Array.isArray(list) && list.length === long && list.every((x) => typeof x === 'number'));
-  const walk = (value, where) => {
-    for (const [k, v] of Object.entries(value)) {
-      const name = Array.isArray(value) ? `${where}[${k}]` : where ? `${where}.${field(k)}` : field(k);
-      if (Array.isArray(v)) {
-        const long = Object.hasOwn(NUMBERS, k) ? NUMBERS[k] : k === 'scale' ? (/KHR_texture_transform$/.test(where) ? 2 : 3) : null;
-        if (long !== null ? !exact(v, long) : !LISTS.has(k) && !['min', 'max', 'weights'].includes(k)) wrong(name);
-      }
-      if (v !== null && typeof v === 'object') walk(v, name);
-    }
+/** Each value is of the kind that its place asks for, and each list of numbers holds as many as it needs. */
+function checkValues(json, problems) {
+  const wrong = (where, count) => { if (problems.length < MAX_PROBLEMS) problems.push(problem(count ? say(445, where) : say(449, where), say(307))); };
+  const exact = (list, long) => list === undefined || (Array.isArray(list) && list.length === long && list.every(Number.isFinite));
+  const walk = (value, kind, where) => {
+    if (typeof kind === 'number') { if (!exact(value, kind)) wrong(where, true); }
+    else if (Array.isArray(kind)) { if (!Array.isArray(value)) wrong(where); else value.forEach((x, i) => walk(x, kind[0], `${where}[${i}]`)); }
+    else if (kind === ATTRS) { if (!isPlain(value)) wrong(where); else for (const [k, v] of Object.entries(value)) if (!IS[I](v)) wrong(`${where}.${field(k)}`); }
+    else if (typeof kind === 'string') { if (!IS[kind](value)) wrong(where, Array.isArray(value)); }
+    else if (!isPlain(value)) wrong(where, Array.isArray(value));
+    // `extras` and the like have a sentence of their own.
+    else for (const [k, v] of Object.entries(value)) { const name = where ? `${where}.${field(k)}` : field(k); if (Object.hasOwn(kind, k)) walk(v, kind[k], name); else if (!['extras', 'copyright'].includes(k)) wrong(name); }
   };
-  walk(json, '');
-  for (const [i, a] of (json.accessors ?? []).entries()) for (const k of ['min', 'max']) if (!exact(a[k], own(WIDTH, a.type))) wrong(`accessors[${i}].${k}`);
+  walk(json, SHAPE, '');
+  for (const [i, a] of (json.accessors ?? []).entries()) for (const k of ['min', 'max']) if (!exact(a[k], own(WIDTH, a.type))) wrong(`accessors[${i}].${k}`, true);
   const shapes = (mesh) => mesh?.primitives?.[0]?.targets?.length ?? 0;
   for (const [i, mesh] of (json.meshes ?? []).entries()) {
-    if (!exact(mesh.weights, shapes(mesh))) wrong(`meshes[${i}].weights`);
-    if ((mesh.primitives ?? []).some((p) => (p?.targets?.length ?? 0) !== shapes(mesh))) wrong(`meshes[${i}].primitives`);
+    if (!exact(mesh.weights, shapes(mesh))) wrong(`meshes[${i}].weights`, true);
+    if ((mesh.primitives ?? []).some((p) => (p?.targets?.length ?? 0) !== shapes(mesh))) wrong(`meshes[${i}].primitives`, true);
   }
-  for (const [i, node] of (json.nodes ?? []).entries()) if (!exact(node.weights, shapes(own(json.meshes, node.mesh)))) wrong(`nodes[${i}].weights`);
-  for (const [i, skin] of (json.skins ?? []).entries()) if (new Set(skin.joints ?? []).size !== (skin.joints ?? []).length) wrong(`skins[${i}].joints`);
+  for (const [i, node] of (json.nodes ?? []).entries()) if (!exact(node.weights, shapes(pick(json.meshes, node.mesh)))) wrong(`nodes[${i}].weights`, true);
+  for (const [i, skin] of (json.skins ?? []).entries()) if (new Set(skin.joints ?? []).size !== (skin.joints ?? []).length) wrong(`skins[${i}].joints`, true);
 }
 
 /** An index that leads nowhere. Anything but a number is a stranger's word, so nobody repeats it. */
@@ -404,39 +430,37 @@ function outside(where, what, fix = say(307)) {
   return problem(say(356, where, what), fix);
 }
 
-function inRange(index, list) {
-  return Number.isInteger(index) && index >= 0 && index < list.length;
+/**
+ * The one rule for every number in a model that points somewhere: `long` things from `from` on lie inside something of `size`. All three are
+ * whole numbers and none is below 0. Nothing in this file is read at a place that hasn't passed here.
+ */
+function within(from, long, size) {
+  return [from, long, size].every((x) => Number.isSafeInteger(x) && x >= 0) && long <= size - from;
+}
+
+const inRange = (index, list) => within(index, 1, list.length);
+/** What an index points to, or nothing. */
+const pick = (list, index) => (inRange(index, list ?? []) ? list[index] : undefined);
+
+/** Where the bytes of a view begin and end, or nothing if it leaves the binary part. */
+function viewSpan(view, binLen) {
+  const from = view.byteOffset ?? 0;
+  return within(from, view.byteLength, binLen) ? { from, to: from + view.byteLength } : null;
 }
 
 function accessorFit(accessor, views, binLen) {
   const kind = own(KINDS, accessor?.componentType);
   const wide = own(WIDTH, accessor?.type);
-  if (!accessor || !kind || !wide || !Number.isInteger(accessor.count) || accessor.count < 1) return { error: 'broken' };
-  const [size] = kind;
-  if (accessor.bufferView === undefined) return { zeros: true, count: accessor.count, wide, size, get: kind[1], full: kind[2], normalized: !!accessor.normalized };
-  if (!Number.isInteger(accessor.bufferView) || accessor.bufferView < 0 || accessor.bufferView >= views.length) return { error: 'outside' };
-  const view = views[accessor.bufferView];
-  const from = (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
-  const stride = view.byteStride || size * wide;
-  if (![from, stride].every((x) => Number.isInteger(x) && x >= 0) || stride < size * wide) return { error: 'broken' };
-  const need = size * wide;
-  if (!viewFit(view, binLen)) return { error: 'outside' };
-  binLen = (view.byteOffset ?? 0) + view.byteLength;
-  if (from > binLen || from + need > binLen) return { error: 'outside' };
-  if (accessor.count > 1) {
-    if (stride === 0) return { error: 'broken' };
-    const room = binLen - from - need;
-    if (accessor.count - 1 > room / stride) return { error: 'outside' };
-  }
-  return { from, stride, size, wide, count: accessor.count, get: kind[1], full: kind[2], normalized: !!accessor.normalized };
-}
-
-function viewFit(view, binLen) {
-  const from = view.byteOffset ?? 0;
-  const long = view.byteLength;
-  if (![from, long].every((x) => Number.isInteger(x) && x >= 0)) return false;
-  if (from > binLen || long > binLen - from) return false;
-  return true;
+  if (!accessor || !kind || !wide || !Number.isSafeInteger(accessor.count) || accessor.count < 1) return { error: 'broken' };
+  const [size, get, full] = kind, need = size * wide, said = { size, wide, count: accessor.count, get, full, normalized: !!accessor.normalized };
+  if (accessor.bufferView === undefined) return { zeros: true, ...said };
+  const view = pick(views, accessor.bufferView), span = view && viewSpan(view, binLen);
+  if (!span) return { error: 'outside' };
+  const stride = view.byteStride || need, skip = accessor.byteOffset ?? 0;
+  if (!Number.isSafeInteger(stride) || stride < need) return { error: 'broken' };
+  // Counted from the front of its own view, and up to the end of it.
+  if (!within(skip, (accessor.count - 1) * stride + need, view.byteLength)) return { error: 'outside' };
+  return { from: span.from + skip, stride, ...said };
 }
 
 function checkPointers(json, binLen, problems) {
@@ -454,13 +478,13 @@ function checkPointers(json, binLen, problems) {
   const scenes = json.scenes ?? [];
 
   for (const [i, buffer] of buffers.entries()) {
-    if (!Number.isInteger(buffer.byteLength) || buffer.byteLength < 0) problems.push(outside(`buffers[${i}].byteLength`, say(357)));
-    else if (buffer.byteLength > binLen) problems.push(outside(`buffers[${i}]`, say(358, buffer.byteLength, binLen)));
+    if (!within(0, buffer.byteLength, Number.MAX_SAFE_INTEGER)) problems.push(outside(`buffers[${i}].byteLength`, say(357)));
+    else if (!within(0, buffer.byteLength, binLen)) problems.push(outside(`buffers[${i}]`, say(358, buffer.byteLength, binLen)));
   }
   for (const [i, view] of views.entries()) {
-    if (view.buffer !== undefined && !inRange(view.buffer, buffers) && buffers.length) problems.push(outside(`bufferViews[${i}].buffer`, pointsAt(view.buffer)));
-    if (!Number.isInteger(view.byteLength) || view.byteLength < 0) problems.push(outside(`bufferViews[${i}].byteLength`, say(357)));
-    else if (!viewFit(view, binLen)) problems.push(outside(`bufferViews[${i}]`, say(359)));
+    if (!inRange(view.buffer, buffers)) problems.push(outside(`bufferViews[${i}].buffer`, pointsAt(view.buffer)));
+    if (!within(0, view.byteLength, Number.MAX_SAFE_INTEGER)) problems.push(outside(`bufferViews[${i}].byteLength`, say(357)));
+    else if (!viewSpan(view, binLen)) problems.push(outside(`bufferViews[${i}]`, say(359)));
   }
   for (const [i, accessor] of accessors.entries()) {
     const fit = accessorFit(accessor, views, binLen);
@@ -550,9 +574,8 @@ function unusedBin(json, bin, problems) {
   const used = Buffer.alloc(bin.length);
   const cap = Math.min(json.buffers?.[0]?.byteLength ?? bin.length, bin.length);
   for (const view of json.bufferViews ?? []) {
-    if (!viewFit(view, bin.length)) continue;
-    const from = view.byteOffset ?? 0;
-    used.fill(1, from, from + view.byteLength);
+    const span = viewSpan(view, bin.length);
+    if (span) used.fill(1, span.from, span.to);
   }
   let run = 0;
   for (let i = 0; i <= bin.length; i++) {
@@ -581,7 +604,7 @@ function unusedInViews(json, bin, problems) {
   // Honest files read a byte once or twice. This only bounds the work.
   let left = bin.length * 16 + 1_000_000;
   const mark = (from, long) => { left -= long + 1; if (left >= 0) used.fill(1, from, from + long); };
-  for (const image of json.images ?? []) { const view = own(views, image.bufferView); if (view && viewFit(view, bin.length)) mark(view.byteOffset ?? 0, view.byteLength); }
+  for (const image of json.images ?? []) { const view = pick(views, image.bufferView), span = view && viewSpan(view, bin.length); if (span) mark(span.from, view.byteLength); }
   for (const accessor of json.accessors ?? []) {
     const fit = accessorFit(accessor, views, bin.length);
     if (fit.error || fit.zeros) continue;
@@ -593,11 +616,11 @@ function unusedInViews(json, bin, problems) {
   }
   if (left < 0) { problems.push(problem(say(446), say(369))); return; }
   for (const [i, view] of views.entries()) {
-    if (!viewFit(view, bin.length)) continue;
-    const from = view.byteOffset ?? 0;
+    const span = viewSpan(view, bin.length);
+    if (!span) continue;
     left -= view.byteLength;
     if (left < -bin.length * 16) { problems.push(problem(say(446), say(369))); return; }
-    for (let at = from; at < from + view.byteLength; at++) if (!used[at] && bin[at]) { problems.push(problem(say(447, i), say(372))); return; }
+    for (let at = span.from; at < span.to; at++) if (!used[at] && bin[at]) { problems.push(problem(say(447, i), say(372))); return; }
   }
 }
 
@@ -605,7 +628,7 @@ function triangleCount(prim, json, binLen) {
   const mode = prim.mode ?? 4;
   if (mode < 4) return 0;
   const index = prim.indices !== undefined ? prim.indices : prim.attributes?.POSITION;
-  const accessor = own(json.accessors, index);
+  const accessor = pick(json.accessors, index);
   if (!accessor) return 0;
   const fit = accessorFit(accessor, json.bufferViews ?? [], binLen);
   if (fit.error) return 0;
@@ -728,7 +751,7 @@ function measure(json, bin, problems) {
           break;
         }
         const posIndex = prim.attributes?.POSITION;
-        const pos = own(json.accessors, posIndex);
+        const pos = pick(json.accessors, posIndex);
         if (pos) {
           let broken = false;
           const got = visitPositions(pos, posIndex, json, binSlice, MAX_POINTS - readPoints, (x, y, z) => {
@@ -805,7 +828,7 @@ function lookAtNormals(json, bin, looks) {
   let stopped = false;
   let odd = false;
   for (const i of used) {
-    const accessor = own(json.accessors, i);
+    const accessor = pick(json.accessors, i);
     const fit = accessor && accessorFit(accessor, json.bufferViews ?? [], bin.length);
     if (!fit || fit.error) continue;
     if (fit.wide !== 3) { odd = true; continue; }
@@ -824,10 +847,8 @@ function lookAtNormals(json, bin, looks) {
 }
 
 function sliceView(json, bin, index) {
-  const view = own(json.bufferViews, index);
-  if (!view || !viewFit(view, bin.length)) return null;
-  const from = view.byteOffset ?? 0;
-  return Buffer.from(bin.subarray(from, from + view.byteLength));
+  const view = pick(json.bufferViews, index), span = view && viewSpan(view, bin.length);
+  return span ? Buffer.from(bin.subarray(span.from, span.to)) : null;
 }
 
 function lookAtPictures(json, bin, opts, problems, looks) {
@@ -957,7 +978,7 @@ export function look(bytes, name, opts = {}) {
     const cap = Math.min(json.buffers?.[0]?.byteLength ?? bin.length, bin.length);
     const before = problems.length;
     checkPointers(json, cap, problems);
-    checkLists(json, problems);
+    checkValues(json, problems);
     const astray = problems.length > before;
     unusedBin(json, bin, problems);
     unusedInViews(json, bin, problems);

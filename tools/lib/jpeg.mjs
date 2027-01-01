@@ -5,11 +5,11 @@ const BLOCK = 64;
 
 /** The marks in front of a picture, its tables and its scans, each with what it says: `{ marker, payload, data }`, `data` only for a scan. */
 export function jpegIsPicture(parts) {
-  const tables = new Map();
+  const tables = new Map(), steps = parts.some((p) => p.marker === 0xc2);
   let frame = null, restart = 0, set = false, scans = 0;
   for (const { marker, payload, data } of parts) {
     if (marker === 0xdb) { if (!quantFits(payload, tables)) return false; }
-    else if (marker === 0xc4) { if (!huffmanFits(payload, tables)) return false; }
+    else if (marker === 0xc4) { if (!huffmanFits(payload, tables, steps)) return false; }
     else if (marker === 0xdd) {
       // At most once for each scan, like the tables below.
       if (set || payload.length !== 2) return false;
@@ -26,7 +26,7 @@ export function jpegIsPicture(parts) {
     }
   }
   // Each table is used, and every colour is there.
-  return scans > 0 && !set && frame.parts.every((p) => p.seen[0] >= 0 && tables.has(`Q${p.table}`)) && [...tables].every(([key, table]) => (key[0] === 'Q' ? frame.parts.some((p) => `Q${p.table}` === key) : table.used));
+  return scans > 0 && !set && frame.parts.every((p) => p.seen[0] >= 0) && [...tables].every(([key, table]) => (key[0] === 'Q' ? frame.parts.some((p) => `Q${p.table}` === key) : table.used));
 }
 
 function quantFits(payload, tables) {
@@ -39,7 +39,10 @@ function quantFits(payload, tables) {
   return payload.length > 0;
 }
 
-function huffmanFits(payload, tables) {
+/** What a code can stand for. For the evenness of a block: how many bits come, up to 11. For the rest: how many zeros and then 1 to 10 bits, or an end. */
+const isWord = (word, rest, steps) => (rest ? ((word & 15) === 0 ? steps || word === 0 || word === 0xf0 : (word & 15) <= 10) : word <= 11);
+
+function huffmanFits(payload, tables, steps) {
   for (let at = 0; at < payload.length;) {
     const key = `H${payload[at]}`, counts = payload.subarray(at + 1, at + 17);
     if (payload[at] >> 4 > 1 || (payload[at] & 15) > 3 || counts.length !== 16 || (tables.has(key) && !tables.get(key).used)) return false;
@@ -50,7 +53,7 @@ function huffmanFits(payload, tables) {
     for (let long = 1; long <= 16; long++) {
       for (let n = counts[long - 1]; n > 0; n--) {
         const word = payload[from++], first = code << (16 - long), next = first + (1 << (16 - long));
-        if (word === undefined || next > 65536 || seen.has(word)) return false;
+        if (word === undefined || next > 65536 || seen.has(word) || !isWord(word, payload[at] >> 4, steps)) return false;
         seen.add(word);
         look.fill(long * 256 + word, first, next);
         code += 1;
@@ -103,7 +106,11 @@ function scanFits(frame, tables, restart, payload, data) {
     if (p.seen[k] !== (before || -1)) return false;
     p.seen[k] = after;
   }
+  // The table for the picture's numbers stands in front of the first scan that needs it.
+  if (parts.some(({ p }) => !tables.has(`Q${p.table}`))) return false;
   const first = before === 0, needDc = from === 0 && first, needAc = to > 0;
+  // Where no table is needed, its number is 0.
+  for (let i = 0; i < many; i++) if ((!needDc && payload[2 + 2 * i] >> 4) || (!needAc && payload[2 + 2 * i] & 15)) return false;
   for (const x of parts) for (const [need, which] of [[needDc, 'dc'], [needAc, 'ac']]) {
     if (need && !x[which]) return false;
     if (need) { x[which].used = true; x[which] = x[which].look; }

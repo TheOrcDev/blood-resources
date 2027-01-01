@@ -48,6 +48,8 @@ function valuesAt(text, at) {
   throw new Error('no end');
 }
 
+test('no number stands twice in the list of sentences', () => { const all = [...fs.readFileSync(new URL('../lib/sentences.mjs', import.meta.url), 'utf8').matchAll(/^ {2}(\d+): /gm)].map((m) => m[1]); assert.ok(all.length > 300); assert.equal(new Set(all).size, all.length); });
+
 test('each call names a sentence by its number, with a value for each gap, and each sentence is used', () => {
   const used = new Set([10]);
   for (const f of sources) {

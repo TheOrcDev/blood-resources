@@ -12,7 +12,7 @@ import { addressInCommit, headerFits, headOf, MOST_HEADER } from './lib/commit.m
 import { addressInJson, isWords } from './lib/json.mjs';
 import { besides } from './lib/entry.mjs';
 import { print, run, say, showPath, started, Stop, told } from './lib/say.mjs';
-import { addressesIn, nameHoldsAddress, notPlain, signs } from './lib/words.mjs';
+import { addressesIn, bytesHoldAddress, nameHoldsAddress, notPlain, signs } from './lib/words.mjs';
 
 const MOST_FILES = 14; // 12 files, the preview and entry.json
 const MOST_BYTES = 10_000_000;
@@ -160,8 +160,8 @@ const LONG = say(937);
 /**
  * Looks for what makes a gift wait, before anything else, so that no other mistake hides it. `waits` says where something like a mail address
  * stands: in its commit, in the name of a file or in entry.json. One that is too long to be read counts as well, since nobody knows what
- * stands in it. No other file is searched: each has to be made of the parts that show or play it and of nothing else. `unread` has those
- * that aren't. `missing` is true if something isn't in this clone: nothing is fetched, and nothing that was found is lost.
+ * stands in it. Any other file has to be made of the parts that show or play it and of nothing else, and `unread` has those that aren't. Under
+ * that lies one net: the plain bytes of each whole file are searched once. `missing` is true if something isn't in this clone: nothing is fetched, and nothing that was found is lost.
  */
 async function lookThrough(repo, commit, files, modules) {
   const waits = new Set(), unread = new Map();
@@ -189,7 +189,10 @@ async function lookThrough(repo, commit, files, modules) {
     looks += 1;
     if (looks > MOST_FILES) { unread.set(name, [say(946)]); continue; }
     await from(async () => {
-      const kinds = size(blob) > MOST_BYTES ? [say(947)] : await besides(name, read(blob), modules);
+      if (size(blob) > MOST_BYTES) { unread.set(name, [say(947)]); return; }
+      const bytes = read(blob);
+      if (bytesHoldAddress(bytes)) waits.add(say(943, SHOWS));
+      const kinds = await besides(name, bytes, modules);
       if (kinds.length) unread.set(name, kinds);
     });
   }

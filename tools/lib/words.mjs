@@ -87,6 +87,36 @@ export function addressesIn(words) {
   return found;
 }
 
+const isLetter = (c) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+const IN_FRONT = new Set([...'._+%-'].map((c) => c.charCodeAt(0)));
+const isSign = (c) => isLetter(c) || (c >= 48 && c <= 57);
+
+/**
+ * Whether something like a mail address stands in the plain bytes of a file, whatever kind it is and wherever it stands: three letters or
+ * digits, also with . _ + % and -, an @, and a host with a part of two or more in front of a dot and two letters. Also with a 0 between all of them, as some programs write words.
+ * It is one net under the lists of parts, not the other way round: a file is good only if it has nothing but the parts that show or play it.
+ */
+export function bytesHoldAddress(bytes) {
+  for (let at = bytes.indexOf(64); at >= 0; at = bytes.indexOf(64, at + 1)) if (standsAround(bytes, at, 1) || standsAround(bytes, at, 2)) return true;
+  return false;
+}
+
+function standsAround(bytes, at, step) {
+  // With a step of 2, each byte between two signs is 0.
+  const sign = (k) => (step === 1 || bytes[at + 2 * k - Math.sign(k)] === 0 ? bytes[at + step * k] : undefined);
+  for (let k = -1; k >= -3; k--) if (!isSign(sign(k)) && !IN_FRONT.has(sign(k))) return false;
+  // No host is longer than 253 signs.
+  for (let k = 1, long = 0; k < 256; k++) {
+    const c = sign(k);
+    if (c === 46) {
+      if (long >= 2 && isLetter(sign(k + 1)) && isLetter(sign(k + 2))) return true;
+      long = 0;
+    } else if (isSign(c) || c === 45) long += 1;
+    else return false;
+  }
+  return false;
+}
+
 /** Whether the name of a file holds something like a mail address. Each folder in it is a name of its own. */
 export function nameHoldsAddress(name) {
   const all = String(name);

@@ -40,15 +40,15 @@ git show COMMIT:things/ID/NAME.glb | node -e 'const b = require("fs").readFileSy
 **A gift that showed a real mail address once stays on hold**, also after a clean new commit and in a new pull request, until the owner says otherwise. The check sees only the newest commit, so before a merge look at each earlier one. Never write an address down, not in a comment, a message or a note.
 
 ```sh
-gh api graphql --paginate -F n=NUMBER -f query='query($n: Int!, $endCursor: String) { repository(owner: "TheOrcDev", name: "blood-resources") { pullRequest(number: $n) { timelineItems(first: 100, after: $endCursor, itemTypes: HEAD_REF_FORCE_PUSHED_EVENT) { pageInfo { hasNextPage endCursor } nodes { ... on HeadRefForcePushedEvent { beforeCommit { oid } } } } } } }' --jq '.data.repository.pullRequest.timelineItems.nodes[] | .beforeCommit.oid // "gone"'
-gh pr list --state all --author GIVER --json number,headRefOid,title   # earlier requests for the same thing
+gh pr list -R TheOrcDev/blood-resources --state all --author GIVER --limit 100 --json number,state,headRefOid --jq '.[] | select(.state != "MERGED") | "\(.number) \(.headRefOid)"'   # this request and each earlier one, with its last commit; a merged one went through this before its merge
+gh api graphql --paginate -F n=NUMBER -f query='query($n: Int!, $endCursor: String) { repository(owner: "TheOrcDev", name: "blood-resources") { pullRequest(number: $n) { timelineItems(first: 100, after: $endCursor, itemTypes: HEAD_REF_FORCE_PUSHED_EVENT) { pageInfo { hasNextPage endCursor } nodes { ... on HeadRefForcePushedEvent { beforeCommit { oid } } } } } } }' --jq '.data.repository.pullRequest.timelineItems.nodes[] | .beforeCommit.oid // "gone"'   # for each of them: the commits that were replaced
 git fetch origin OLD                                                  # for each commit that these two name
-git log -p --format=raw origin/main..OLD | sed -E 's/^@@ [^@]* @@//; s/[^ <>@]+@users\.noreply\.github\.com//g; s/noreply@github\.com//g' | grep -ciE '@|u0040|uff20|%40|&#(64|x40);'
+node tools/check-gift.mjs OLD
 ```
 
-The last one prints only a number. 0 is good. With any other, or if a commit is gone, the gift waits for the owner.
+There is no other, quicker look at the commits that these name: each goes through the same whole check. Only if every one of them ends with 0 is there nothing to do. With any other end, or if a commit is gone or can't be fetched any more, the gift stays on hold, and the owner is asked about that one case. That can hold up an honest gift that was mended once, and it is meant so.
 
-Files are not searched for words. Each has to be made of the parts that show or play it and of nothing else, and the check says only which file has more and of which kind. Don't look up what it says, and don't repeat it. The points of a picture, the samples of a sound and the numbers of a model are not read as words either.
+Each file has to be made of the parts that show or play it and of nothing else, and the check says only which file has more and of which kind. Don't look up what it says, and don't repeat it. The points of a picture, the samples of a sound and the numbers of a model are not read as words. Only one net lies under all that: the plain bytes of each whole file are searched once for something like a mail address, and a hit ends with 3. Very rarely that is chance, in the point numbers of a large model. Then the owner decides about it, too.
 
 A mend comes as a new single commit in place of the old one, and is checked anew from the start. No tool can know whether `maker` is the one who opened the pull request and whether `as` is their own name: look at that yourself.
 

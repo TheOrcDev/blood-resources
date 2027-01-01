@@ -385,7 +385,8 @@ function pngPartFits({ type, data }, before, last) {
   // Every other part stands once, and in front of the points.
   if (had(type) || had('IDAT')) return false;
   if (type === 'PLTE') return kind === 3 && data.length > 0 && data.length % 3 === 0 && data.length / 3 <= 2 ** bits;
-  if (type === 'tRNS') return kind === 0 ? data.length === 2 : kind === 2 ? data.length === 6 : kind === 3 && data.length > 0 && data.length <= (had('PLTE')?.data.length ?? 0) / 3;
+  const small = () => Array.from({ length: data.length / 2 }, (_, i) => data[2 * i] * 256 + data[2 * i + 1]).every((n) => n < 2 ** bits);
+  if (type === 'tRNS') return kind === 0 ? data.length === 2 && small() : kind === 2 ? data.length === 6 && small() : kind === 3 && data.length > 0 && data.length <= (had('PLTE')?.data.length ?? 0) / 3;
   if (type === 'gAMA') return data.length === 4 && u32be(data, 0) > 0 && u32be(data, 0) <= 1_000_000;
   if (type === 'cHRM') return data.length === 32 && PNG_COLOURS.every((n, i) => u32be(data, i * 4) === n);
   if (type === 'sRGB') return data.length === 1 && data[0] <= 3;

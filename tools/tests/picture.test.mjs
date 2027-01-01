@@ -621,6 +621,7 @@ test('each table of a PNG is exactly as long as its kind of colours needs', () =
   const picture = (kind, bits, extra) => { const b = Buffer.from(makePng({ wide: 8, high: 8, colorType: 2, extra, idat: deflateSync(Buffer.alloc(8 * (1 + Math.ceil(8 * bits * { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[kind] / 8)))) })); b[24] = bits; b[25] = kind; b.writeUInt32BE(crc32(b.subarray(12, 29)), 29); return thing(b, 'a.png').problems.map((p) => p.what); };
   const T = (n) => ({ type: 'tRNS', data: Buffer.alloc(n) }), P = (n) => ({ type: 'PLTE', data: Buffer.alloc(n * 3) });
   for (const [kind, bits, ...extra] of [[0, 8], [0, 1, T(2)], [0, 16, T(2)], [2, 8, T(6)], [2, 16, T(6)], [3, 8, P(256), T(256)], [3, 1, P(2), T(1)], [3, 4, P(16)], [4, 8], [6, 16]]) assert.deepEqual(picture(kind, bits, extra), [], `${kind}, ${bits}`);
+  const W = (...all) => ({ type: 'tRNS', data: Buffer.from(all) }); for (const [kind, bits, x, good] of [[0, 8, W(0, 255), true], [0, 8, W(1, 0), false], [0, 1, W(0, 1), true], [0, 1, W(0, 2), false], [0, 16, W(97, 64), true], [2, 8, W(0, 1, 0, 2, 0, 3), true], [2, 8, W(...Buffer.from('mail m')), false]]) assert.equal(picture(kind, bits, [x]).length === 0, good, `${kind}, ${bits}, ${[...x.data]}`);
   for (const [kind, bits, ...extra] of [[0, 8, T(1)], [0, 8, T(3)], [0, 8, T(0)], [2, 8, T(2)], [2, 8, T(5)], [2, 8, T(7)], [2, 8, T(256)], [3, 8, P(2), T(3)], [3, 8, T(1), P(2)], [3, 8, P(2), T(0)], [3, 1, P(3)], [3, 4, P(17)], [3, 8, P(0)], [4, 8, T(2)], [6, 8, T(8)], [0, 8, P(2)], [2, 8, P(2)], [4, 8, P(2)], [6, 8, P(2)]]) assert.ok(picture(kind, bits, extra).some((w) => /part is there twice or has the wrong length/.test(w)), `${kind}, ${bits}, ${extra.map((e) => e.data.length)}`);
 });
 
@@ -647,7 +648,7 @@ test('the points of a JPEG are the picture and nothing else', () => {
   // Marks to go on at: each in its turn, and only where the file says.
   const dri = [jpegSeg(0xdd, [0, 32])], half = Buffer.alloc(8), mark = (n) => Buffer.from([0xff, 0xd0 + n]);
   noProblems(of(Buffer.concat([half, mark(0), half]), { beforeSos: dri })); for (const scan of [Buffer.concat([half, mark(1), half]), Buffer.concat([half, half]), Buffer.concat([half, mark(0), half, mark(1)]), Buffer.concat([half, Buffer.from('SECRET'), mark(0), half])]) has(of(scan, { beforeSos: dri }), none);
-  has(of(Buffer.concat([half, mark(0), half])), none); has(of(Buffer.alloc(16), { beforeSos: [...dri, ...dri] }), none);
+  has(of(Buffer.concat([half, mark(0), half])), none); noProblems(of(Buffer.alloc(16), { beforeSos: [jpegSeg(0xdd, [0, 99])] })); has(of(Buffer.alloc(16), { beforeSos: [jpegSeg(0xdd, Buffer.from('ma')), jpegSeg(0xdd, Buffer.from('il'))] }), none);
 });
 
 test('each table and each header of a JPEG is used, and says only what it can say', () => {
@@ -659,11 +660,25 @@ test('each table and each header of a JPEG is used, and says only what it can sa
   noProblems(swap(sof, sof));
   for (const head of [[8, 0, 8, 0, 8, 60, ...many(60, 3)], [8, 0, 8, 0, 8, 2, 1, 0x11, 0, 2, 0x11, 0], [12, 0, 8, 0, 8, 1, 1, 0x11, 0], [8, 0, 8, 0, 8, 1, 1, 0x51, 0], [8, 0, 8, 0, 8, 1, 1, 0x10, 0], [8, 0, 8, 0, 8, 1, 1, 0x11, 4], [8, 0, 8, 0, 8, 3, 1, 0x11, 0, 1, 0x11, 0, 1, 0x11, 0]]) has(swap(sof, jpegSeg(0xc0, Buffer.from(head))), none);
   for (const head of [[0, 0, 63, 0], [90, ...many(90, 2), 0, 63, 0], [1, 2, 0, 0, 63, 0], [1, 1, 0x11, 0, 63, 0], [1, 1, 0, 1, 63, 0], [1, 1, 0, 0, 62, 0], [1, 1, 0, 0, 63, 1], [2, 1, 0, 1, 0, 0, 63, 0]]) has(swap(sos, jpegSeg(0xda, Buffer.from(head))), none);
+  // A table stands in front of the scan that needs it, not behind.
+  const table = jpegSeg(0xdb, Q(0)), from = plain.indexOf(table), without = Buffer.concat([plain.subarray(0, from), plain.subarray(from + table.length)]), late = Buffer.concat([without.subarray(0, -2), table, without.subarray(-2)]); assert.ok(from > 0); has(thing(late, 'a.jpg'), none); noProblems(thing(Buffer.concat([without.subarray(0, 2), table, without.subarray(2)]), 'a.jpg'));
   // Nothing fills the place between two parts, and no mark of a scan stands outside of one.
   has(swap(sof, Buffer.concat([Buffer.alloc(200, 255), sof])), none); has(swap(sof, Buffer.concat([Buffer.from([0xff, 0xd3]), sof])), none);
   // The two parts of programs have fixed values.
   const adobe = (...end) => jpegSeg(0xee, Buffer.concat([Buffer.from('Adobe'), Buffer.from(end)]));
   noProblems(of(adobe(0, 100, 0, 0, 0, 0, 1))); for (const seg of [adobe(...Buffer.from('mail me')), adobe(0, 100, 0, 0, 0, 0, 9)]) { has(of(seg), /APP14/); noProblems(thing(clean(makeJpeg({ wide: 8, high: 8, beforeSos: [seg] })).bytes, 'a.jpg')); }
+});
+
+test('a picture table of a JPEG may have numbers of 16 bits', () => {
+  const plain = makeJpeg({ wide: 8, high: 8 }), old = jpegSeg(0xdb, Buffer.concat([Buffer.from([0]), Buffer.alloc(64, 1)])), at = plain.indexOf(old); assert.ok(at > 0);
+  const see = (table) => thing(Buffer.concat([plain.subarray(0, at), jpegSeg(0xdb, table), plain.subarray(at + old.length)]), 'a.jpg');
+  noProblems(see(Buffer.concat([Buffer.from([0x10]), Buffer.alloc(128, 1)]))); for (const long of [64, 127, 129]) has(see(Buffer.concat([Buffer.from([0x10]), Buffer.alloc(long, 1)])), /./);
+});
+
+test('a code table of a JPEG, and the numbers of its tables, say only what such a one says', () => {
+  const plain = makeJpeg({ wide: 8, high: 8 }), old = jpegSeg(0xc4, Buffer.concat([0, 0x10].map((id) => Buffer.from([id, 1, ...Array(15).fill(0), 0])))), at = plain.indexOf(old); assert.ok(at > 0);
+  const see = (dc, ac) => thing(Buffer.concat([plain.subarray(0, at), jpegSeg(0xc4, Buffer.concat([[0, dc], [0x10, ac]].map(([id, more]) => Buffer.from([id, 1, 0, 0, 0, 0, more.length, ...Array(10).fill(0), 0, ...more])))), plain.subarray(at + old.length)]), 'a.jpg');
+  noProblems(see([], [])); noProblems(see([1, 11], [0x01, 0xfa, 0xf0])); for (const [dc, ac] of [[[12], []], [Buffer.from('mail'), []], [[], [0x0b]], [[], [0x10]], [[], Buffer.from('mailbox')]]) has(see(dc, ac), /points are not as many/);
 });
 
 test('a JPEG in several scans is followed to its last bit', () => {
@@ -674,6 +689,9 @@ test('a JPEG in several scans is followed to its last bit', () => {
   const dc = [table(0, 0), scan(0, 0, 0x01, bits('00'))], dc2 = scan(0, 0, 0x10, bits('1')), ac = [table(0x10, 0x01, 0), scan(1, 5, 0x01, bits('00 1 01'))], ac2 = [table(0x10, 0x01, 0), scan(1, 5, 0x10, bits('01 1'))];
   noProblems(whole(...dc, dc2, ...ac, ...ac2)); noProblems(whole(...dc, ...ac));
   for (const parts of [[...dc, dc2, dc2], [dc2, ...dc], [...dc, ...dc], [...dc, ...ac, ...ac], [...dc, ...ac2], [...dc, ...ac, table(0x10, 0x01, 0), scan(1, 5, 0x10, Buffer.concat([bits('01 1'), Buffer.from('SECRET')]))], [...dc, table(0x10, 0x10, 0), scan(1, 5, 0x01, bits('00 0'))], [...dc, table(0x10, 0x51, 0), scan(1, 5, 0x01, bits('00 1'))], [...dc, scan(1, 5, 0x01, bits('00'))], [...dc, table(0x10, 0)], [...ac]]) has(whole(...parts), /points are not as many/);
+  // A later scan for the evenness needs no table, so it names none, and the first one names none for the rest.
+  const named = (from, how, which, data) => Buffer.concat([jpegSeg(0xda, Buffer.from([1, 1, which, from, from, how])), data]);
+  for (const parts of [[...dc, named(0, 0x10, 0x61, bits('1'))], [dc[0], named(0, 0x01, 0x01, bits('00'))]]) has(whole(...parts), /points are not as many/); noProblems(whole(dc[0], named(0, 0x01, 0, bits('00')), named(0, 0x10, 0, bits('1'))));
 });
 
 test('ten megabytes of very many parts are read in a moment', () => {

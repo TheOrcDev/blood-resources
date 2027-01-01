@@ -8,7 +8,10 @@ function infoAt(u8, frame) {
   return word === 'Xing' || word === 'Info' ? at : -1;
 }
 
-const sideEnd = (frame) => 4 + (frame.crc ? 2 : 0) + sideLong(frame);
+const sideAt = (frame) => frame.start + 4 + (frame.crc ? 2 : 0);
+const sideEnd = (frame) => sideAt(frame) - frame.start + sideLong(frame);
+/** Whether the check sum of a frame is right, if it has one. */
+const sumFits = (u8, f) => !f.crc || u8[f.start + 4] * 256 + u8[f.start + 5] === crc16(u8, sideAt(f), f.start + sideEnd(f), crc16(u8, f.start + 2, f.start + 4, 0xffff, 0x8005), 0x8005);
 const sideLong = ({ samples, sides }) => (samples === 1152 ? (sides === 1 ? 17 : 32) : sides === 1 ? 9 : 17);
 
 /** The part with a 16-bit check sum, as the format and LAME count it. */
@@ -26,7 +29,7 @@ const zeros = (part) => part.every((x) => x === 0);
 /** Whether the first frame says what such a frame says and nothing else: numbers that fit this very file, and zeros up to its end. */
 function infoFits(u8, frames, at) {
   const first = frames[0], last = frames.at(-1), end = first.start + first.size;
-  if (!zeros(u8.subarray(first.start + 4, at)) || u32(u8, at + 4) > 15) return false;
+  if (!zeros(u8.subarray(sideAt(first), at)) || u32(u8, at + 4) > 15) return false;
   const flags = u8[at + 7];
   let i = at + 8;
   if (flags & 1) { const n = u32(u8, i); if (n !== frames.length - 1 && n !== frames.length) return false; i += 4; }
@@ -75,15 +78,15 @@ function isFill(bit, from, to) {
 export function readFrames(u8, frames) {
   const at = frames.length > 1 ? infoAt(u8, frames[0]) : -1, info = at < 0 || infoFits(u8, frames, at);
   const sound = at < 0 ? frames : frames.slice(1), where = [], gaps = [];
-  let total = 0, broken = false;
+  // Of every frame, also of the first one without sound.
+  let total = 0, broken = !frames.every((f) => sumFits(u8, f));
   for (const f of sound) total += f.size - sideEnd(f);
   // The bytes of all sounds in a row, as a player reads them: a sound can begin in the frame before its own.
   const row = new Uint8Array(total), bit = (i) => (row[i >> 3] >> (7 - (i & 7))) & 1;
   let pos = 0, end = 0;
   const gap = (to) => { if (to > end && !isFill(bit, end, to)) gaps.push([end, to]); };
   for (const f of sound) {
-    const from = f.start + sideEnd(f), side = f.start + 4 + (f.crc ? 2 : 0), data = u8.subarray(from, f.start + f.size);
-    if (f.crc && u8[f.start + 4] * 256 + u8[f.start + 5] !== crc16(u8, side, from, crc16(u8, f.start + 2, f.start + 4, 0xffff, 0x8005), 0x8005)) broken = true;
+    const from = f.start + sideEnd(f), side = sideAt(f), data = u8.subarray(from, f.start + f.size);
     let b = side * 8;
     const take = (n) => { let r = 0; for (; n > 0; n--, b++) r = r * 2 + ((u8[b >> 3] >> (7 - (b & 7))) & 1); return r; };
     const full = f.samples === 1152, back = take(full ? 9 : 8);

@@ -3,7 +3,7 @@ import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve, sep } from 'node:path';
 import { addressInJson, twice } from './json.mjs';
 import { say, showPath, told } from './say.mjs';
-import { addressesIn, hasLink, hidden, signs } from './words.mjs';
+import { addressesIn, bytesHoldAddress, hasLink, hidden, signs } from './words.mjs';
 
 const FIELDS = ['name', 'kind', 'what', 'maker', 'licence', 'ai', 'how', 'tags', 'files', 'from'];
 const OPTIONAL_FIELDS = ['as'];
@@ -555,6 +555,7 @@ async function lookFile(disk, role, kind, opts, filesOut, problems, looks, unche
     problems.push(problem(disk.where, say(124, showPath(disk.name)), say(200)));
     return;
   }
+  if (bytesHoldAddress(bytes)) address(disk.where, say(237));
   const hash = sha256(bytes);
   const rec = { name: disk.name, bytes: disk.bytes, sha256: hash };
   const mod = await loadModule(spec.file, opts.modules);

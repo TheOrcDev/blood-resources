@@ -331,6 +331,8 @@ test('between the sounds of an MP3 stands only the fill that encoders write', ()
     const bytes = Buffer.concat([frame(), frame(how), frame()]); assert.deepEqual(sees(bytes), FILL, JSON.stringify(how));
     const out = clean(bytes); assert.deepEqual(out.removed, ['what stood between its sounds']); assert.deepEqual(sees(Buffer.from(out.bytes)), []); assert.equal(out.bytes.length, bytes.length); assert.doesNotMatch(Buffer.from(out.bytes).toString('latin1'), /SECRET|mail/);
   }
+  // Behind the last sound too.
+  for (const last of [frame({ text: 'SECRET' }), frame({ long: 80, text: 'SECRET', at: 30 })]) assert.deepEqual(sees(frame(), last), FILL);
   // A sound can begin in the frame before. Then that stretch belongs to it, and the rest still doesn't.
   assert.deepEqual(sees(frame({ text: 'SECRET', at: DATA - 6 }), frame({ back: 6, long: 48 })), []); assert.deepEqual(sees(frame({ text: 'SECRET', at: DATA - 7 }), frame({ back: 6, long: 48 })), FILL);
   // Cut out of a longer one, it can begin before the file. More bits than there are, or a place that is taken, don't fit.
@@ -356,4 +358,10 @@ test('the sizes in a WAV are those of what it holds', () => {
   // Half a sample, half of two sides, and a byte behind an odd part that isn't 0.
   const odd = (long, pad, sides = 1) => { const b = makeWav({ samples: tone(100), sides }); b.writeUInt32LE(long, 40); const all = Buffer.concat([b.subarray(0, 44 + long), Buffer.from(pad)]); all.writeUInt32LE(all.length - 8, 4); return all; };
   assert.deepEqual(see(odd(101, [0])), SIZES); assert.deepEqual(see(odd(102, [], 2)), SIZES); assert.deepEqual(see(odd(104, [], 2)), []); assert.deepEqual(see(odd(101, [65])), SIZES);
+});
+
+test('the check sum of the first MP3 frame counts too, when it holds no sound', () => {
+  // The numbers are Astra's: 96 bytes, one side, a head with a check sum that can't be 0.
+  const first = (right) => { const b = Buffer.alloc(96); b.set([0xff, 0xfa, 0x15, 0xc0]); b.write('Info', 23); if (right) { let c = 0xffff; for (const x of [0x15, 0xc0, ...Array(17).fill(0)]) { c ^= x << 8; for (let k = 0; k < 8; k++) c = c & 0x8000 ? ((c << 1) ^ 0x8005) & 0xffff : c << 1; } b.writeUInt16BE(c, 4); } return b; };
+  assert.notEqual(first(true).readUInt16BE(4), 0); assert.deepEqual(sees(first(true), frame(), frame()), []); assert.match(sees(first(false), frame(), frame()).join(), BROKEN);
 });

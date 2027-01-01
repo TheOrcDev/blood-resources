@@ -150,6 +150,7 @@ export const SENTENCES = {
   234: 'the cleaned file could not be written',
   235: 'the whole folder, because it is over the size we read',
   236: '{} or {}',
+  237: 'its bytes hold something like a mail address',
 
   // Models: lib/glb.mjs
   300: 'This file carries text besides the model. Export it again without metadata, or run the check with --clean.',
@@ -301,6 +302,7 @@ export const SENTENCES = {
   446: 'its parts read the same bytes far too often',
   447: 'bufferViews[{}] holds bytes that nothing uses',
   448: 'its JSON part is filled up with more than it needs',
+  449: '{} is of another kind than its place asks for',
 
   // Pictures: lib/picture.mjs
   500: 'a {} part',
@@ -518,6 +520,7 @@ export const SENTENCES = {
   940: '{} in its header',
   941: '{} in its own words: its makers, its header or its message',
   942: '{} in the name of a file',
+  943: '{} in the bytes of a file',
   944: '{} in entry.json',
   945: 'it is no plain text',
   946: 'there are more files than anybody reads here',
