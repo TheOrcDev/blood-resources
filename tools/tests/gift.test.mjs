@@ -296,6 +296,10 @@ test('what stands only in an earlier commit is never merged, but for an entry.js
   const gone = (files) => run(beside(() => { good('x', { ...one, ...files }); good('y', {}, Object.keys(files)); }));
   for (const [name, bytes] of [['a.jpg', 'SECRET'], ['b.mp3', Buffer.concat([SOUND, SOUND])], ['notes.txt', 'plain words'], ['xentry.json', '{}'], ['old entry.json', 'SECRET'], ['a entry.json', '{}'], ['in/entry.json', '{}'], ['in/old entry.json', '{}'], ['Entry.json', '{}'], ['.x', 'x']]) silent(await gone({ [`${D}${name}`]: bytes }), old(), name);
   silent(await gone({ [`${D}b.txt`]: '1', [`${D}c.txt`]: '2' }), old(2));
+  // A repo in a repo, gone again or still there.
+  const sub = (name) => { git('update-index', '--add', '--cacheinfo', `160000,${ours},${name}`); git('commit', '-qm', 'x'); };
+  for (const name of [`${D}source`, E]) { silent(await run(beside(() => { put(one); git('add', '-A'); if (name === E) git('rm', '-q', '--cached', E); sub(name); git('rm', '-q', '--cached', name); fs.rmSync(path.join(repo, name), { recursive: true, force: true }); put(one); git('add', '-A'); git('commit', '-qm', 'y'); })), old(), name); }
+  silent(await run(beside(() => { put(one); git('add', '-A'); sub(`${D}source`); })), /source" holds something besides/);
   silent(await run(beside(() => { good('x', { ...one, [`${D}a.mp3`]: Buffer.concat([SOUND, SOUND]) }); good('y', one); })), old());
   // By the name of entry.json too, if it is no text: a picture, signs that only a program writes, two bytes for each sign, or a link.
   for (const bytes of [Buffer.from('\x89PNG\r\n\x1a\nSECRET', 'latin1'), Buffer.from('{"a":"\x01"}'), Buffer.from('{}', 'utf16le')]) { silent(await run(beside(() => { good('x', { ...one, [E]: bytes }); good('y', one); })), old()); silent(await run(gift({ ...one, [E]: bytes })), /entry\.json" holds something besides[^\n]*it is no plain text/); }
@@ -323,6 +327,9 @@ test('a file with more in it than what shows or plays it is never merged, and no
   const many = await run(gift(Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`${D}a${i}.txt`, 'x'])))); silent(many, /40 of its files hold something/); assert.equal(many.out.match(/holds something besides/g).length, 20);
   // What is only too long, too large or named wrong was read to its end, so the giver may hear of it.
   const long = await run(gift({ ...one, [`${D}a.mp3`]: Buffer.concat(Array(1300).fill(SOUND)) })); assert.equal(long.code, 1, long.out); assert.match(long.out, /seconds, and 30 is the limit/);
+  // A sound is known by its bytes. With the wrong ending it was read to its end as well, and with a tag in it it wasn't.
+  const wave = (() => { const f = Buffer.alloc(44); f.write('RIFF', 0); f.writeUInt32LE(36 + 9600, 4); f.write('WAVEfmt ', 8); f.writeUInt32LE(16, 16); f.writeUInt16LE(1, 20); f.writeUInt16LE(1, 22); f.writeUInt32LE(48000, 24); f.writeUInt32LE(96000, 28); f.writeUInt16LE(2, 32); f.writeUInt16LE(16, 34); f.write('data', 36); f.writeUInt32LE(9600, 40); return Buffer.concat([f, Buffer.alloc(9600, 1)]); })();
+  for (const [name, bytes, tagged] of [['a.wav', SOUND, tag], ['a.mp3', wave, Buffer.concat([wave, Buffer.from('SECRET')])]]) { const is = (b) => run(gift({ [E]: entry({ files: [name] }), [`${D}${name}`]: b })); const r = await is(bytes); assert.equal(r.code, 1, r.out); assert.match(r.out, /its name says something else, but the file is a (?:WAV|MP3)/); silent(await is(tagged), /holds something besides/); }
   // An address that only the check of the files themselves meets counts as well, should another one ever miss it.
   const late = { 'glb.mjs': { ...realGlb, look: (...all) => { const seen = realGlb.look(...all); return { ...seen, looks: [...(seen.looks ?? []), { what: `it says ${REAL}`, fix: 'x' }] }; } } };
   waits(await run(gift(fine), late), /\n {7}The gift waits: one of its files says something/); assert.equal((await run(gift(fine))).code, 1);

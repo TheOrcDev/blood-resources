@@ -155,7 +155,9 @@ async function lookThrough(repo, chain, modules) {
       for (const { file, link, blob, name } of changes) {
         const last = !names.has(name), base = path.posix.basename(name);
         names.add(name);
-        if (!file || /^0+$/.test(blob)) continue;
+        if (/^0+$/.test(blob)) continue;
+        // A repo in a repo: nothing of it is here, so nobody can read it. It isn't fetched.
+        if (!file) { if (last) unread.set(name, ['it is no picture, sound or model that we take']); else before.add(blob); continue; }
         // The same bytes are read once, whatever they are called.
         if (base.toLowerCase() === 'entry.json') {
           if (!entries.has(blob) && entries.size < MOST_LOOKS) entries.set(blob, { commits: new Set(), now: null });

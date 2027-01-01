@@ -920,6 +920,7 @@ function readWebp(bytes) {
   let words = false;
   let profile = false;
   let sawVp8x = false;
+  let sawAlph = false;
   let frames = 0;
   let frameWide = 0;
   let frameHigh = 0;
@@ -948,7 +949,7 @@ function readWebp(bytes) {
     if (size & 1) end = Math.min(end + 1, limit);
     chunks.push({ type, start, end, size, data });
 
-    if ((type === 'VP8X' && data.length !== 10) || (type === 'ALPH' && chunks.some((c) => c.type === 'ALPH' && c.start !== start))) {
+    if ((type === 'VP8X' && data.length !== 10) || (type === 'ALPH' && sawAlph)) {
       extra.push(type);
     } else if (type === 'VP8X') {
       if (sawVp8x) {
@@ -972,6 +973,7 @@ function readWebp(bytes) {
         if (dim.clear) clear = true;
       }
     } else if (type === 'ALPH') {
+      sawAlph = true;
       clear = true;
     } else if (type === 'ICCP') {
       profile = true;

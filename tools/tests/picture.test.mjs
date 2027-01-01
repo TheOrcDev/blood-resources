@@ -771,3 +771,10 @@ test('a WebP is as big as the picture in it, whatever its header says', () => {
   has(says([webpChunk('VP8X', vp8xPayload(960, 720, 0))]), /no size/);
   noProblems(says([webpChunk('VP8X', vp8xPayload(960, 720, 0)), webpChunk('VP8 ', vp8Payload(960, 720))]));
 });
+
+test('ten megabytes of very many parts are read in a moment', () => {
+  const many = (one, count) => Buffer.concat(Array(count).fill(one)), vp8l = webpChunk('VP8L', Buffer.from([0x2f, 0, 0, 0, 0])), alph = webpChunk('ALPH', Buffer.alloc(2));
+  const body = Buffer.concat([Buffer.from('WEBP'), many(vp8l, 300_000), many(alph, 500_000)]), head = Buffer.alloc(8); head.write('RIFF'); head.writeUInt32LE(body.length, 4);
+  const t0 = performance.now(), r = preview(Buffer.concat([head, body]), 'preview.webp');
+  assert.ok(r.problems.length); assert.ok(performance.now() - t0 < 8000, `${performance.now() - t0} ms`);
+});

@@ -30,7 +30,8 @@ export function look(bytes, name, opts = {}) {
     });
   }
 
-  const type = typeFromName(name) || typeFromBytes(u8);
+  const named = typeFromName(name), type = typeFromBytes(u8) || named;
+  if (named && named !== type) problems.push({ what: `its name says something else, but the file is a ${type === 'wav' ? 'WAV' : 'MP3'}`, fix: `Name it .${type === 'wav' ? 'wav' : 'mp3'}, or export it as what its name says`, limit: true });
   if (type === 'wav') {
     const wav = readWav(u8);
     if (wav.fatal) problems.push(wav.fatal);
