@@ -126,11 +126,11 @@
       }
     },
     "slipstream-giant": {
-      "commit": "7b7b4b34dd068178bf6edb10562510d3e0b167b3",
+      "commit": "3e2f1033bc1102ae074f14927a305783cd349706",
       "files": {
         "entry.json": "5f91c3f97fc0956efd6483412f2631dcefd0de6763a8cd699fc4006b2e888c3f",
         "giant.glb": "a25a361c63d5c0afb17cc5da4fc77fcefa34d34f4bdc2cb647b990fae391e766",
-        "preview.jpg": "ee4525155423cef750ee26c4dfbff9e8fcb766e195acd34d8038e46b6386ce10"
+        "preview.jpg": "351957f01631d6b1ceb5f45a6b240e64f73c1cfee596c28f4fa1c634dc28140b"
       }
     },
     "slipstream-kestrel": {
@@ -165,10 +165,10 @@
       }
     },
     "slipstream-signal": {
-      "commit": "5a05365a3c9103e748fdb1d09b34eff376235955",
+      "commit": "3e2f1033bc1102ae074f14927a305783cd349706",
       "files": {
         "entry.json": "023f14ca831911ffc36f8e10650266e63dba01c9002d8a53c617bca0c4d99d2c",
-        "preview.jpg": "ee1c1cfd5b4dfbb5d4a9416a39c103e1e0ac57262ab9a45e319cfdf8bfe60173",
+        "preview.jpg": "e40f4220453174bbc7666485b68632b375571d4a893e8738d1fa0cd1fccb5e3f",
         "signal.glb": "d2e69347907fa55ff7c63550115be2a99213db1403ad7205aab001ce3476651d"
       }
     },
@@ -286,11 +286,11 @@
       }
     },
     "sun-court-isle": {
-      "commit": "07434ada0187b516d19a22231f1cdfbba168ad01",
+      "commit": "3e2f1033bc1102ae074f14927a305783cd349706",
       "files": {
         "entry.json": "bb8b8baf9c7da921f73edeafbd798461a34b4fb8e00e964da8d502b512e8c891",
         "isle.glb": "e319c71edbf4a4c74097d7aaadc0a6c4fc92cde22b7f6cd6117dbb86b9c05c59",
-        "preview.jpg": "6063b1d4f7e6c89e922d297a2da8def8dcc2e9790ca7002745bdef622d1a4345"
+        "preview.jpg": "0c59220be904cdcd8357b76eeb5de093c9da7158e99a408e7f0474e90c0c2a3d"
       }
     },
     "sun-court-music": {
