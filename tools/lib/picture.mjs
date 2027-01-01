@@ -380,7 +380,7 @@ const PNG_COLOURS = [31270, 32900, 64000, 33000, 30000, 60000, 15000, 6000];
 function pngPartFits({ type, data }, before, last) {
   const head = before.get('IHDR')?.data ?? data, kind = head[9], bits = head[8], had = (name) => before.get(name);
   if (type === 'IHDR') return data.length === 13 && !had(type) && Boolean(PNG_BITS[kind]?.includes(bits)) && data[10] === 0 && data[11] === 0 && data[12] <= 1;
-  if (type === 'IDAT') return (!had(type) || last === type) && (kind !== 3 || Boolean(had('PLTE')));
+  if (type === 'IDAT') return data.length > 0 && (!had(type) || last === type) && (kind !== 3 || Boolean(had('PLTE')));
   if (type === 'IEND') return data.length === 0;
   // Every other part stands once, and in front of the points.
   if (had(type) || had('IDAT')) return false;
@@ -690,7 +690,7 @@ function isIccApp2(payload) {
   );
 }
 
-function walkJpeg(bytes) {
+export function walkJpeg(bytes) {
   const parts = [];
   if (bytes.length < 2 || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
     return { parts, bad: say(572) };

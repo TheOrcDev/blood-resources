@@ -47,8 +47,8 @@ export function hiddenLogin(address) {
   return HIDDEN.exec(address)?.[1];
 }
 
-// Other ways to write an @: the wide and the small one, and how it stands in a web address, in JSON, in a program and in HTML.
-const CODED = /[\uff20\ufe6b]|%(?:25)*40|%(?:25)*ef%(?:25)*bc%(?:25)*a0|\\u0040|\\uff20|\\x40|\\u\{0*40\}|&(?:amp;)*(?:#0*64(?!\d)|#x0*40(?![\da-f])|#65312|#xff20|commat);?/gi;
+// Other ways to write an @: the wide and the small one, and how it stands in a web address, in JSON, in a program and in HTML, and the word in brackets in front of a host.
+const CODED = /[\uff20\ufe6b]|%(?:25)*40|%(?:25)*ef%(?:25)*bc%(?:25)*a0|\\u0040|\\uff20|\\x40|\\u\{0*40\}|&(?:amp;)*(?:#0*64(?!\d)|#x0*40(?![\da-f])|#65312|#xff20|commat);?| ?[([{<] ?at ?[)\]}>] ?(?=[a-z0-9-]{2,63}\.)/gi;
 
 /** `words` with each of them as a plain @. */
 export const plainAt = (words) => words.replace(CODED, '@');

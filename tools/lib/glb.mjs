@@ -421,6 +421,11 @@ function checkValues(json, problems) {
     if ((mesh.primitives ?? []).some((p) => (p?.targets?.length ?? 0) !== shapes(mesh))) wrong(`meshes[${i}].primitives`, true);
   }
   for (const [i, node] of (json.nodes ?? []).entries()) if (!exact(node.weights, shapes(pick(json.meshes, node.mesh)))) wrong(`nodes[${i}].weights`, true);
+  for (const [i, m] of (json.materials ?? []).entries()) for (const k of ['metallicFactor', 'roughnessFactor']) { const x = m.pbrMetallicRoughness?.[k]; if (x !== undefined && !(x >= 0 && x <= 1)) problems.push(problem(say(453, i, k), say(307))); }
+  // What is there has something in it: a list of the file, and the two of a clip.
+  const empty = (list, where) => { if (Array.isArray(list) && !list.length) problems.push(problem(say(454, where), say(369))); };
+  for (const [k, list] of Object.entries(json)) if (Object.hasOwn(SHAPE, k)) empty(list, k);
+  for (const [i, clip] of (json.animations ?? []).entries()) for (const k of ['channels', 'samplers']) if (!clip[k]?.length) empty([], `animations[${i}].${k}`);
   for (const [i, skin] of (json.skins ?? []).entries()) if (new Set(skin.joints ?? []).size !== (skin.joints ?? []).length) wrong(`skins[${i}].joints`, true);
 }
 
@@ -503,8 +508,8 @@ function accessorFit(accessor, views, binLen) {
   if (accessor.bufferView === undefined) return { zeros: true, ...said };
   const view = pick(views, accessor.bufferView), span = view && viewSpan(view, binLen);
   if (!span) return { error: 'outside' };
-  const stride = view.byteStride || need, skip = accessor.byteOffset ?? 0;
-  if (!Number.isSafeInteger(stride) || stride < need || stride > 252) return { error: 'broken' };
+  const stride = view.byteStride ?? need, skip = accessor.byteOffset ?? 0;
+  if (!Number.isSafeInteger(stride) || stride < need || (view.byteStride !== undefined && stride < 4) || stride > 252) return { error: 'broken' };
   // Counted from the front of its own view, and up to the end of it.
   if (!within(skip, (accessor.count - 1) * stride + need, view.byteLength)) return { error: 'outside' };
   return { from: span.from + skip, stride, ...said };
@@ -645,6 +650,35 @@ function unusedBin(json, bin, problems) {
   }
 }
 
+/**
+ * The lists of one mesh belong together: each says something about the same points. So they are equally long, a corner names a point that is
+ * there, and a joint is one of its skin. Each list is read once, whoever uses it.
+ */
+function checkReach(json, bin, problems) {
+  const views = json.bufferViews ?? [], view = new DataView(bin.buffer, bin.byteOffset, bin.length), known = new Map();
+  let left = bin.length * 4 + 1_000_000;
+  const highest = (index) => {
+    if (known.has(index)) return known.get(index);
+    const fit = accessorFit(json.accessors[index], views, bin.length);
+    let most = fit.zeros ? 0 : -1;
+    if (!fit.error && !fit.zeros && (left -= fit.count * fit.wide) >= 0) for (let i = 0; i < fit.count; i++) for (let k = 0; k < fit.wide; k++) most = Math.max(most, view[fit.get](fit.from + i * fit.stride + k * fit.size, true));
+    known.set(index, most); return most;
+  };
+  const joints = (json.meshes ?? []).map((mesh, i) => {
+    let most = -1;
+    for (const prim of mesh.primitives ?? []) {
+      const points = pick(json.accessors, prim.attributes?.POSITION)?.count;
+      if ([prim.attributes, ...(prim.targets ?? [])].some((of) => Object.values(of ?? {}).some((index) => json.accessors[index].count !== points))) problems.push(problem(say(455, i), say(307)));
+      if (prim.indices !== undefined && highest(prim.indices) >= points) problems.push(problem(say(456, i), say(307)));
+      for (const [name, index] of Object.entries(prim.attributes ?? {})) if (name.startsWith('JOINTS_')) most = Math.max(most, highest(index));
+      if (problems.length >= MAX_PROBLEMS) break;
+    }
+    return most;
+  });
+  for (const [i, node] of (json.nodes ?? []).entries()) if (node.skin !== undefined && node.mesh !== undefined && joints[node.mesh] >= (json.skins[node.skin].joints?.length ?? 0)) problems.push(problem(say(457, i), say(307)));
+  if (left < 0) problems.push(problem(say(446), say(369)));
+}
+
 /** Whether each byte of a view belongs to a number or a picture. What only fills a gap between them is 0. */
 function unusedInViews(json, bin, problems) {
   const views = json.bufferViews ?? [], used = new Uint8Array(bin.length), seen = new Set();
@@ -655,13 +689,13 @@ function unusedInViews(json, bin, problems) {
   for (const accessor of json.accessors ?? []) {
     const fit = accessorFit(accessor, views, bin.length);
     if (fit.error || fit.zeros) continue;
-    const need = fit.size * fit.wide, key = `${fit.from} ${fit.stride} ${need} ${fit.count}`;
+    // The last step ends where its view does, so two views give two different ends.
+    const need = fit.size * fit.wide, end = Math.min(fit.from + fit.stride * fit.count, viewSpan(views[accessor.bufferView], bin.length).to), key = `${fit.from} ${fit.stride} ${need} ${fit.count} ${end}`;
     if (seen.has(key)) continue;
     seen.add(key);
     if (fit.stride === need) mark(fit.from, need * fit.count);
     else {
       // Between numbers with a step there are gaps, up to the end of the last step.
-      const end = Math.min(fit.from + fit.stride * fit.count, viewSpan(views[accessor.bufferView], bin.length).to);
       left -= end - fit.from;
       if (left >= 0) for (let at = fit.from; at < end; at++) used[at] ||= 2;
       for (let i = 0; i < fit.count && left >= 0; i++) mark(fit.from + i * fit.stride, need);
@@ -673,11 +707,11 @@ function unusedInViews(json, bin, problems) {
     if (!span) continue;
     left -= view.byteLength;
     if (left < -bin.length * 16) { problems.push(problem(say(446), say(369))); return; }
-    let run = 0;
+    let spare = 0;
     for (let at = span.from; at < span.to; at++) {
-      run = used[at] ? 0 : run + 1;
+      if (!used[at]) spare += 1;
       // Up to three bytes fill a view up to four. More would make it longer than its numbers ask for.
-      if ((used[at] !== 1 && bin[at]) || run > 3) { problems.push(problem(say(447, i), say(372))); return; }
+      if ((used[at] !== 1 && bin[at]) || spare > 3) { problems.push(problem(say(447, i), say(372))); return; }
     }
   }
 }
@@ -1037,6 +1071,7 @@ export function look(bytes, name, opts = {}) {
     const astray = problems.length > before;
     // The binary part is its one buffer, filled up to four bytes.
     if ((json.buffers ?? []).length > 1 || bin.length !== Math.ceil((json.buffers?.[0]?.byteLength ?? 0) / 4) * 4) problems.push(problem(say(450), say(310)));
+    if (!astray) checkReach(json, bin.subarray(0, cap), problems);
     unusedBin(json, bin, problems);
     unusedInViews(json, bin, problems);
     unusedViews(json, problems);
@@ -1092,4 +1127,15 @@ export function clean(bytes) {
   strip(json, removed, '');
   if (!removed.length) return { bytes, removed: [], left: [] };
   return { bytes: pack(json, parsed.binChunk), removed, left: [] };
+}
+
+/** The pictures inside a model that passed the check, each view once, whoever names it. */
+export function picturesIn(bytes) {
+  const { json, bin } = parseGlb(bytes), seen = new Set(), all = [];
+  for (const [index, image] of (json.images ?? []).entries()) {
+    const { from, to } = viewSpan(json.bufferViews[image.bufferView], bin.length), key = `${from} ${to}`;
+    if (!seen.has(key)) all.push({ index, bytes: bin.subarray(from, to) });
+    seen.add(key);
+  }
+  return all;
 }

@@ -304,6 +304,11 @@ export const SENTENCES = {
   450: 'its binary part is not exactly its one buffer',
   451: 'accessors[{}] has a kind of numbers that we do not take for its purpose',
   452: 'Export it again with the usual kinds. docs/entry.md names them.',
+  453: 'materials[{}].{} is not between 0 and 1',
+  454: '{} is empty',
+  455: 'meshes[{}] has lists that are not equally long',
+  456: 'meshes[{}] has a corner at a point that is not there',
+  457: 'nodes[{}] has a joint that its skin does not have',
 
   // Pictures: lib/picture.mjs
   500: 'a {} part',
@@ -566,6 +571,17 @@ export const SENTENCES = {
   996: 'Make its files smaller.',
   997: '"things/{}" at {}, read by the check of {}',
   998: 'LOOK  a picture or a sound may still show or say a mail address\n       No check sees that. Look at them and listen yourself.',
+  1000: 'the folder for temporary files lies inside of this repo',
+  1001: 'Name another one in TMPDIR.',
+  1002: 'its pictures have {} million points together, and {} million are laid out at most',
+  1003: 'Nothing was laid out. Look at it without --show first.',
+  1004: 'SHOW  "{}" is "{}"',
+  1005: 'SHOW  "{}" is picture {} in "{}"',
+  1006: 'SHOW  they are in the new folder "{}", where your computer keeps temporary files',
+  1007: 'this takes one commit, and --show behind it if you want to see its pictures and hear its sounds',
+  1008: 'Write: node tools/check-gift.mjs COMMIT --show',
+  1009: 'SHOW  "{}" is how solid its points are: black is see-through',
+  1010: 'SHOW  "{}" is the lower half of its numbers, which no screen shows',
 
   // index.mjs
   1100: 'Need --listed PATH. The list of entries that have been read.\n       This command never lists everything by itself. Hand it the list.',

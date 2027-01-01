@@ -414,6 +414,7 @@ test('the points of a PNG are the picture and nothing else', () => {
   noProblems(thing(makePng({ wide: 8, high: 8, idat: points.subarray(0, 5), afterIdat: [{ type: 'IDAT', data: points.subarray(5) }] }), 'a.png'));
   for (const idat of [Buffer.concat([points, Buffer.from('SECRET')]), deflateSync(Buffer.alloc(8 * 25 + 1)), deflateSync(Buffer.alloc(8 * 25 - 1)), Buffer.from('SECRET')]) has(thing(makePng({ wide: 8, high: 8, idat }), 'a.png'), none);
   has(thing(makePng({ wide: 8, high: 8, extra: [{ type: 'IDAT', data: Buffer.from('SECRET') }] }), 'a.png'), none);
+  for (const at of [0, 1]) has(thing(makePng({ wide: 8, high: 8, idat: at ? points : Buffer.alloc(0), afterIdat: [{ type: 'IDAT', data: at ? Buffer.alloc(0) : points }] }), 'a.png'), /./);
   // Bits for each point, kinds, and interlaced ones: 8 by 5 points in seven small pictures.
   const head = (bytes, ...more) => { const b = Buffer.from(bytes); more.forEach((v, k) => { b[24 + k] = v; }); b.writeUInt32BE(crc32(b.subarray(12, 29)), 29); return b; };
   const lines = [[1, 1], [1, 1], [1, 2], [2, 2], [1, 4], [3, 4], [2, 8]].map(([h, w]) => h * (1 + Math.ceil(w / 8))).reduce((a, b) => a + b);

@@ -588,3 +588,18 @@ function labelPart(id) {
   // Any other name is a stranger's word, so nobody repeats it.
   return KNOWN.has(id) ? id.trim() : 'unknown';
 }
+
+/** A WAV that passed the check, written anew: a head of our own, and its numbers one by one. */
+export function rewrite(bytes) {
+  let fmt, from, long;
+  for (let at = 12; at + 8 <= bytes.length;) {
+    const id = four(bytes, at), size = u32(bytes, at + 4);
+    if (id === 'fmt ') fmt = parseFmt(bytes, { size, dataStart: at + 8 }); else if (id === 'data') { from = at + 8; long = size; }
+    at += 8 + size + (size % 2);
+  }
+  const out = Buffer.alloc(44 + long), step = fmt.sides * 2;
+  out.write('RIFF', 0); out.writeUInt32LE(36 + long, 4); out.write('WAVEfmt ', 8); out.writeUInt32LE(16, 16); out.writeUInt16LE(PCM, 20); out.writeUInt16LE(fmt.sides, 22);
+  out.writeUInt32LE(fmt.rate, 24); out.writeUInt32LE(fmt.rate * step, 28); out.writeUInt16LE(step, 32); out.writeUInt16LE(BITS, 34); out.write('data', 36); out.writeUInt32LE(long, 40);
+  for (let i = 0; i < long; i += 2) out.writeUInt16LE(u16(bytes, from + i), 44 + i);
+  return out;
+}
