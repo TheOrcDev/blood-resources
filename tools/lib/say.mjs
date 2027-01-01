@@ -1,6 +1,6 @@
 // The one way out. All that the tools print goes through `print`, and `print` knows only what `say` made: a sentence of ours by its number,
 // with numbers and cleaned ways to files in it. So no word of a stranger, of a library or of an error can stand in the output.
-import { realpathSync } from 'node:fs';
+import { realpathSync, writeSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { SENTENCES, TERMS } from './sentences.mjs';
 import { nameHoldsAddress } from './words.mjs';
@@ -56,10 +56,22 @@ export function told(it) {
   return made.has(it) ? it : say(1);
 }
 
-export const toErrors = (text) => process.stderr.write(text);
+/** Writes all of `text` before it goes on, so that a pipe nobody reads or a full disk is known at once. Node's own way reports that later, to nobody. */
+const writer = (into) => (text) => {
+  const bytes = Buffer.from(text);
+  for (let at = 0; at < bytes.length;) {
+    try { at += writeSync(into, bytes, at); } catch (e) {
+      // The reader is slower than we are: wait a moment.
+      if (e.code !== 'EAGAIN') throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+    }
+  }
+};
+const toReader = writer(1);
+export const toErrors = writer(2);
 
 /** Prints one sentence of ours, and nothing else. */
-export function print(sentence, write = (text) => process.stdout.write(text)) {
+export function print(sentence, write = toReader) {
   write(`${told(sentence)}\n`);
 }
 
@@ -70,5 +82,5 @@ export function started(url) {
 
 /** Runs a command. What it gives is the exit code; if it throws, one sentence says so and the code is `broken`. */
 export function run(command, broken) {
-  return Promise.resolve().then(() => command()).then((code) => { if (Number.isInteger(code)) process.exitCode = code; }, (error) => { print(error, toErrors); process.exitCode = broken; });
+  return Promise.resolve().then(() => command()).then((code) => { if (Number.isInteger(code)) process.exitCode = code; }, (error) => { process.exitCode = broken; try { print(error, toErrors); } catch { /* Nobody can read it. The code says it. */ } });
 }

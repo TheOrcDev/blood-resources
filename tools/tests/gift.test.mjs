@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -404,6 +404,12 @@ test('--show lays out the pictures and sounds of a good gift, and of no other', 
     try { const cut = await look(picture('a', own)); assert.equal(cut.code, 2); assert.deepEqual(cut.folders, []); assert.doesNotMatch(cut.out, /SHOW|all well/); } finally { fs.writeFileSync = put; }
     // Somebody who can't be told the end: what was laid out is taken away again.
     for (const at of ['SHOW', 'all well']) { let once = true; const code = await checkGift(repo, gift(one), { show: true, write: (s) => { if (once && s.includes(at)) { once = false; throw new Error('closed'); } } }); assert.equal(code, 2, at); assert.deepEqual(fs.readdirSync(mine), [], at); }
+    { const code = await checkGift(repo, gift(one), { show: true, write: () => { throw new Error('closed for good'); } }); assert.equal(code, 2); assert.deepEqual(fs.readdirSync(mine), []); }
+    // The same with a real pipe whose reader has gone, and with a disk that is full.
+    const start = `import { checkGift } from ${JSON.stringify(new URL('../check-gift.mjs', import.meta.url).href)}; import { run } from ${JSON.stringify(new URL('../lib/say.mjs', import.meta.url).href)}; run(() => checkGift(${JSON.stringify(repo)}, ${JSON.stringify(gift(one))}, { show: true }), 2);`;
+    const began = (into) => new Promise((done) => { const child = spawn(process.execPath, ['--input-type=module', '-e', start], { stdio: ['ignore', into, 'pipe'] }); let said = ''; child.stdout?.destroy(); child.stderr.on('data', (d) => { said += d; }); child.on('close', (code) => done([code, said])); });
+    assert.deepEqual(await began('pipe'), [2, '']); assert.deepEqual(fs.readdirSync(mine), []);
+    if (fs.existsSync('/dev/full')) { const full = fs.openSync('/dev/full', 'w'); assert.deepEqual(await began(full), [2, '']); fs.closeSync(full); assert.deepEqual(fs.readdirSync(mine), []); }
     // Inside of our clone nothing is laid out.
     process.env.TMPDIR = path.join(repo, 'things'); let out = ''; assert.equal(await checkGift(repo, gift(one), { show: true, write: (s) => { out += s; } }), 2); assert.match(out, /lies inside of this repo/); assert.deepEqual(fs.readdirSync(path.join(repo, 'things')).filter((f) => f.startsWith('gift-')), []);
   } finally { if (before === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = before; }

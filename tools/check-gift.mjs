@@ -211,8 +211,8 @@ async function lookThrough(repo, commit, files, modules) {
  */
 export async function checkGift(repo, commit, io = {}) {
   try { return await readGift(repo, commit, io); } catch (e) {
-    print(told(e), io.write);
-    print(say(8), io.write);
+    // Nobody may be there to read it any more. Then the code alone says it.
+    try { print(told(e), io.write); print(say(8), io.write); } catch { return 2; }
     return 2;
   }
 }
