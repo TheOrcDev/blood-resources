@@ -1,14 +1,7 @@
 import { lstatSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { basename, join } from 'node:path';
 import { clean, exitCode, listThings, read, strays } from './lib/entry.mjs';
-import { print, run, say, showPath, told } from './lib/say.mjs';
-
-function isMain() {
-  const entry = process.argv[1];
-  if (!entry) return false;
-  return import.meta.url === pathToFileURL(resolve(entry)).href;
-}
+import { print, run, say, showPath, started, told } from './lib/say.mjs';
 
 function parseArgs(argv) {
   const paths = argv.filter((a) => a !== '--clean');
@@ -122,4 +115,4 @@ export async function main(argv = process.argv.slice(2), io = {}) {
   return code;
 }
 
-if (isMain()) run(main, 2);
+if (started(import.meta.url)) run(main, 2);

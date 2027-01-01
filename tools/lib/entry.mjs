@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve, sep } from 'node:path';
-import { addressInJson, isWords, twice } from './json.mjs';
+import { addressInJson, twice } from './json.mjs';
 import { say, showPath, told } from './say.mjs';
 import { addressesIn, hasLink, hidden, signs } from './words.mjs';
 
@@ -510,19 +510,6 @@ function parseEntry(jsonPath, raw, problems) {
     }
   }
   return data;
-}
-
-/** Whether `bytes` are the text of an entry: an object with the fields of docs/entry.md, each once, and only words in them. They may be wrong, or some missing. */
-export function isEntry(bytes) {
-  if (!isWords(bytes)) return false;
-  const text = new TextDecoder().decode(bytes), word = (v) => typeof v === 'string', plain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-  const only = (v, fields, fits) => plain(v) && Object.entries(v).every(([k, one]) => fields.has(k) && fits(one, k));
-  try {
-    return twice(text) === null && only(JSON.parse(text), TAKEN_FIELDS, (v, k) => {
-      if (k === 'from') return Array.isArray(v) && v.every((one) => only(one, new Set(FROM_FIELDS), word));
-      return k === 'tags' || k === 'files' ? Array.isArray(v) && v.every(word) : word(v);
-    });
-  } catch { return false; }
 }
 
 /**

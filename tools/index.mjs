@@ -8,8 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
-import { pathToFileURL } from 'node:url';
-import { print, run, say, showPath, Stop as IndexError, toErrors } from './lib/say.mjs';
+import { print, run, say, showPath, started, Stop as IndexError, toErrors } from './lib/say.mjs';
 
 export { IndexError };
 
@@ -392,10 +391,10 @@ function resolveCommit(repo, id, commit) {
   }
 }
 
-export function listEntryFiles(repo, commit, id, read = git) {
+function listEntryFiles(repo, commit, id) {
   let out;
   try {
-    out = read(repo, ['ls-tree', '-r', '-z', commit, '--', `things/${id}`]).toString('utf8');
+    out = git(repo, ['ls-tree', '-r', '-z', commit, '--', `things/${id}`]).toString('utf8');
   } catch {
     throw new IndexError(
       say(1131, showPath(id), commit),
@@ -627,19 +626,9 @@ function parseArgs(argv) {
   return out;
 }
 
-function calledAsMain() {
-  const entry = process.argv[1];
-  if (!entry) return false;
-  try {
-    return import.meta.url === pathToFileURL(path.resolve(entry)).href;
-  } catch {
-    return false;
-  }
-}
-
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   await indexListed(args);
 }
 
-if (calledAsMain()) run(main, 1);
+if (started(import.meta.url)) run(main, 1);

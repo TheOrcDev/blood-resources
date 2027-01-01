@@ -10,7 +10,7 @@
 
 One entry for each pull request. At most five open ones for you at a time.
 
-Each commit changes only your folder and has a message in plain text, at most 1000 signs. Only `entry.json` may change in a later commit. If you change or take away any other file, put everything into one commit again, or open a new pull request: an old file would stay in our history, and nobody checked it. Such a gift is not merged, and we don't write to you about it. Don't merge `main` into your branch and leave the button **Update branch** alone: nobody else touches your folder, so nothing gets old.
+**A gift is exactly one commit on top of `main`.** It adds plain files to your one folder and changes nothing else: no links, no programs, no second folder. Its message is plain text, at most 1000 signs. Everything in a commit stays in our history, so a second one is not taken, also not for a mend. [Mend it in the same commit](#mend-it) instead. A gift of any other shape is not merged, and we don't write to you about it. Don't merge `main` into your branch and leave the button **Update branch** alone: nobody else touches your folder, so nothing gets old.
 
 **CC0:** anybody may use it for anything and need not name you. It can't be taken back. We suggest this.
 
@@ -36,8 +36,8 @@ Every commit shows an address of yours to everybody, for good. To keep your own 
 ## In the browser
 
 1. **Fork** this repo.
-2. **New folder by its name:** on your fork, Add file → Create new file. Type `things/ID/entry.json`. Paste the sample from [docs/entry.md](docs/entry.md). Commit to a new branch.
-3. **Upload:** open `things/ID/`, Add file → Upload files. Put the thing itself there. For a model or a picture, add `preview.jpg` (or `.png` / `.webp`): four wide to three high, 640 to 1280 wide.
+2. **Make the folder on your computer:** name it `ID`. Write `entry.json` into it, from the sample in [docs/entry.md](docs/entry.md), and put the thing itself there. For a model or a picture, add `preview.jpg` (or `.png` / `.webp`): four wide to three high, 640 to 1280 wide.
+3. **Upload all of it at once:** on your fork open `things/`, Add file → Upload files, and drag the whole folder `ID` into the page. Each name in the list has to begin with `ID/`. Pick **Create a new branch for this commit** and commit. That is your one commit.
 4. Open a pull request to `main`. Open the menu on the green button and pick **Create draft pull request**. Tick the four boxes.
 
 If you can't run the check, save your files without metadata as above and say so in the pull request. A maintainer runs it.
@@ -67,6 +67,19 @@ git push -u origin ID
 ```
 
 Then open a **draft** pull request to `main`. If you can't run the check, say so there. A maintainer runs it.
+
+## Mend it
+
+After a review, or if you have more than one commit, change the files in `things/ID` and put everything into one commit again:
+
+```sh
+git add things/ID
+git reset --soft "$(git merge-base origin/main HEAD)"
+git commit -m "Add ID"
+git push --force origin ID                  # replaces the old commit in your own pull request
+```
+
+In the browser that can't be done. Upload the whole folder once more, from `main` and to another new branch, open a new pull request and close the old one.
 
 ## For agents
 

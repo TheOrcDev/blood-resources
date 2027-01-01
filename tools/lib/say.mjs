@@ -1,5 +1,7 @@
 // The one way out. All that the tools print goes through `print`, and `print` knows only what `say` made: a sentence of ours by its number,
 // with numbers and cleaned ways to files in it. So no word of a stranger, of a library or of an error can stand in the output.
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { SENTENCES, TERMS } from './sentences.mjs';
 import { nameHoldsAddress } from './words.mjs';
 
@@ -59,6 +61,11 @@ export const toErrors = (text) => process.stderr.write(text);
 /** Prints one sentence of ours, and nothing else. */
 export function print(sentence, write = (text) => process.stdout.write(text)) {
   write(`${told(sentence)}\n`);
+}
+
+/** Whether the file at `url` is the command that was started, also by a way through a link. Node knows a file only by its real place. */
+export function started(url) {
+  try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(url)); } catch { return false; }
 }
 
 /** Runs a command. What it gives is the exit code; if it throws, one sentence says so and the code is `broken`. */

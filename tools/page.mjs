@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { run, say, showPath, Stop } from "./lib/say.mjs";
+import { fileURLToPath } from "node:url";
+import { run, say, showPath, started, Stop } from "./lib/say.mjs";
 import { hidden } from "./lib/words.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -566,6 +566,4 @@ function main() {
   build(got);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  run(main, 1);
-}
+if (started(import.meta.url)) run(main, 1);

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { checkGift } from '../check-gift.mjs';
@@ -79,6 +80,7 @@ test('each end of the gift check has its own last line', async () => {
   await ends(gift(good), 0, /(?:^|\|)1 entry, all well$/);
   await ends(gift({ ...good, [E]: entry({ name: '' }) }), 1, new RegExp(`${no}\\| {7}Something in it is wrong, see above\\.$`));
   await ends('0'.repeat(40), 2, new RegExp(`${no}\\| {7}It was not checked to its end, see above\\.$`));
+  await ends(gift({ ...good, 'X.md': 'x' }), 3, new RegExp(`${no}\\| {7}Not mergeable\\. Put your gift into one single commit on top of main\\.$`));
   await ends(gift({ ...good, [`${D}b.txt`]: 'x' }), 3, new RegExp(`${no}, however well its files are\\| {7}Nobody writes to the giver`));
   await ends(gift({ ...good, [E]: entry({ how: 'Write to someone@example.com' }) }), 3, new RegExp(`${no}, however well its files are\\| {7}The gift waits`));
 });
@@ -87,4 +89,15 @@ test('a command that fails prints one sentence, and the gift check says not to m
   const start = (file, ...args) => { const r = spawnSync(process.execPath, [path.join(tools, file), ...args], { encoding: 'utf8', cwd: path.dirname(tools) }); return [r.status, r.stdout + r.stderr]; };
   for (const [file, ...args] of [['check-gift.mjs'], ['check-gift.mjs', S], ['check-gift.mjs', '0'.repeat(40)]]) { const [code, out] = start(file, ...args); assert.equal(code, 2); assert.match(out, /^(?:WRONG|STOPPED) [^]*\nWRONG {2}Don't merge this gift\n {7}It was not checked to its end, see above\.\n$/); assert.doesNotMatch(out, /zebra|fatal|at .*mjs|Error/i); }
   for (const [file, ...args] of [['check.mjs', `--${S}`], ['index.mjs', `--${S}`], ['index.mjs', '--listed', S, '--out', S], ['page.mjs', '--index', S, '--out', S], ['page.mjs', `--${S}`], ['serve.mjs', S], ['serve.mjs', `--${S}`]]) { const [code, out] = start(file, ...args); assert.ok(code > 0, file); assert.doesNotMatch(out, /zebra says|ENOENT|at .*mjs:|Error:|not shown/i, `${file}: ${out}`); }
+});
+
+test('each tool starts through a linked folder too, and never ends well without a word', () => {
+  const at = fs.mkdtempSync(path.join(os.tmpdir(), 'linked-')), link = path.join(at, 'link'); fs.symlinkSync(path.dirname(tools), link);
+  try {
+    for (const file of sources.filter((f) => !f.startsWith('lib'))) {
+      if (file === 'build-site.mjs') continue;
+      for (const more of [[], ['--preserve-symlinks-main']]) { const r = spawnSync(process.execPath, [...more, path.join(link, 'tools', file), '--wrong'], { encoding: 'utf8', cwd: at }); assert.ok(r.status > 0 && (r.stdout + r.stderr).length > 20, `${file}: ${r.status}`); }
+    }
+  } finally { fs.rmSync(at, { recursive: true, force: true }); }
+  for (const file of sources.filter((f) => !f.startsWith('lib'))) { assert.match(source(file), /\nif \(started\(import\.meta\.url\)\) run\(/, file); assert.doesNotMatch(source(file), /argv\[1\]/, file); }
 });

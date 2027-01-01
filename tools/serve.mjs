@@ -2,8 +2,7 @@
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
-import { print, run, say, showPath, Stop } from "./lib/say.mjs";
+import { print, run, say, showPath, started, Stop } from "./lib/say.mjs";
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -191,6 +190,4 @@ async function main() {
   await listen(got.dir, { port: got.port });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  run(main, 1);
-}
+if (started(import.meta.url)) run(main, 1);

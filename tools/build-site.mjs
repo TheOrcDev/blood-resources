@@ -9,10 +9,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 import { indexListed, IndexError } from './index.mjs';
-import { run, say, showPath } from './lib/say.mjs';
+import { run, say, showPath, started } from './lib/say.mjs';
 import { build as buildPage } from './page.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -84,14 +84,4 @@ export async function buildSite({ listed, out, repo, read } = {}) {
   return outDir;
 }
 
-function calledAsMain() {
-  const entry = process.argv[1];
-  if (!entry) return false;
-  try {
-    return import.meta.url === pathToFileURL(path.resolve(entry)).href;
-  } catch {
-    return false;
-  }
-}
-
-if (calledAsMain()) run(() => buildSite().then(() => 0), 1);
+if (started(import.meta.url)) run(() => buildSite().then(() => 0), 1);
