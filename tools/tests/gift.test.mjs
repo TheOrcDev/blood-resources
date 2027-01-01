@@ -23,8 +23,8 @@ test('a gift is read out of its commit, and nothing of it lands in our folder', 
 /** Something in the gift is read by nobody: it is not merged, and nobody is told to write to the giver. `why` is what else it says. */
 const silent = (r, why = /./, what = '') => { assert.equal(r.code, 3, `${what}: ${r.out}`); assert.match(r.out, /\nWRONG {2}Don't merge this gift[^\n]*\n {7}Nobody writes to the giver, no comment and no review: \d+ of its files holds? something that nobody reads\. A mail address may stand there\. No commit of ours takes its place\.\n$/, what); assert.match(r.out, why, what); assert.doesNotMatch(r.out, /[@\uff20\ufe6b]|%40|u0040|example|SECRET|Ask for|ask the giver/i, what); };
 
-/** It has another shape than a gift: it ends with 3 and one sentence, and nothing of it is read. */
-const shaped = (r, why, what = '') => { assert.equal(r.code, 3, `${what}: ${r.out}`); assert.match(r.out, /^WRONG {2}[^\n"]*\nWRONG {2}Don't merge this gift\n {7}Not mergeable\. Put your gift into one single commit on top of main\.\n$/, what); assert.match(r.out, why, what); };
+/** It has another shape than a gift: it ends with 1 and one sentence, and nothing of it is read. */
+const shaped = (r, why, what = '') => { assert.equal(r.code, 1, `${what}: ${r.out}`); assert.match(r.out, /^WRONG {2}[^\n"]*\nWRONG {2}Don't merge this gift\n {7}Not mergeable\. Put your gift into one single commit on top of main\.\n$/, what); assert.match(r.out, why, what); };
 const D = 'things/door-bolt/', E = `${D}entry.json`, MORE = /it is more than one commit/, OUTSIDE = /changes something outside/, PLAIN = /something else than a plain file/;
 
 test('a gift is one commit with plain files in one folder, and no other shape is read', async () => {
@@ -45,7 +45,7 @@ test('a gift is one commit with plain files in one folder, and no other shape is
   const empty = made2([]), bolt = [line('100644', 'a.mp3', mp3), line('100644', 'entry.json', json)], whole = (inBolt, inThings = [], above = []) => git('commit-tree', made2([...above, line('40000', 'things', made2([line('100644', 'README.md', readme), line('40000', 'door-bolt', made2([...bolt, ...inBolt])), ...inThings])), line('40000', 'tools', tools)]), '-p', ours, '-m', 'x');
   assert.equal((await run(whole([]))).code, 0);
   for (const c of [whole([line('40000', 'extra', empty)]), whole([], [line('40000', 'two-two', empty)]), whole([], [], [line('40000', 'a', empty)]), whole([line('40000', 'extra', made2([line('40000', 'in', empty)]))])]) shaped(await run(c), PLAIN);
-  for (const pair of [[json, secret], [secret, json]]) { const bolt = made2([line('100644', 'a.mp3', mp3), ...pair.map((x) => line('100644', 'entry.json', x))]), things = made2([line('100644', 'README.md', readme), line('40000', 'door-bolt', bolt)]), tree = made2([line('40000', 'things', things), line('40000', 'tools', tools)]); const r = await run(git('commit-tree', tree, '-p', ours, '-m', 'x')); assert.equal(r.code, 3, r.out); }
+  for (const pair of [[json, secret], [secret, json]]) { const bolt = made2([line('100644', 'a.mp3', mp3), ...pair.map((x) => line('100644', 'entry.json', x))]), things = made2([line('100644', 'README.md', readme), line('40000', 'door-bolt', bolt)]), tree = made2([line('40000', 'things', things), line('40000', 'tools', tools)]); shaped(await run(git('commit-tree', tree, '-p', ours, '-m', 'x')), PLAIN); }
 });
 
 test('a gift of more than one commit is not read, whatever stands in it', async () => {

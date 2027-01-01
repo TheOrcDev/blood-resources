@@ -80,7 +80,7 @@ test('each end of the gift check has its own last line', async () => {
   await ends(gift(good), 0, /(?:^|\|)1 entry, all well$/);
   await ends(gift({ ...good, [E]: entry({ name: '' }) }), 1, new RegExp(`${no}\\| {7}Something in it is wrong, see above\\.$`));
   await ends('0'.repeat(40), 2, new RegExp(`${no}\\| {7}It was not checked to its end, see above\\.$`));
-  await ends(gift({ ...good, 'X.md': 'x' }), 3, new RegExp(`${no}\\| {7}Not mergeable\\. Put your gift into one single commit on top of main\\.$`));
+  await ends(gift({ ...good, 'X.md': 'x' }), 1, new RegExp(`${no}\\| {7}Not mergeable\\. Put your gift into one single commit on top of main\\.$`));
   await ends(gift({ ...good, [`${D}b.txt`]: 'x' }), 3, new RegExp(`${no}, however well its files are\\| {7}Nobody writes to the giver`));
   await ends(gift({ ...good, [E]: entry({ how: 'Write to someone@example.com' }) }), 3, new RegExp(`${no}, however well its files are\\| {7}The gift waits`));
 });
@@ -101,3 +101,5 @@ test('each tool starts through a linked folder too, and never ends well without 
   } finally { fs.rmSync(at, { recursive: true, force: true }); }
   for (const file of sources.filter((f) => !f.startsWith('lib'))) { assert.match(source(file), /\nif \(started\(import\.meta\.url\)\) run\(/, file); assert.doesNotMatch(source(file), /argv\[1\]/, file); }
 });
+
+test('no sentence of the check for a gift says to write to its giver', () => { for (const [n, text] of Object.entries(SENTENCES)) if (n >= 900 && n < 1100) assert.doesNotMatch(text, /\bask\b|tell the giver|write to them/i, n); });

@@ -197,8 +197,9 @@ async function lookThrough(repo, commit, files, modules) {
 }
 
 /**
- * Checks the one entry that `commit` brings to `repo`. Gives the exit code: 0 if all is well, 1 if something is wrong, 2 if it was not checked
- * to its end, and 3 if it waits or has another shape than a gift. Anything but 0 ends with a line that says not to merge it.
+ * Checks the one entry that `commit` brings to `repo`. Gives the exit code: 0 if all is well, 1 if it can't be merged, whatever the reason, 2 if
+ * it was not checked to its end, and 3 if it waits, since a mail address shows or may show. In doubt between 1 and 3 it is 3. Anything but 0
+ * ends with a line that says not to merge it.
  */
 export async function checkGift(repo, commit, io = {}) {
   try { return await readGift(repo, commit, io); } catch (e) {
@@ -217,13 +218,13 @@ async function readGift(repo, commit, { write, modules }) {
   if (shape.why) {
     print(say(6, shape.why), write);
     print(say(980), write);
-    return 3;
+    return 1;
   }
   const { waits, unread, missing } = await lookThrough(repo, commit, shape.files, modules);
   if (missing && !waits.size && !unread.size) stop(say(952), say(953));
 
-  // Nothing is said before it is clear whether the gift waits: then nobody is told to ask the giver for anything. The second of two
-  // sentences is the one without such advice.
+  // Nothing is said before it is clear whether the gift waits: then nothing says how it could be mended. The second of two
+  // sentences is the one without that.
   const said = [];
   const tell = (all, bare = all) => said.push([all, bare]);
   // The first line of a mistake says what is wrong, and the second what to do about it.
