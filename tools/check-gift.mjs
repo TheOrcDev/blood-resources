@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { main as check } from './check.mjs';
 import { git, IndexError, listEntryFiles } from './index.mjs';
-import { notPlain, show, showShort, showWhole, signs } from './lib/words.mjs';
+import { notPlain, showShort, showWhole, signs } from './lib/words.mjs';
 
 const MOST_FILES = 14; // 12 files, the preview and entry.json
 const MOST_BYTES = 10_000_000;
@@ -33,7 +33,7 @@ export function messageOf(raw, what = 'the commit') {
   let all = '';
   try { all = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { odd('its bytes are no UTF-8'); }
   const other = notPlain(all);
-  if (other) odd(`it holds ${show(other)}`);
+  if (other) odd(`it holds ${showWhole(other)}`);
   const said = all.endsWith('\n') ? all.slice(0, -1) : all;
   if (signs(said) > MOST_WORDS) long();
   return said;

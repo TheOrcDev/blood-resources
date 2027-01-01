@@ -91,6 +91,7 @@ test('only plain text passes as a message: each sign that nobody sees stops it, 
     tried++;
   }
   assert.ok(tried > 4000, `${tried} signs tried`);
+  assert.throws(() => says('A\tB'), /it holds \\u\{9\}\n/); assert.throws(() => says('A\rB'), /it holds \\u\{d\}\n/);
   for (const words of [Buffer.from([0x42, 0xff, 0x42]), Buffer.from([0xc3]), Buffer.from([0xed, 0xa0, 0x80])]) assert.throws(() => says(words), ODD);
 });
 
