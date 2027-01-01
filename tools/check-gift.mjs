@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Checks a gift with the tools of our own main, never with the giver's: node tools/check-gift.mjs COMMIT
 // The commit is only read through Git. Nothing of it is checked out and nothing of it runs.
+// With --show it lays out the pictures and sounds of a good gift in a new folder of its own, each picture written anew, for the one who reads it.
 // A gift is one commit on top of main that brings plain files into one folder of things/. Each end but 0 says not to merge it.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,12 +12,16 @@ import { git as gitOf } from './index.mjs';
 import { addressInCommit, headerFits, headOf, MOST_HEADER } from './lib/commit.mjs';
 import { addressInJson, isWords } from './lib/json.mjs';
 import { besides } from './lib/entry.mjs';
+import { picturesIn } from './lib/glb.mjs';
+import { paint, pointsIn } from './lib/paint.mjs';
+import { rewrite } from './lib/sound.mjs';
 import { print, run, say, showPath, started, Stop, told } from './lib/say.mjs';
 import { addressesIn, bytesHoldAddress, nameHoldsAddress, notPlain, signs } from './lib/words.mjs';
 
 const MOST_FILES = 14; // 12 files, the preview and entry.json
 const MOST_BYTES = 10_000_000;
 const MOST_LINES = 20;
+const MOST_POINTS = 100_000_000; // so many points are laid out of one gift, all its pictures together
 const MOST_WORDS = 1000;
 const MOST_ENTRY = 64 * 1024; // many times what its fields may hold
 const MOST_READ = 1024 * 1024; // so much of its commit or of entry.json is looked through for a mail address
@@ -212,7 +217,8 @@ export async function checkGift(repo, commit, io = {}) {
   }
 }
 
-async function readGift(repo, commit, { write, modules }) {
+async function readGift(repo, commit, { write, modules, show, slip }) {
+  if (slip) stop(say(1007), say(1008));
   if (!/^[0-9a-f]{40}$/.test(commit ?? '')) stop(say(948), say(949));
   const ours = ourMain(repo);
   // A tag points to a commit and has a hash and words of its own.
@@ -249,6 +255,9 @@ async function readGift(repo, commit, { write, modules }) {
   else try { code = await checkFiles(repo, shape, { tell, address: () => { inFile = true; }, modules }); } catch (e) { tellError(e); }
 
   const silent = waits.size > 0 || inFile || unread.size > 0;
+  // Only of a gift that is good from end to end, and before its first line: if that goes wrong, the check wasn't done to its end. What is
+  // laid out stands right behind the sentence that says to look at it.
+  if (show && !silent && !broken && !refused && code === 0) said.splice(2, 0, ...layOut(repo, shape.files).map((line) => [line, line]));
   for (const how of waits) print(say(955, commit.slice(0, 12), how, HOLD), write);
   for (const [name, kinds] of [...unread].slice(0, MOST_LINES)) print(say(956, showPath('things', shape.id, name), kinds.slice(0, 3).reduce((a, b) => say(3, a, b))), write);
   for (const [all, bare] of said) print(silent ? bare : all, write);
@@ -269,6 +278,45 @@ async function readGift(repo, commit, { write, modules }) {
   if (!refused && code === 0) return 0;
   print(refused ? say(973) : say(7), write);
   return 1;
+}
+
+/** The pictures of a file of a gift, each one once: of a picture itself, of a model those inside it. */
+const picturesOf = (name, bytes) => (name.endsWith('.glb') ? picturesIn(bytes) : /\.(?:png|jpg)$/.test(name) ? [{ bytes }] : []);
+
+/**
+ * Lays out the pictures and sounds of a gift under names of our own, 01.png or 02.wav, and gives the lines that say what each one is. Pictures
+ * are unpacked and written anew, and so is a WAV. An MP3 is copied: it holds only frames that the check has read. One after the other, in a
+ * folder that gets its name when all of it is there. If anything goes wrong, nothing stays.
+ */
+function layOut(repo, files) {
+  const read = (blob) => git(repo, ['cat-file', 'blob', blob]), all = [...files].filter(([name]) => name !== 'entry.json'), lines = [];
+  // How much it will be is known from the heads, before anything is unpacked.
+  let points = 0;
+  for (const [name, blob] of all) for (const picture of picturesOf(name, read(blob))) points += pointsIn(picture.bytes);
+  if (points > MOST_POINTS) stop(say(1002, Math.ceil(points / 1e6), MOST_POINTS / 1e6), say(1003));
+  const above = fs.realpathSync(os.tmpdir()), from = path.relative(fs.realpathSync(repo), above);
+  if (!(from === '..' || from.startsWith(`..${path.sep}`) || path.isAbsolute(from))) stop(say(1000), say(1001));
+  const place = fs.mkdtempSync(path.join(above, 'gift-part-')), done = place.replace(/gift-part-([^/\\]*)$/, 'gift-show-$1');
+  try {
+    let n = 0;
+    const put = (name, bytes) => { fs.writeFileSync(path.join(place, name), bytes, { flag: 'wx' }); return showPath(name); };
+    for (const [name, blob] of all) {
+      const bytes = read(blob), ending = path.extname(name), pictures = picturesOf(name, bytes);
+      for (const { bytes: picture, index } of pictures) {
+        const number = String(n += 1).padStart(2, '0');
+        for (const part of paint(picture)) {
+          const file = put(`${number}${part.name}.png`, part.bytes);
+          lines.push(part.name.startsWith('-through') ? say(1009, file) : part.name ? say(1010, file) : index === undefined ? say(1004, file, showPath(name)) : say(1005, file, index, showPath(name)));
+        }
+      }
+      if (ending === '.wav' || ending === '.mp3') lines.push(say(1004, put(`${String(n += 1).padStart(2, '0')}${ending}`, ending === '.wav' ? rewrite(bytes) : bytes), showPath(name)));
+    }
+    fs.renameSync(place, done);
+    return [...lines, say(1006, showPath(path.basename(done)))];
+  } catch (e) {
+    fs.rmSync(place, { recursive: true, force: true });
+    throw e;
+  }
 }
 
 /** Puts the files of a gift into an empty place and runs the check of an entry on them. Gives its exit code. */
@@ -294,4 +342,10 @@ async function checkFiles(repo, { id, files, there }, { tell, address, modules }
   }
 }
 
-if (started(import.meta.url)) run(() => checkGift(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), process.argv[2]), 2);
+/** COMMIT, and --show if somebody wants it. Anything else is a slip, and is not guessed at. */
+function main([commit, flag, ...more]) {
+  const slip = (flag !== undefined && flag !== '--show') || more.length > 0;
+  return checkGift(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), commit, { show: flag === '--show', slip });
+}
+
+if (started(import.meta.url)) run(() => main(process.argv.slice(2)), 2);

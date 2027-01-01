@@ -25,6 +25,8 @@ const u32 = (...all) => { const b = Buffer.alloc(4 * all.length); all.forEach((x
 const TRIANGLE = Buffer.alloc(36);
 [0, 0, 0, 1, 0, 0, 0, 1, 0].forEach((x, i) => TRIANGLE.writeFloatLE(x, i * 4));
 const POINTS = { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' };
+/** Clips with something in them: one channel, and its times and values, which are all 0. */
+const moves = (...names) => ({ accessors: [POINTS, { componentType: 5126, count: 2, type: 'SCALAR' }, { componentType: 5126, count: 2, type: 'VEC3' }], animations: names.map((name) => ({ name, channels: [{ sampler: 0, target: { node: 0, path: 'scale' } }], samplers: [{ input: 1, output: 2 }] })) });
 const model = (more = {}) => ({ asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }], accessors: [POINTS], bufferViews: [{ buffer: 0, byteLength: 36 }], buffers: [{ byteLength: 36 }], ...more });
 function glb(json) {
   const text = typeof json === 'string' ? json : JSON.stringify(json);
@@ -52,7 +54,7 @@ const run = async (argv, cwd) => { let out = ''; const code = await main(argv, {
 test('honest files pass', async () => {
   well(await read(thing(entry()).dir));
   well(lookGlb(glb(model()), 'a.glb'));
-  well(lookGlb(glb(model({ animations: [{ name: 'Walk_2 slow.L|x-y', channels: [], samplers: [] }] })), 'a.glb'));
+  well(lookGlb(glb(model(moves('Walk_2 slow.L|x-y'))), 'a.glb'));
   well(lookSound(wav(9600, 48000, Buffer.alloc(2)), 'a.wav', { kind: 'sound' }));
 });
 
@@ -104,7 +106,7 @@ test('a file with a hundred thousand faults prints a short answer', async () => 
 });
 
 test('names of clips are short plain words, and every name in a model is a word', () => {
-  const clips = (...names) => lookGlb(glb(model({ animations: names.map((name) => ({ name, channels: [], samplers: [] })) })), 'a.glb');
+  const clips = (...names) => lookGlb(glb(model(moves(...names))), 'a.glb');
   for (const bad of [{ 'Kind words': 1 }, ['a'], 7, 'see https://example.com', 'Kind words, please', '', 'a\u200bb']) { const r = clips('walk', bad); assert.ok(r.problems.length, JSON.stringify(bad)); assert.deepEqual(r.facts.clips, []); }
   says(clips(...Array(65).fill('walk')), /64 is the limit/);
   assert.deepEqual(clips('walk', undefined).facts.clips, ['walk', 'clip 1']);
@@ -205,7 +207,7 @@ test('of tags and parts by others only the first ones are walked', async () => {
 });
 
 test('what a model says about its clips is put before the reader', () => {
-  const clips = lookGlb(glb(model({ animations: [{ name: 'Walk', channels: [], samplers: [] }] })), 'a.glb'); well(clips);
+  const clips = lookGlb(glb(model(moves('Walk'))), 'a.glb'); well(clips);
   assert.ok(clips.looks.some((l) => /^it has 1 clip with names of their own$/.test(l.what)));
 });
 

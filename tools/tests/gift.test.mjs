@@ -376,3 +376,39 @@ test('something like a mail address in the plain bytes of any file makes the gif
   // Whoever runs the check on their own folder sees it there.
   const own = fs.mkdtempSync(path.join(os.tmpdir(), 'net-')), { read } = await import('../lib/entry.mjs'); try { fs.mkdirSync(path.join(own, 'door-bolt')); fs.writeFileSync(path.join(own, 'door-bolt/entry.json'), sound); fs.writeFileSync(path.join(own, 'door-bolt/a.wav'), wav(REAL)); const r = await read(path.join(own, 'door-bolt')); assert.ok(r.address); assert.ok(r.problems.some((p) => p.what === 'its bytes hold something like a mail address')); } finally { fs.rmSync(own, { recursive: true }); }
 });
+
+/** A PNG in which every line is written plainly. */
+function png(wide, high, kind, bits, at) {
+  const many = { 0: 1, 2: 3, 6: 4 }[kind], long = Math.ceil((wide * bits * many) / 8), raw = Buffer.alloc((long + 1) * high), head = Buffer.alloc(13); head.writeUInt32BE(wide, 0); head.writeUInt32BE(high, 4); head[8] = bits; head[9] = kind;
+  if (bits >= 8) for (let y = 0; y < high; y++) for (let x = 0; x < wide; x++) at(x, y).forEach((v, k) => { const to = y * (long + 1) + 1 + (x * many + k) * (bits / 8); if (bits === 16) raw.writeUInt16BE(v, to); else raw[to] = v; });
+  const part = (type, data) => { const b = Buffer.alloc(data.length + 12); b.writeUInt32BE(data.length, 0); b.write(type, 4, 'latin1'); data.copy(b, 8); b.writeUInt32BE(crc32(b.subarray(4, data.length + 8)), data.length + 8); return b; };
+  return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), part('IHDR', head), part('IDAT', deflateSync(raw)), part('IEND', Buffer.alloc(0))]);
+}
+
+test('--show lays out the pictures and sounds of a good gift, and of no other', async () => {
+  const mine = path.join(at, 'tmp'), before = process.env.TMPDIR; fs.mkdirSync(mine); process.env.TMPDIR = mine;
+  const look = async (files) => { let out = ''; const code = await checkGift(repo, gift(files), { show: true, write: (s) => { out += s; } }); return { out, code, folders: fs.readdirSync(mine) }; };
+  try {
+    const good = await look(one), [folder] = good.folders; assert.equal(good.code, 0); assert.match(good.out, /SHOW {2}"01\.mp3" is "a\.mp3"\n/); assert.ok(good.out.includes(`SHOW  they are in the new folder "${folder}"`)); assert.match(good.out, /\n1 entry, all well\n$/);
+    assert.equal(good.folders.length, 1); assert.match(folder, /^gift-show-/); assert.deepEqual(fs.readdirSync(path.join(mine, folder)), ['01.mp3']); assert.ok(fs.readFileSync(path.join(mine, folder, '01.mp3')).equals(SOUND)); fs.rmSync(path.join(mine, folder), { recursive: true });
+    // Nothing of a gift that is wrong, waits, or has another shape is written anywhere.
+    for (const [i, files] of [{ [E]: entry({ name: 'x' }), [`${D}a.mp3`]: SOUND }, { ...one, [`${D}a.mp3`]: Buffer.concat([SOUND, Buffer.from('SECRET')]) }, { ...one, [`${D}b.mp3`]: SOUND }, { ...one, 'README.md': 'x' }, { [E]: entry({ how: `Ask ${REAL}` }), [`${D}a.mp3`]: SOUND }].entries()) { const r = await look(files); assert.ok(r.code, `${i}`); assert.deepEqual(r.folders, [], `${i}`); assert.doesNotMatch(r.out, /SHOW/); }
+    // A picture of 16 bits with see-through points: four pictures, and none of them has the file's own bytes.
+    const picture = (name, bytes, file = 'a.png') => ({ [E]: entry({ kind: 'picture', files: [file] }), [`${D}${file}`]: bytes, [`${D}preview.png`]: png(640, 480, 2, 8, (x, y) => [x & 255, y & 255, 9]) });
+    const own = png(20, 10, 6, 16, (x) => [x * 3000, 5, 6, x < 10 ? 0 : 65535]), deep = await look(picture('a', own)); assert.equal(deep.code, 0, deep.out); const shown = path.join(mine, deep.folders[0]);
+    assert.deepEqual(fs.readdirSync(shown).sort(), ['01-fine.png', '01-through-fine.png', '01-through.png', '01.png', '02.png']); for (const f of fs.readdirSync(shown)) assert.ok(!fs.readFileSync(path.join(shown, f)).equals(own)); assert.match(deep.out, /"01-through\.png" is how solid/); assert.match(deep.out, /"01-fine\.png" is the lower half/); fs.rmSync(shown, { recursive: true });
+    // Too many points together: known before the first is unpacked. And a fault halfway: nothing stays, and no name says that all is there.
+    const big = png(4096, 4096, 0, 1, () => [0]), many = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`${D}p${i}.png`, big])), t0 = performance.now(), much = await look({ ...picture('a', big), ...many, [E]: entry({ kind: 'picture', files: ['a.png', ...Object.keys(many).map((f) => f.slice(D.length))] }) });
+    assert.equal(much.code, 2); assert.match(much.out, /118 million points together, and 100 million/); assert.match(much.out, /not checked to its end/); assert.deepEqual(much.folders, []); assert.ok(performance.now() - t0 < 20_000);
+    const put = fs.writeFileSync; let calls = 0; fs.writeFileSync = (f, ...more) => { if (String(f).includes('gift-part-') && ++calls === 2) throw new Error('no room'); return put(f, ...more); };
+    try { const cut = await look(picture('a', own)); assert.equal(cut.code, 2); assert.deepEqual(cut.folders, []); assert.doesNotMatch(cut.out, /SHOW|all well/); } finally { fs.writeFileSync = put; }
+    // Inside of our clone nothing is laid out.
+    process.env.TMPDIR = path.join(repo, 'things'); let out = ''; assert.equal(await checkGift(repo, gift(one), { show: true, write: (s) => { out += s; } }), 2); assert.match(out, /lies inside of this repo/); assert.deepEqual(fs.readdirSync(path.join(repo, 'things')).filter((f) => f.startsWith('gift-')), []);
+  } finally { if (before === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = before; }
+});
+
+test('the word at in brackets counts as the sign', () => {
+  for (const words of ['someone(at)example.com', 'someone (at) example.com', 'someone[AT]example.com', 'someone { at } example.com']) assert.ok(addressesIn(words).length, words);
+  for (const words of ['Look (at) it', 'Shot at dawn.', 'at example.com', 'Oak (at dawn), old.']) assert.equal(addressesIn(words).length, 0, words);
+  const t0 = performance.now(); addressesIn('( at '.repeat(200_000)); addressesIn(' ('.repeat(400_000)); addressesIn(`(at)${'a'.repeat(50)}`.repeat(10_000)); assert.ok(performance.now() - t0 < 2000);
+});
