@@ -6,7 +6,7 @@
   "as": "OrcDev",
   "licence": "CC0-1.0",
   "ai": "all",
-  "how": "Shaped by a script that the AI Claude wrote, without pictures or models by others.",
+  "how": "Shaped by a script that the AI Claude wrote, without pictures or models by others. The normals at two corners were worked out anew from its triangles by a second script.",
   "tags": ["boat", "wood", "water"],
   "files": ["dhow.glb"],
   "from": []
