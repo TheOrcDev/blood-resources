@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { main as check } from './check.mjs';
 import { git, IndexError, listEntryFiles } from './index.mjs';
-import { showShort, showWhole, signs, unseen } from './lib/words.mjs';
+import { notPlain, show, showShort, showWhole, signs } from './lib/words.mjs';
 
 const MOST_FILES = 14; // 12 files, the preview and entry.json
 const MOST_BYTES = 10_000_000;
@@ -20,22 +20,21 @@ function stop(what, fix) {
   throw new IndexError(`WRONG  ${what}\n       ${fix}`);
 }
 
-/** The message of a commit as it lies in Git, without the one end of line that Git puts behind it. Nothing else falls away. */
-function messageOf(repo, one) {
-  const what = `commit ${one.slice(0, 12)}`;
-  const raw = git(repo, ['cat-file', 'commit', one]);
+/** The message in the raw bytes of a commit. Only plain text passes, and the one line end that Git puts behind it is all that falls away. */
+export function messageOf(raw, what = 'the commit') {
+  const odd = (why) => stop(`${what} has a message that isn't plain text: ${why}`, 'Ask for a single commit with a plain message: letters, digits, punctuation, symbols, spaces and line ends, as UTF-8.');
+  const long = () => stop(`${what} has a message of more than ${MOST_WORDS} signs`, 'Ask for a single commit with a short message.');
   const gap = raw.indexOf('\n\n');
-  // Git ends a line of the header with a line feed and with nothing else, so a carriage return begins no line here.
-  const codes = raw.subarray(0, Math.max(gap, 0)).toString('latin1').split('\n').filter((line) => /^encoding/i.test(line));
-  if (gap < 0 || codes.length > 1 || (codes.length === 1 && !/^encoding utf-?8$/i.test(codes[0]))) stop(`${what} has a message that isn't written as UTF-8`, 'Ask for a single commit with a plain message.');
-  let bytes = raw.subarray(gap + 2);
-  if (bytes.at(-1) === 0x0a) bytes = bytes.subarray(0, -1);
+  if (gap < 0 || raw.includes(0)) odd('it holds a zero, or no message at all');
+  if (/\nencoding/i.test(raw.subarray(0, gap).toString('latin1'))) odd('its header names another way of writing');
+  const bytes = raw.subarray(gap + 2);
   // A sign has at most four bytes, so a long one needn't be counted.
-  const long = () => stop(`${what} has a message of more than ${MOST_WORDS} signs`, 'Signs that nobody sees count too. Ask for a single commit with a short message.');
-  if (bytes.length > MOST_WORDS * 4) long();
-  let said = '\0';
-  if (!raw.includes(0)) try { said = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { /* it stops below */ }
-  if (said.includes('\0')) stop(`${what} has a message that can't be read as text`, 'Ask for a single commit with a plain message.');
+  if (bytes.length > MOST_WORDS * 4 + 1) long();
+  let all = '';
+  try { all = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { odd('its bytes are no UTF-8'); }
+  const other = notPlain(all);
+  if (other) odd(`it holds ${show(other)}`);
+  const said = all.endsWith('\n') ? all.slice(0, -1) : all;
   if (signs(said) > MOST_WORDS) long();
   return said;
 }
@@ -89,10 +88,8 @@ export async function checkGift(repo, commit, io = {}) {
     // A commit's words come into our history with it, and people and agents read them there.
     for (const [one] of chain) {
       // Only what is shown here can be read by somebody before it is merged, so all of it is shown, just as it was counted.
-      const said = messageOf(repo, one);
-      const dark = unseen(said);
+      const said = messageOf(git(repo, ['cat-file', 'commit', one]), `commit ${one.slice(0, 12)}`);
       write(`LOOK  commit ${one.slice(0, 12)} says: "${showWhole(said)}"\n       It stays in our history. Are these plain words about the gift?\n`);
-      if (dark) write(`       ${dark} of its signs nobody sees, or takes for a plain space. They stand here as \\u{...}.\n`);
     }
     for (const state of [...states].slice(0, MOST_STATES)) {
       write(`LOOK  ${showShort(state.split(' ').slice(1).join(' '))}: an earlier commit of the gift holds it in another state, which nobody checked\n       It would stay in our history. Ask for a single commit.\n`);

@@ -54,9 +54,11 @@ export function showWhole(text) {
   return show(String(text).replace(/[\\"]/g, '\\$&').replace(/[^\S ]/gu, (ch) => '\\u{' + ch.codePointAt(0).toString(16) + '}'));
 }
 
-/** How many signs nobody sees, or takes for a plain space. The ends of lines don't count. */
-export function unseen(text) {
-  return [...String(text)].filter((ch) => ch !== '\n' && (UNSEEN.test(ch) || /[^\S ]/u.test(ch))).length;
+/** The first sign in `text` that plain words don't need, or ''. Plain are letters, marks, digits, punctuation, symbols, spaces and the ends of lines, as far as one sees them. */
+export function notPlain(text) {
+  // A line may end as on Windows. U+FE0F stands behind many emoji and asks for their coloured form.
+  for (const ch of text.replace(/\r\n/g, '\n')) if (ch !== '\n' && ch !== '\ufe0f' && (UNSEEN.test(ch) || !/[\p{L}\p{M}\p{N}\p{P}\p{S}\p{Zs}]/u.test(ch))) return ch;
+  return '';
 }
 
 /** The same as `show` for a line on the screen: at most `most` signs of it. */

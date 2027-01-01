@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { checkGift } from '../check-gift.mjs';
+import { checkGift, messageOf } from '../check-gift.mjs';
 
 const at = fs.mkdtempSync(path.join(os.tmpdir(), 'gift-test-')), repo = path.join(at, 'repo');
 after(() => fs.rmSync(at, { recursive: true, force: true }));
@@ -70,48 +70,50 @@ test('each commit of a gift keeps to its folder and stands on one other', async 
 test('the words of each commit are put before the reader, on one line and not longer than the rest', async () => {
   const says = (words) => beside(() => { put(one); git('add', '-A'); git('commit', '-qm', words); });
   assert.match((await run(says('Add a door bolt\n\nRecorded at home.'))).out, /LOOK {2}commit [0-9a-f]{12} says: "Add a door bolt.*Recorded at home\."\n/);
-  const odd = (await run(says(`Bolt\u200b \u001b[31m${'x'.repeat(900)}`))).out;
-  assert.ok(odd.length < 2500, `${odd.length} signs`); assert.ok(!/[\u200b\u001b]/.test(odd)); assert.ok(odd.includes('x'.repeat(900)));
-  assert.ok(odd.includes('Bolt\\u{200b} \\u{1b}[31m')); assert.match(odd, /\n {7}2 of its signs nobody sees/);
+  const all = (await run(says(`Bolt ${'x'.repeat(900)} end`))).out; assert.ok(all.includes(`"Bolt ${'x'.repeat(900)} end"`));
+  await assert.rejects(run(says('Bolt\u200b \u001b[31mred')), /commit [0-9a-f]{12} has a message that isn't plain text: it holds \\u\{200b\}\n/);
   await assert.rejects(run(says(`${'A bolt. '.repeat(125)}Dear reader`)), /has a message of more than 1000 signs/);
   const two = (await run(beside(() => { step({ 'things/door-bolt/entry.json': entry() }); step(one); }))).out;
   assert.equal(two.match(/ says: "step"/g).length, 2);
 });
 
-/** A commit whose message is exactly those bytes, as no `git commit` would leave them. */
-function exactly(words, head = '') {
-  const tree = git('rev-parse', `${gift(one)}^{tree}`), who = 'test <test@example.com> 1700000000 +0000';
-  const raw = Buffer.concat([Buffer.from(`tree ${tree}\nparent ${ours}\nauthor ${who}\ncommitter ${who}\n${head}\n`), Buffer.from(words)]);
-  const r = spawnSync('git', ['-C', repo, 'hash-object', '-t', 'commit', '-w', '--literally', '--stdin'], { input: raw }); assert.equal(r.status, 0, String(r.stderr)); return r.stdout.toString().trim();
-}
-const shown = async (words) => { const r = await run(exactly(words)); assert.equal(r.code, 0, r.out); return / says: "(.*)"\n/.exec(r.out)[1]; };
+/** The raw bytes of a commit whose message is exactly those bytes, as no `git commit` would leave them. */
+const rawOf = (words, head = '', tree = '0'.repeat(40)) => Buffer.concat([Buffer.from(`tree ${tree}\nparent ${ours}\nauthor test <test@example.com> 1700000000 +0000\ncommitter test <test@example.com> 1700000000 +0000\n${head}\n`), Buffer.from(words)]);
+const LONG = /has a message of more than 1000 signs/, ODD = /isn't plain text/;
+const says = (words, head) => messageOf(rawOf(words, head));
 
-test('no sign of a message falls away before it is counted and shown', async () => {
-  const LONG = /has a message of more than 1000 signs/;
-  for (const sign of ['\ufeff', '\u00a0', ' ', '\n', '\t', '\u200b', '\u{e0041}']) {
-    await assert.rejects(run(exactly(`Bolt${sign.repeat(997)}\n`)), LONG); await assert.rejects(run(exactly(`${sign.repeat(997)}Bolt\n`)), LONG);
+test('only plain text passes as a message: each sign that nobody sees stops it, wherever it stands', () => {
+  let tried = 0;
+  for (let cp = 0; cp < 0x110000; cp++) {
+    const ch = String.fromCodePoint(cp);
+    if (ch === '\n' || ch === '\ufe0f' || !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800\ue000\u0378]/u.test(ch)) continue;
+    for (const words of [`${ch}Bolt`, `Bo${ch}lt`, `Bolt${ch}`, `Bolt${ch}\n`]) if (!(ch === '\r' && words.endsWith('\r\n'))) assert.throws(() => says(words), ODD, `U+${cp.toString(16)} in ${JSON.stringify(words)}`);
+    tried++;
   }
-  const { out } = await run(exactly('\ufeffBolt\ufeff\ufeff\n')); assert.ok(out.includes('"\\u{feff}Bolt\\u{feff}\\u{feff}"')); assert.match(out, /\n {7}3 of its signs nobody sees/);
-  assert.equal(await shown('x'.repeat(1000)), 'x'.repeat(1000)); assert.equal(await shown(`${'x'.repeat(1000)}\n`), 'x'.repeat(1000));
-  await assert.rejects(run(exactly('x'.repeat(1001))), LONG); await assert.rejects(run(exactly(`${'x'.repeat(1000)}\n\n`)), LONG); await assert.rejects(run(exactly('x'.repeat(5_000_000))), LONG);
+  assert.ok(tried > 4000, `${tried} signs tried`);
+  for (const words of [Buffer.from([0x42, 0xff, 0x42]), Buffer.from([0xc3]), Buffer.from([0xed, 0xa0, 0x80])]) assert.throws(() => says(words), ODD);
 });
 
-test('an honest message of many lines and other letters passes whole', async () => {
-  const words = `Türriegel, 门闩, засов\n\n${'Aufgenommen zu Hause. '.repeat(30)}\n- mit dem Telefon 🔩\nFertig`, r = await run(exactly(`${words}\n`));
-  assert.equal(r.code, 0, r.out); assert.ok(r.out.includes(`"${words.replaceAll('\n', '\\u{a}')}"`)); assert.doesNotMatch(r.out, /nobody sees/);
+test('a commit that says how its message is written is not read', () => {
+  for (const head of ['encoding ISO-8859-1\n', 'encoding UTF-8\n', 'x-note note\rencoding UTF-8\nencoding ISO-8859-1\n', 'encoding UTF-8\nencoding ISO-8859-1\n']) assert.throws(() => says('\u00e9'.repeat(501), head), ODD, JSON.stringify(head));
+  assert.throws(() => says('Bolt', 'x-note a\0b\n'), ODD); assert.throws(() => messageOf(Buffer.from('tree 0\n')), ODD);
+  assert.equal(says('Bolt', 'x-note encoding is a word here\n'), 'Bolt');
 });
 
-test('two messages that differ never look alike', async () => {
-  for (const [a, b] of [['A\u001bB', 'A\\u{1b}B'], ['A\tB', 'A B'], ['A\u00a0B', 'A B'], ['A\u3000B', 'A B'], ['A\\B', 'A\\\\B'], ['A\nB', 'A\\u{a}B'], ['A', 'A '], ['A', 'A\n\n']]) assert.notEqual(await shown(a), await shown(b), JSON.stringify(a));
-  assert.equal(await shown('A "B"'), 'A \\"B\\"');
+test('1000 signs of a message pass and 1001 don\'t, and only the last line end falls away', () => {
+  for (const sign of ['x', ' ', '\u00a0', '\n', '\u9580', '\u{1f529}']) {
+    assert.equal(says(`${sign.repeat(1000)}\n`), sign.repeat(1000)); assert.throws(() => says(`${sign.repeat(1001)}\n`), LONG); assert.throws(() => says(`Bolt${sign.repeat(997)}\n`), LONG); assert.throws(() => says(`${sign.repeat(997)}Bolt\n`), LONG);
+  }
+  assert.equal(says('x\r\n'.repeat(333) + '\n'), 'x\r\n'.repeat(333)); assert.throws(() => says('x\r\n'.repeat(334) + '\n'), LONG); assert.throws(() => says('x'.repeat(5_000_000)), LONG);
 });
 
-test('a message that is no plain UTF-8 stops the check', async () => {
-  await assert.rejects(run(exactly(Buffer.from([0x42, 0xff, 0x42]))), /can't be read as text/); await assert.rejects(run(exactly('Bolt\0and more')), /can't be read as text/);
-  await assert.rejects(run(exactly('Bolt', 'encoding ISO-2022-JP\n')), /isn't written as UTF-8/); for (const fine of ['UTF-8', 'utf8']) assert.equal((await run(exactly('Bolt', `encoding ${fine}\n`))).code, 0);
-  // A carriage return ends no line of a header: only the last line says how to read this message, and it says 1,002 signs.
-  for (const head of ['x-note note\rencoding UTF-8\nencoding ISO-8859-1\n', 'encoding UTF-8\nencoding ISO-8859-1\n', 'encoding UTF-8\nencoding UTF-8\n', 'encoding UTF-8\r\n', 'encoding UTF-8 \n', 'encoding \n']) await assert.rejects(run(exactly('\u00e9'.repeat(501), head)), /isn't written as UTF-8/, JSON.stringify(head));
-  await assert.rejects(run(exactly('Bolt', 'x-note a\0b\n')), /can't be read as text/);
+test('honest messages in other letters pass whole, and two that differ never look alike', async () => {
+  const tree = git('rev-parse', `${gift(one)}^{tree}`);
+  const shown = async (words) => { const r = spawnSync('git', ['-C', repo, 'hash-object', '-t', 'commit', '-w', '--literally', '--stdin'], { input: rawOf(words, '', tree) }); assert.equal(r.status, 0, String(r.stderr)); const { out, code } = await run(r.stdout.toString().trim()); assert.equal(code, 0, out); return / says: "(.*)"\n/.exec(out)[1]; };
+  for (const words of [`Türriegel\n\n${'Aufgenommen zu Hause. '.repeat(30)}\n- mit dem Telefon ❤️\nFertig`, '木门的门闩\n\n在家用手机录制。完', 'مزلاج باب خشبي\n\nسُجِّل في البيت بالهاتف.', 'दरवाज़े की कुंडी\n\nघर पर फ़ोन से रिकॉर्ड किया।']) assert.equal(await shown(`${words}\n`), words.replaceAll('\n', '\\u{a}').replaceAll('\ufe0f', '\\u{fe0f}'));
+  assert.equal(await shown('A\r\nB "C"'), 'A\\u{d}\\u{a}B \\"C\\"');
+  assert.equal(await shown('A\u00a0B\u3000C D'), 'A\\u{a0}B\\u{3000}C D');
+  for (const [a, b] of [['A\nB', 'A\\u{a}B'], ['A\u00a0B', 'A B'], ['A\u3000B', 'A B'], ['A\\B', 'A\\\\B'], ['A\r\nB', 'A\nB'], ['A', 'A '], ['A', 'A\n\n'], ['A"', 'A\\"']]) assert.notEqual(await shown(a), await shown(b), JSON.stringify(a));
 });
 
 test('it says how many more old states there are', async () => {
