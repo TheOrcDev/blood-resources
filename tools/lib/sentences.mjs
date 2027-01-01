@@ -582,6 +582,7 @@ export const SENTENCES = {
   1008: 'Write: node tools/check-gift.mjs COMMIT --show',
   1009: 'SHOW  "{}" is how solid its points are: black is see-through',
   1010: 'SHOW  "{}" is the lower half of its numbers, which no screen shows',
+  1011: 'SHOW  "{}" is the lower half of how solid they are, which no screen shows',
 
   // index.mjs
   1100: 'Need --listed PATH. The list of entries that have been read.\n       This command never lists everything by itself. Hand it the list.',
