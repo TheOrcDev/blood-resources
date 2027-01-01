@@ -540,3 +540,42 @@ test('parts of meshes that give no point and no triangle have a limit too', () =
   const fine = triangle(undefined, { nodes: nodes.slice(0, 100), scenes: [{ nodes: nodes.slice(0, 100).map((_, i) => i) }] });
   assert.deepEqual(look(fine, 'fine.glb').problems, []);
 });
+
+test('each list in a model has as many numbers as its place asks for', () => {
+  const COUNT = /has another count of numbers than it needs/, see = (over, extra) => whats(look(triangle(undefined, over, extra), 'a.glb', {})), n = (long) => Array(long).fill(1), node = (more) => ({ nodes: [{ mesh: 0, ...more }] }), mat = (m) => ({ materials: [m] });
+  const places = { 'nodes[0].translation': [3, (v) => node({ translation: v })], 'nodes[0].scale': [3, (v) => node({ scale: v })], 'nodes[0].rotation': [4, (v) => node({ rotation: v })], 'nodes[0].matrix': [16, (v) => node({ matrix: v })], 'materials[0].emissiveFactor': [3, (v) => mat({ emissiveFactor: v })], 'materials[0].pbrMetallicRoughness.baseColorFactor': [4, (v) => mat({ pbrMetallicRoughness: { baseColorFactor: v } })], 'materials[0].extensions.KHR_materials_specular.specularColorFactor': [3, (v) => mat({ extensions: { KHR_materials_specular: { specularColorFactor: v } } })], ...Object.fromEntries(['min', 'max'].map((k) => [`accessors[0].${k}`, [3, (v) => ({ accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', [k]: v }] })]])) };
+  for (const [where, [long, over]] of Object.entries(places)) {
+    assert.ok(!see(over(n(long))).some((w) => COUNT.test(w)), where);
+    for (const wrong of [n(long - 1), n(long + 1), n(24), [], [...n(long - 1), [1]], [...n(long - 1), null]]) assert.ok(see(over(wrong)).some((w) => COUNT.test(w) && w.startsWith(where)), `${where}: ${JSON.stringify(wrong)}`);
+  }
+  // As many weights as there are shapes to go to, and the same number of shapes in each part.
+  const target = { POSITION: 0 }, mesh = (weights, ...targets) => ({ meshes: [{ weights, primitives: targets.map((t) => ({ attributes: { POSITION: 0 }, targets: Array(t).fill(target) })) }] });
+  assert.deepEqual(see(mesh([0, 1], 2)), []); assert.deepEqual(see({ ...mesh([0, 1], 2), ...node({ weights: [1, 0] }) }), []);
+  for (const over of [mesh(n(24), 2), mesh([1], 2), mesh([0, 1], 2, 1), { ...mesh(undefined, 2), ...node({ weights: n(24) }) }, node({ weights: n(24) })]) assert.ok(see(over).some((w) => COUNT.test(w)));
+  // One number stays one, and a joint is named once.
+  for (const over of [mat({ alphaCutoff: n(24) }), mat({ doubleSided: n(24) }), mat({ pbrMetallicRoughness: { metallicFactor: [1] } }), { skins: [{ joints: n(24).map(() => 0) }] }]) assert.ok(see(over).some((w) => COUNT.test(w)), JSON.stringify(over));
+});
+
+test('the description of a model is filled up with at most three spaces', () => {
+  const json = modelJson(), bin = positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]]); let text = JSON.stringify(json); while (text.length % 4) text = text.replace('{', '{ ');
+  const see = (behind) => whats(look(buildGlb(json, bin, { jsonData: Buffer.from(text + behind) }), 'a.glb', {}));
+  assert.deepEqual(see(''), []); for (const behind of ['    ', ' '.repeat(400), '\t\n\t\n', '   ']) assert.ok(see(behind).includes('its JSON part is filled up with more than it needs'), JSON.stringify(behind));
+});
+
+test('each byte of a view belongs to a number, and each number to its own view', () => {
+  const at = positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), A = { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' };
+  const see = (bin, views, accessors, more = {}) => whats(look(buildGlb(modelJson({ buffers: [{ byteLength: bin.length }], bufferViews: views.map((v) => ({ buffer: 0, ...v })), accessors, ...more }), bin), 'a.glb', {})), LEFT = /bufferViews\[0\] holds bytes that nothing uses/;
+  const words = Buffer.from('mail me, someone');
+  assert.deepEqual(see(at, [{ byteLength: 36 }], [A]), []);
+  assert.ok(see(Buffer.concat([at, words]), [{ byteLength: 52 }], [A]).some((w) => LEFT.test(w)));
+  // Between the numbers of a view with gaps stands 0, or another accessor.
+  const wide = (fill) => { const b = Buffer.alloc(48); for (let i = 0; i < 3; i++) { at.copy(b, i * 16, i * 12, i * 12 + 12); b.write(fill, i * 16 + 12, 'latin1'); } return b; }, V = [{ byteLength: 48, byteStride: 16 }];
+  assert.deepEqual(see(wide('\0'), V, [A]), []); assert.ok(see(wide('word'), V, [A]).some((w) => LEFT.test(w)));
+  const C = { bufferView: 0, byteOffset: 12, componentType: 5121, normalized: true, count: 3, type: 'VEC4' }; assert.deepEqual(see(wide('word'), V, [A, C], { meshes: [{ primitives: [{ attributes: { POSITION: 0, COLOR_0: 1 } }] }] }), []);
+  // An accessor that reads on into the next view.
+  assert.ok(see(Buffer.concat([at, at]), [{ byteLength: 24 }, { byteOffset: 24, byteLength: 48 }], [A, { ...A, bufferView: 1, count: 4 }], { meshes: [{ primitives: [{ attributes: { POSITION: 0 } }, { attributes: { POSITION: 1 } }] }] }).some((w) => /accessors\[0\]/.test(w)));
+  // Very many that read the same bytes are stopped, not read.
+  const big = Buffer.alloc(3_000_000), t0 = performance.now(), many = Array.from({ length: 5000 }, (_, i) => ({ bufferView: 0, componentType: 5121, count: 2_990_000 - i, type: 'SCALAR' }));
+  assert.ok(see(big, [{ byteLength: big.length }], many).length); assert.ok(performance.now() - t0 < 5000, `${performance.now() - t0} ms`);
+  const views = Array.from({ length: 5000 }, () => ({ byteLength: big.length })), t1 = performance.now(); assert.ok(see(big, views, [A]).length); assert.ok(performance.now() - t1 < 8000, `${performance.now() - t1} ms`);
+});

@@ -46,9 +46,9 @@ git log -p --format=raw origin/main..OLD | sed -E 's/^@@ [^@]* @@//; s/[^ <>@]+@
 
 The last one prints only a number. 0 is good. With any other, or if a commit is gone, the gift waits for the owner.
 
-Files are not searched for words. Each has to be made of the parts that show or play it and of nothing else, and the check says only which file has more and of which kind. Don't look up what it says, and don't repeat it. The packed points of a JPEG or WebP, the samples of a sound and the numbers of a model are not read as words either.
+Files are not searched for words. Each has to be made of the parts that show or play it and of nothing else, and the check says only which file has more and of which kind. Don't look up what it says, and don't repeat it. The points of a picture, the samples of a sound and the numbers of a model are not read as words either.
 
-A mend comes as a new single commit in place of the old one, and is checked anew from the start.  No tool can know whether `maker` is the one who opened the pull request and whether `as` is their own name: look at that yourself.
+A mend comes as a new single commit in place of the old one, and is checked anew from the start. No tool can know whether `maker` is the one who opened the pull request and whether `as` is their own name: look at that yourself.
 
 Then stop: a gift from somebody else waits for the owner's own approval on GitHub. Our own things go in after the same reading. Merge only the hash that was checked: `gh pr merge NUMBER --merge --match-head-commit COMMIT --author-email HIDDEN-ADDRESS`, with the hidden address of whoever merges: without it GitHub may write the real one into the public merge commit.
 

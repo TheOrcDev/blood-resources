@@ -34,7 +34,7 @@ const FILE_FACT_FIELDS = [
   'loudest',
   'wave',
 ];
-const PREVIEW_NAMES = ['preview.jpg', 'preview.png', 'preview.webp'];
+const PREVIEW_NAMES = ['preview.jpg', 'preview.png'];
 
 
 export async function indexListed(opts) {

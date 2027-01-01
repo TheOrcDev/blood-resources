@@ -178,6 +178,7 @@ function parseGlb(bytes) {
   }
   let json;
   const text = jsonChunk.toString('utf8');
+  if (jsonChunk.length % 4 || /\s{4}$/.test(text.slice(-4))) problems.push(problem(say(448), say(315)));
   try {
     json = JSON.parse(text);
   } catch {
@@ -367,6 +368,35 @@ function checkSchema(json, problems) {
   }
 }
 
+// Every list that a model has. Of these, each has exactly so many numbers; the others are as long as what they name.
+const NUMBERS = { matrix: 16, translation: 3, rotation: 4, baseColorFactor: 4, emissiveFactor: 3, specularColorFactor: 3, offset: 2 };
+const LISTS = new Set(['scenes', 'nodes', 'meshes', 'accessors', 'bufferViews', 'buffers', 'materials', 'textures', 'images', 'samplers', 'animations', 'skins', 'extensionsUsed', 'extensionsRequired', 'children', 'joints', 'primitives', 'targets', 'channels']);
+
+/** Each list of numbers holds as many as its place asks for, and nothing that should be one number is a list. */
+function checkLists(json, problems) {
+  const wrong = (where) => { if (problems.length < MAX_PROBLEMS) problems.push(problem(say(445, where), say(307))); };
+  const exact = (list, long) => list === undefined || (Array.isArray(list) && list.length === long && list.every((x) => typeof x === 'number'));
+  const walk = (value, where) => {
+    for (const [k, v] of Object.entries(value)) {
+      const name = Array.isArray(value) ? `${where}[${k}]` : where ? `${where}.${field(k)}` : field(k);
+      if (Array.isArray(v)) {
+        const long = Object.hasOwn(NUMBERS, k) ? NUMBERS[k] : k === 'scale' ? (/KHR_texture_transform$/.test(where) ? 2 : 3) : null;
+        if (long !== null ? !exact(v, long) : !LISTS.has(k) && !['min', 'max', 'weights'].includes(k)) wrong(name);
+      }
+      if (v !== null && typeof v === 'object') walk(v, name);
+    }
+  };
+  walk(json, '');
+  for (const [i, a] of (json.accessors ?? []).entries()) for (const k of ['min', 'max']) if (!exact(a[k], own(WIDTH, a.type))) wrong(`accessors[${i}].${k}`);
+  const shapes = (mesh) => mesh?.primitives?.[0]?.targets?.length ?? 0;
+  for (const [i, mesh] of (json.meshes ?? []).entries()) {
+    if (!exact(mesh.weights, shapes(mesh))) wrong(`meshes[${i}].weights`);
+    if ((mesh.primitives ?? []).some((p) => (p?.targets?.length ?? 0) !== shapes(mesh))) wrong(`meshes[${i}].primitives`);
+  }
+  for (const [i, node] of (json.nodes ?? []).entries()) if (!exact(node.weights, shapes(own(json.meshes, node.mesh)))) wrong(`nodes[${i}].weights`);
+  for (const [i, skin] of (json.skins ?? []).entries()) if (new Set(skin.joints ?? []).size !== (skin.joints ?? []).length) wrong(`skins[${i}].joints`);
+}
+
 /** An index that leads nowhere. Anything but a number is a stranger's word, so nobody repeats it. */
 const pointsAt = (index) => (typeof index === 'number' ? say(354, index) : say(355));
 
@@ -390,6 +420,8 @@ function accessorFit(accessor, views, binLen) {
   const stride = view.byteStride || size * wide;
   if (![from, stride].every((x) => Number.isInteger(x) && x >= 0) || stride < size * wide) return { error: 'broken' };
   const need = size * wide;
+  if (!viewFit(view, binLen)) return { error: 'outside' };
+  binLen = (view.byteOffset ?? 0) + view.byteLength;
   if (from > binLen || from + need > binLen) return { error: 'outside' };
   if (accessor.count > 1) {
     if (stride === 0) return { error: 'broken' };
@@ -540,6 +572,32 @@ function unusedBin(json, bin, problems) {
       }
       run = 0;
     }
+  }
+}
+
+/** Whether each byte of a view belongs to a number or a picture. What only fills a gap between them is 0. */
+function unusedInViews(json, bin, problems) {
+  const views = json.bufferViews ?? [], used = new Uint8Array(bin.length), seen = new Set();
+  // Honest files read a byte once or twice. This only bounds the work.
+  let left = bin.length * 16 + 1_000_000;
+  const mark = (from, long) => { left -= long + 1; if (left >= 0) used.fill(1, from, from + long); };
+  for (const image of json.images ?? []) { const view = own(views, image.bufferView); if (view && viewFit(view, bin.length)) mark(view.byteOffset ?? 0, view.byteLength); }
+  for (const accessor of json.accessors ?? []) {
+    const fit = accessorFit(accessor, views, bin.length);
+    if (fit.error || fit.zeros) continue;
+    const need = fit.size * fit.wide, key = `${fit.from} ${fit.stride} ${need} ${fit.count}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (fit.stride === need) mark(fit.from, need * fit.count);
+    else for (let i = 0; i < fit.count && left >= 0; i++) mark(fit.from + i * fit.stride, need);
+  }
+  if (left < 0) { problems.push(problem(say(446), say(369))); return; }
+  for (const [i, view] of views.entries()) {
+    if (!viewFit(view, bin.length)) continue;
+    const from = view.byteOffset ?? 0;
+    left -= view.byteLength;
+    if (left < -bin.length * 16) { problems.push(problem(say(446), say(369))); return; }
+    for (let at = from; at < from + view.byteLength; at++) if (!used[at] && bin[at]) { problems.push(problem(say(447, i), say(372))); return; }
   }
 }
 
@@ -887,7 +945,7 @@ export function look(bytes, name, opts = {}) {
     for (const [where, ext] of ctx.extensionUses) refuseExtension(where, ext, problems);
     for (const [where, text] of ctx.strings) {
       if (problems.length >= MAX_PROBLEMS) break;
-      if (text.length > MAX_WORD) problems.push(problem(say(420, where, text.length, MAX_WORD), say(421)));
+      if (text.length > MAX_WORD) problems.push(tooMuch(say(420, where, text.length, MAX_WORD), say(421)));
       // A uri and an extension are judged by themselves.
       if (/(?:^|\.)uri$|^extensions(?:Used|Required)\[\d+\]$/.test(where)) continue;
       const last = /(?:^|\.)([A-Za-z]+)$/.exec(where)?.[1], fits = Object.hasOwn(WORDS, last ?? '') && (last !== 'generator' || where === 'asset.generator') ? WORDS[last] : null;
@@ -899,8 +957,10 @@ export function look(bytes, name, opts = {}) {
     const cap = Math.min(json.buffers?.[0]?.byteLength ?? bin.length, bin.length);
     const before = problems.length;
     checkPointers(json, cap, problems);
+    checkLists(json, problems);
     const astray = problems.length > before;
     unusedBin(json, bin, problems);
+    unusedInViews(json, bin, problems);
     unusedViews(json, problems);
     unusedAccessors(json, problems);
 
@@ -911,7 +971,7 @@ export function look(bytes, name, opts = {}) {
     facts.pictures = json.images?.length ?? 0;
     // The list that agents read shows these names word for word.
     const clips = (json.animations ?? []).map((a, i) => a.name ?? `clip ${i}`);
-    if (clips.length > MAX_CLIPS) problems.push(problem(say(425, clips.length, MAX_CLIPS), say(426)));
+    if (clips.length > MAX_CLIPS) problems.push(tooMuch(say(425, clips.length, MAX_CLIPS), say(426)));
     const odd = clips.findIndex((c) => typeof c !== 'string' || !CLIP.test(c));
     if (odd >= 0) problems.push(problem(say(427, odd), say(428)));
     if (odd < 0 && clips.some((c, i) => c !== `clip ${i}`)) looks.push({ what: say(431, clips.length, clips.length === 1 ? say(429) : say(430)), fix: say(432) });

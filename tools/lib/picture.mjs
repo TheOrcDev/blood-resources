@@ -1,8 +1,9 @@
-// Picture check: PNG, JPEG and WebP. Only the parts that show it. The points of a PNG are unpacked and counted; those of a JPEG or WebP are not.
+// Picture check: PNG and JPEG. Only the parts that show it, each as long as its own numbers ask for. The points are unpacked and counted.
 // Limits hang on opts.role: 'thing', 'preview' or 'inside'.
 
 import { inflateSync } from 'node:zlib';
 
+import { jpegIsPicture } from './jpeg.mjs';
 import { say } from './say.mjs';
 
 const PNG_SIG = [137, 80, 78, 71, 13, 10, 26, 10];
@@ -17,9 +18,6 @@ const PNG_OK = new Set([
   'IDAT',
   'IEND',
 ]);
-// How long each of these parts is. Longer, it would carry something else.
-const PNG_LONG = { gAMA: 4, cHRM: 32, sRGB: 1, pHYs: 9, IEND: 0 };
-const PNG_TABLES = new Set(['PLTE', 'tRNS']);
 // Parts that programs write and we don't take. Any other name is a stranger's word, so nobody repeats it.
 const KNOWN = new Set(['bKGD', 'hIST', 'oFFs', 'pCAL', 'sBIT', 'sCAL', 'sPLT', 'sTER', 'vpAg', 'caNv', 'orNT', 'dSIG']);
 const known = (type) => (KNOWN.has(type) ? say(500, type) : say(501));
@@ -27,10 +25,10 @@ const AGAIN = say(502);
 const PROFILE = [say(503), say(504)];
 const MOST_SCANS = 100;
 const MOST_RAW = 4096 * 4096 * 8 + 4096;
+// What a picture can go without.
+const PNG_LOOSE = new Set(['gAMA', 'cHRM', 'sRGB', 'pHYs']);
 const PNG_MOVE = new Set(['acTL', 'fcTL', 'fdAT']);
 const PNG_WORDS = new Set(['tEXt', 'zTXt', 'iTXt']);
-const WEBP_OK = new Set(['VP8 ', 'VP8L', 'VP8X', 'ALPH']);
-const WEBP_MOVE = new Set(['ANIM', 'ANMF']);
 
 const SIDE_THING = 4096;
 const SIDE_INSIDE = 2048;
@@ -38,12 +36,6 @@ const BYTES_THING = 4 * 1024 * 1024;
 const BYTES_PREVIEW = 300 * 1024;
 const PREVIEW_MIN_W = 640;
 const PREVIEW_MAX_W = 1280;
-
-const VP8X_ICC = 0x20;
-const VP8X_ALPHA = 0x10;
-const VP8X_EXIF = 0x08;
-const VP8X_XMP = 0x04;
-const VP8X_ANIM = 0x02;
 
 export function look(bytes, name, opts = {}) {
   bytes = asBytes(bytes);
@@ -63,12 +55,7 @@ export function look(bytes, name, opts = {}) {
     return { facts, looks, problems };
   }
 
-  const parsed =
-    kind === 'png'
-      ? readPng(bytes)
-      : kind === 'jpeg'
-        ? readJpeg(bytes)
-        : readWebp(bytes);
+  const parsed = kind === 'png' ? readPng(bytes) : readJpeg(bytes);
 
   if (parsed.wide) facts.wide = parsed.wide;
   if (parsed.high) facts.high = parsed.high;
@@ -93,15 +80,6 @@ export function look(bytes, name, opts = {}) {
     }
   }
 
-  if (kind === 'webp' && role !== 'preview') {
-    problems.push(
-      tooMuch(
-        say(510),
-        role === 'inside' ? say(511) : say(512),
-      ),
-    );
-  }
-
   for (const p of parsed.problems) problems.push(p);
 
   if (parsed.wide && parsed.high) {
@@ -118,7 +96,6 @@ export function clean(bytes) {
   const kind = detect(bytes);
   if (kind === 'png') return cleanPng(bytes);
   if (kind === 'jpeg') return cleanJpeg(bytes);
-  if (kind === 'webp') return cleanWebp(bytes);
   return {
     bytes,
     removed: [],
@@ -143,13 +120,6 @@ function issue(what, fix) {
 function detect(bytes) {
   if (bytes.length >= 8 && PNG_SIG.every((b, i) => bytes[i] === b)) return 'png';
   if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xd8) return 'jpeg';
-  if (
-    bytes.length >= 12 &&
-    four(bytes, 0) === 'RIFF' &&
-    four(bytes, 8) === 'WEBP'
-  ) {
-    return 'webp';
-  }
   return null;
 }
 
@@ -160,7 +130,6 @@ function typeFromName(name) {
   const ext = base.slice(dot + 1).toLowerCase();
   if (ext === 'png') return 'png';
   if (ext === 'jpg' || ext === 'jpeg') return 'jpeg';
-  if (ext === 'webp') return 'webp';
   return ext;
 }
 
@@ -178,7 +147,6 @@ function extFor(kind) {
 function kindLabel(kind) {
   if (kind === 'png') return 'PNG';
   if (kind === 'jpeg') return 'JPEG';
-  if (kind === 'webp') return 'WebP';
   return String(kind).toUpperCase();
 }
 
@@ -250,23 +218,9 @@ function u16be(bytes, i) {
   return (bytes[i] << 8) | bytes[i + 1];
 }
 
-function u16le(bytes, i) {
-  return bytes[i] | (bytes[i + 1] << 8);
-}
-
 function u32be(bytes, i) {
   return (
     ((bytes[i] << 24) | (bytes[i + 1] << 16) | (bytes[i + 2] << 8) | bytes[i + 3]) >>>
-    0
-  );
-}
-
-function u32le(bytes, i) {
-  return (
-    (bytes[i] |
-      (bytes[i + 1] << 8) |
-      (bytes[i + 2] << 16) |
-      (bytes[i + 3] << 24)) >>>
     0
   );
 }
@@ -295,6 +249,7 @@ const PNG_OK_WORDS =
 
 function readPng(bytes) {
   const problems = [];
+  const before = new Map();
   const chunks = [];
   let wide = 0;
   let high = 0;
@@ -305,7 +260,6 @@ function readPng(bytes) {
   let sawIEND = false;
   let moving = false;
   let extra = [];
-  const once = new Set();
   let i = 8;
 
   while (i < bytes.length) {
@@ -331,31 +285,15 @@ function readPng(bytes) {
     const data = bytes.subarray(i + 8, i + 8 + length);
     const start = i;
     const end = i + 12 + length;
-    chunks.push({ type, start, end, data });
-
     if (!sawIHDR && type !== 'IHDR') {
       problems.push(
         issue(say(528), say(529)),
       );
     }
 
-    if (Object.hasOwn(PNG_LONG, type)) {
-      if (length !== PNG_LONG[type] || once.has(type)) {
-        problems.push(
-          issue(say(530, type), say(529)),
-        );
-      }
-      once.add(type);
-    }
-
-    if (PNG_TABLES.has(type)) {
-      if (once.has(type) || !pngTableFits(type, length, chunks)) {
-        problems.push(
-          issue(say(530, type), say(529)),
-        );
-      }
-      once.add(type);
-    }
+    if (PNG_OK.has(type) && !(pngPartFits({ type, data }, before, chunks.at(-1)?.type) && u32be(bytes, i + 8 + length) === crcOf(bytes, i + 4, i + 8 + length))) problems.push(issue(say(530, type), say(529)));
+    chunks.push({ type, start, end, data });
+    if (!before.has(type)) before.set(type, chunks.at(-1));
 
     if (type === 'IHDR') {
       if (sawIHDR) {
@@ -420,34 +358,57 @@ function readPng(bytes) {
   return { wide, high, clear, problems, chunks, sawIEND, rest: i };
 }
 
+/** The check sum behind each part of a PNG. */
+const CRC = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n; });
+function crcOf(bytes, from, to) {
+  let c = 0xffffffff;
+  for (let i = from; i < to; i++) c = CRC[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+// How many bits a number of each kind of colours can have, and how many numbers a point has.
+const PNG_BITS = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
+const PNG_NUMBERS = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
+/** The colours that every screen means, as the cHRM part says them. */
+const PNG_COLOURS = [31270, 32900, 64000, 33000, 30000, 60000, 15000, 6000];
+
 /**
- * Whether a table of a PNG is as long as its kind of colours needs. Only a picture with a palette has one, with no more colours than its points
- * can name. What can be seen through is one colour of two or six bytes, or one byte for each colour of the palette, which stands before it.
+ * Whether a part of a PNG has exactly the length that its own numbers and those of the head ask for, and says only what it can say. `before`
+ * has the first part of each name in front of it, and `last` is the name of the one right before. Only a picture with a palette has one, with no more colours than its points can name. What can be seen through
+ * is one colour of two or six bytes, or one byte for each colour of the palette.
  */
-function pngTableFits(type, length, chunks) {
-  const head = chunks[0].data, kind = head[9], colours = (chunks.find((c) => c.type === 'PLTE')?.data.length ?? 0) / 3;
-  if (type === 'PLTE') return kind === 3 && length > 0 && length % 3 === 0 && length / 3 <= 2 ** head[8];
-  return kind === 0 ? length === 2 : kind === 2 ? length === 6 : kind === 3 && length > 0 && length <= colours;
+function pngPartFits({ type, data }, before, last) {
+  const head = before.get('IHDR')?.data ?? data, kind = head[9], bits = head[8], had = (name) => before.get(name);
+  if (type === 'IHDR') return data.length === 13 && !had(type) && Boolean(PNG_BITS[kind]?.includes(bits)) && data[10] === 0 && data[11] === 0 && data[12] <= 1;
+  if (type === 'IDAT') return (!had(type) || last === type) && (kind !== 3 || Boolean(had('PLTE')));
+  if (type === 'IEND') return data.length === 0;
+  // Every other part stands once, and in front of the points.
+  if (had(type) || had('IDAT')) return false;
+  if (type === 'PLTE') return kind === 3 && data.length > 0 && data.length % 3 === 0 && data.length / 3 <= 2 ** bits;
+  if (type === 'tRNS') return kind === 0 ? data.length === 2 : kind === 2 ? data.length === 6 : kind === 3 && data.length > 0 && data.length <= (had('PLTE')?.data.length ?? 0) / 3;
+  if (type === 'gAMA') return data.length === 4 && u32be(data, 0) > 0 && u32be(data, 0) <= 1_000_000;
+  if (type === 'cHRM') return data.length === 32 && PNG_COLOURS.every((n, i) => u32be(data, i * 4) === n);
+  if (type === 'sRGB') return data.length === 1 && data[0] <= 3;
+  return type === 'pHYs' && data.length === 9 && data[8] <= 1 && u32be(data, 0) <= 1_000_000 && u32be(data, 4) <= 1_000_000;
 }
 
-/** How many bytes the packed points of a PNG have to give: a line begins with one more, and an interlaced picture is seven small ones. */
-function pngRaw(head, wide, high) {
-  const bits = head[8] * ({ 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[head[9]] ?? NaN);
-  const part = (w, h) => (w && h ? h * (1 + Math.ceil((w * bits) / 8)) : 0);
-  // How it is packed and filtered is always 0.
-  if (head[10] || head[11]) return NaN;
+/** The lines of the packed points of a PNG, as `[bytes, lines]`: a line begins with one more byte, and an interlaced picture is seven small ones. */
+function pngLines(head, wide, high) {
+  const bits = head[8] * PNG_NUMBERS[head[9]], part = (w, h) => (w && h ? [[1 + Math.ceil((w * bits) / 8), h]] : []);
   if (head[12] === 0) return part(wide, high);
-  const passes = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]];
-  return head[12] === 1 ? passes.reduce((all, [x, y, dx, dy]) => all + part(Math.ceil((wide - x) / dx), Math.ceil((high - y) / dy)), 0) : NaN;
+  return [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]].flatMap(([x, y, dx, dy]) => part(Math.ceil((wide - x) / dx), Math.ceil((high - y) / dy)));
 }
 
-/** Whether the packed points of a PNG are this picture and nothing else: unpacked they fill it to the last byte, and no packed byte is left over. */
+/** Whether the packed points of a PNG are this picture and nothing else: unpacked they fill it to the last byte, no packed byte is left over, and each line begins with one of the five ways to write it. */
 function pngIsPicture(chunks, wide, high) {
-  const head = chunks[0].data, want = pngRaw(head, wide, high), packed = concat(chunks.filter((c) => c.type === 'IDAT').map((c) => c.data));
+  const lines = pngLines(chunks[0].data, wide, high), want = lines.reduce((all, [long, n]) => all + long * n, 0), packed = concat(chunks.filter((c) => c.type === 'IDAT').map((c) => c.data));
   if (!(want <= MOST_RAW)) return false;
   try {
     const { buffer, engine } = inflateSync(packed, { info: true, maxOutputLength: want + 1 });
-    return buffer.length === want && engine.bytesWritten === packed.length;
+    if (buffer.length !== want || engine.bytesWritten !== packed.length) return false;
+    let at = 0;
+    for (const [long, n] of lines) for (let k = 0; k < n; k++, at += long) if (buffer[at] > 4) return false;
+    return true;
   } catch { return false; }
 }
 
@@ -471,6 +432,7 @@ function cleanPng(bytes) {
   const removed = [];
   const left = [];
   const keep = [];
+  const before = new Map();
   for (const ch of parsed.chunks) {
     if (PNG_MOVE.has(ch.type)) {
       left.push(
@@ -479,8 +441,9 @@ function cleanPng(bytes) {
       keep.push(ch);
       continue;
     }
-    if (PNG_OK.has(ch.type)) {
+    if (PNG_OK.has(ch.type) && (!PNG_LOOSE.has(ch.type) || pngPartFits(ch, before))) {
       keep.push(ch);
+      if (!before.has(ch.type)) before.set(ch.type, ch);
       continue;
     }
     removed.push(pngRemovedWord(ch.type));
@@ -668,6 +631,10 @@ function readJpeg(bytes) {
     );
   }
 
+  // Between two parts nothing stands, and a mark to go on at belongs into a scan.
+  const loose = walk.filled || walk.parts.some((part) => part.marker >= 0xd0 && part.marker <= 0xd7);
+  if (!problems.length && (loose || wide * high > SIDE_THING ** 2 || !jpegIsPicture(walk.parts))) problems.push(issue(say(542), say(529)));
+
   return { wide, high, clear: false, problems, walk };
 }
 
@@ -687,13 +654,16 @@ function isValidJfifApp0(payload) {
     payload &&
     payload.length === 14 &&
     startsWith(payload, 'JFIF\0') &&
+    payload[5] === 1 &&
+    payload[6] <= 2 &&
+    payload[7] <= 2 &&
     payload[12] === 0 &&
     payload[13] === 0
   );
 }
 
 function isValidAdobeApp14(payload) {
-  return payload && payload.length === 12 && startsWith(payload, 'Adobe');
+  return payload && payload.length === 12 && startsWith(payload, 'Adobe') && payload[5] === 0 && (payload[6] === 100 || payload[6] === 101) && payload[11] <= 2;
 }
 
 /** Whether a table or a header that a JPEG needs is exactly as long as what it says, so that nothing else stands in it. */
@@ -729,12 +699,14 @@ function walkJpeg(bytes) {
   let sawEoi = false;
   let trailing = false;
   let cut = false;
+  let filled = false;
   while (i < bytes.length) {
     if (bytes[i] !== 0xff) {
       return { parts, bad: say(573), cut: true };
     }
     const start = i;
     while (i < bytes.length && bytes[i] === 0xff) i++;
+    if (i - start > 1) filled = true;
     if (i >= bytes.length) {
       cut = true;
       break;
@@ -770,13 +742,14 @@ function walkJpeg(bytes) {
     const part = { marker, start, end: i, payload };
     if (marker === 0xda) {
       i = skipScan(bytes, i);
+      part.data = bytes.subarray(part.end, i);
       part.scanEnd = i;
       part.end = i;
     }
     parts.push(part);
   }
   const missingEnd = !sawEoi;
-  return { parts, trailing, cut, missingEnd, rest: i };
+  return { parts, trailing, cut, missingEnd, filled, rest: i };
 }
 
 function skipScan(bytes, i) {
@@ -912,297 +885,5 @@ function tiffMeta(data) {
     if (tag === 0x8825) out.gps = true;
   }
   if (!found) out.orientation = 1;
-  return out;
-}
-
-const WEBP_OK_WORDS = say(578);
-
-function readWebp(bytes) {
-  const problems = [];
-  const chunks = [];
-  let wide = 0;
-  let high = 0;
-  let clear = false;
-  let moving = false;
-  let extra = [];
-  let camera = false;
-  let place = false;
-  let words = false;
-  let profile = false;
-  let sawVp8x = false;
-  let sawAlph = false;
-  let frames = 0;
-  let frameWide = 0;
-  let frameHigh = 0;
-
-  if (bytes.length < 12) {
-    problems.push(cutOff('WebP'));
-    return { wide, high, clear, problems, chunks, riffEnd: bytes.length };
-  }
-  const riffSize = u32le(bytes, 4);
-  const riffEnd = 8 + riffSize;
-  if (riffEnd > bytes.length) {
-    problems.push(cutOff('WebP'));
-  }
-  const limit = Math.min(bytes.length, riffEnd);
-  let i = 12;
-  while (i + 8 <= limit) {
-    const type = four(bytes, i);
-    const size = u32le(bytes, i + 4);
-    if (size > limit - i - 8) {
-      problems.push(cutOff('WebP'));
-      break;
-    }
-    const data = bytes.subarray(i + 8, i + 8 + size);
-    const start = i;
-    let end = i + 8 + size;
-    if (size & 1) end = Math.min(end + 1, limit);
-    chunks.push({ type, start, end, size, data });
-
-    if ((type === 'VP8X' && data.length !== 10) || (type === 'ALPH' && sawAlph)) {
-      extra.push(type);
-    } else if (type === 'VP8X') {
-      if (sawVp8x) {
-        problems.push(
-          issue(say(579), say(529)),
-        );
-      } else {
-        sawVp8x = true;
-        const flags = data[0];
-        if (flags & VP8X_ANIM) moving = true;
-        if (flags & VP8X_ALPHA) clear = true;
-        wide = 1 + (data[4] | (data[5] << 8) | (data[6] << 16));
-        high = 1 + (data[7] | (data[8] << 8) | (data[9] << 16));
-      }
-    } else if (type === 'VP8 ' || type === 'VP8L') {
-      frames += 1;
-      const dim = type === 'VP8L' ? vp8lSize(data) : vp8Size(data);
-      if (dim) {
-        frameWide = Math.max(frameWide, dim.wide);
-        frameHigh = Math.max(frameHigh, dim.high);
-        if (dim.clear) clear = true;
-      }
-    } else if (type === 'ALPH') {
-      sawAlph = true;
-      clear = true;
-    } else if (type === 'ICCP') {
-      profile = true;
-    } else if (type === 'EXIF') {
-      camera = true;
-      const meta = tiffMeta(exifTiff(data));
-      if (meta.gps) place = true;
-    } else if (type === 'XMP ') {
-      words = true;
-    } else if (WEBP_MOVE.has(type)) {
-      moving = true;
-    } else if (!WEBP_OK.has(type)) {
-      extra.push('');
-    }
-
-    i = end;
-  }
-
-  if (limit < bytes.length && riffEnd < bytes.length) {
-    problems.push(
-      issue(
-        say(527),
-        AGAIN,
-      ),
-    );
-  } else if (i < limit && chunks.length) {
-    problems.push(
-      issue(
-        say(527),
-        AGAIN,
-      ),
-    );
-  }
-
-  // The size is the one of the picture itself. What the header says has to be the same.
-  if (frames > 1) {
-    problems.push(
-      issue(say(580), say(581)),
-    );
-  }
-  if (sawVp8x && frames && (wide !== frameWide || high !== frameHigh)) {
-    problems.push(
-      issue(
-        say(582, wide, high, frameWide, frameHigh),
-        say(529),
-      ),
-    );
-  }
-  if (frames || !moving) {
-    wide = frameWide;
-    high = frameHigh;
-  }
-  if (!wide || !high) {
-    problems.push(
-      issue(say(564), say(583)),
-    );
-  }
-  if (moving) {
-    problems.push(issue(say(540), say(541)));
-  }
-  if (camera && place) {
-    problems.push(
-      issue(
-        say(566),
-        AGAIN,
-      ),
-    );
-  } else if (camera) {
-    problems.push(
-      issue(say(543), AGAIN),
-    );
-  }
-  if (words) {
-    problems.push(
-      issue(say(567), AGAIN),
-    );
-  }
-  for (const type of unique(extra)) {
-    problems.push(
-      issue(
-        say(585, type ? say(584, type) : known(''), WEBP_OK_WORDS),
-        AGAIN,
-      ),
-    );
-  }
-  if (profile) problems.push(issue(...PROFILE));
-
-  return { wide, high, clear, problems, chunks, riffEnd };
-}
-
-function vp8Size(data) {
-  if (data.length < 10) return null;
-  const key = (data[0] & 1) === 0;
-  if (!key) return null;
-  if (data[3] !== 0x9d || data[4] !== 0x01 || data[5] !== 0x2a) return null;
-  return {
-    wide: u16le(data, 6) & 0x3fff,
-    high: u16le(data, 8) & 0x3fff,
-  };
-}
-
-function vp8lSize(data) {
-  if (data.length < 5 || data[0] !== 0x2f) return null;
-  const bits = u32le(data, 1);
-  return {
-    wide: (bits & 0x3fff) + 1,
-    high: ((bits >> 14) & 0x3fff) + 1,
-    clear: ((bits >> 28) & 1) === 1,
-  };
-}
-
-function exifTiff(data) {
-  if (startsWith(data, 'Exif\0\0')) return data.subarray(6);
-  return data;
-}
-
-function webpRemovedWord(type) {
-  if (type === 'EXIF') return say(552);
-  if (type === 'XMP ') return say(575);
-  if (type === 'ICCP') return say(555);
-  return known(type);
-}
-
-function cleanWebp(bytes) {
-  const parsed = readWebp(bytes);
-  if (parsed.chunks.length === 0) {
-    return {
-      bytes,
-      removed: [],
-      left: [say(586)],
-    };
-  }
-  const removed = [];
-  const left = [];
-  const keep = [];
-  for (const ch of parsed.chunks) {
-    if (WEBP_MOVE.has(ch.type)) {
-      left.push(
-        say(549),
-      );
-      keep.push(ch);
-      continue;
-    }
-    if (ch.type === 'EXIF') {
-      const meta = tiffMeta(exifTiff(ch.data));
-      if (!meta.readable || (meta.orientation >= 2 && meta.orientation <= 8)) {
-        keep.push({ ...ch, leave: true });
-        left.push(
-          say(577),
-        );
-        continue;
-      }
-      removed.push(say(552));
-      continue;
-    }
-    if (ch.type === 'XMP ') {
-      removed.push(say(575));
-      continue;
-    }
-    if (WEBP_OK.has(ch.type)) {
-      keep.push(ch);
-      continue;
-    }
-    removed.push(webpRemovedWord(ch.type));
-  }
-
-  const dropExif = removed.includes('camera data');
-  const dropXmp = removed.includes('extra words');
-  const dropIcc = removed.includes('a colour profile');
-  const trailing = parsed.riffEnd < bytes.length;
-  if (trailing) removed.push(say(550));
-
-  const unchanged =
-    removed.length === 0 &&
-    left.length === 0 &&
-    keep.length === parsed.chunks.length &&
-    !trailing;
-  if (unchanged) return { bytes, removed: [], left: [] };
-
-  const body = [];
-  for (const ch of keep) {
-    if (ch.type === 'VP8X' && ch.data.length >= 1 && (dropExif || dropXmp || dropIcc)) {
-      const data = Uint8Array.from(ch.data);
-      if (dropExif) data[0] &= ~VP8X_EXIF;
-      if (dropXmp) data[0] &= ~VP8X_XMP;
-      if (dropIcc) data[0] &= ~VP8X_ICC;
-      body.push(webpChunk('VP8X', data));
-      continue;
-    }
-    const raw = bytes.subarray(ch.start, ch.start + 8 + ch.size);
-    if (ch.size & 1) {
-      const pad = new Uint8Array(raw.length + 1);
-      pad.set(raw);
-      body.push(pad);
-    } else {
-      body.push(raw);
-    }
-  }
-  const inner = concat(body);
-  const out = new Uint8Array(12 + inner.length);
-  out.set(bytes.subarray(0, 8), 0);
-  out[4] = (4 + inner.length) & 0xff;
-  out[5] = ((4 + inner.length) >> 8) & 0xff;
-  out[6] = ((4 + inner.length) >> 16) & 0xff;
-  out[7] = ((4 + inner.length) >> 24) & 0xff;
-  out.set(bytes.subarray(8, 12), 8);
-  out.set(inner, 12);
-  return { bytes: out, removed: unique(removed), left: unique(left) };
-}
-
-function webpChunk(type, data) {
-  const size = data.length;
-  const padded = size & 1;
-  const out = new Uint8Array(8 + size + padded);
-  for (let i = 0; i < 4; i++) out[i] = type.charCodeAt(i);
-  out[4] = size & 0xff;
-  out[5] = (size >> 8) & 0xff;
-  out[6] = (size >> 16) & 0xff;
-  out[7] = (size >> 24) & 0xff;
-  out.set(data, 8);
   return out;
 }

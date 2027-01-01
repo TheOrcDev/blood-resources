@@ -15,7 +15,7 @@ const FROM_FIELDS = ['what', 'maker', 'licence', 'page'];
 const KINDS = new Set(['model', 'picture', 'sound', 'music']);
 const LICENCES = new Set(['CC0-1.0', 'CC-BY-4.0']);
 const AIS = new Set(['none', 'part', 'all']);
-const PREVIEW = new Set(['preview.jpg', 'preview.png', 'preview.webp']);
+const PREVIEW = new Set(['preview.jpg', 'preview.png']);
 const FORBIDDEN_FILE = new Set(['agents.md', 'claude.md', 'gemini.md']);
 const NAME_REFUSED = [
   'unknown',
@@ -38,7 +38,6 @@ const MODULE_FOR = {
   '.glb': { file: 'glb.mjs', what: say(100) },
   '.png': { file: 'picture.mjs', what: say(101) },
   '.jpg': { file: 'picture.mjs', what: say(101) },
-  '.webp': { file: 'picture.mjs', what: say(101) },
   '.wav': { file: 'sound.mjs', what: say(102) },
   '.mp3': { file: 'sound.mjs', what: say(102) },
 };

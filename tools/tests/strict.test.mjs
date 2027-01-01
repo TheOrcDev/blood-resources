@@ -175,11 +175,11 @@ test('numbers in a model stay inside it', () => {
 
 test('pictures: no side of 0, not a thousand rounds, no words in the parts for numbers', () => {
   const seg = (m, d) => { const h = Buffer.from([0xff, m, 0, 0]); h.writeUInt16BE(d.length + 2, 2); return Buffer.concat([h, d]); };
-  const jpg = (w, h, scans) => { const s = Buffer.from([8, 0, 0, 0, 0, 1, 1, 0x11, 0]); s.writeUInt16BE(h, 1); s.writeUInt16BE(w, 3); const one = Buffer.concat([seg(0xda, Buffer.from([1, 1, 0, 0, 0, 0])), Buffer.alloc(2, 1)]); return Buffer.concat([Buffer.from([0xff, 0xd8]), seg(0xc0, s), ...Array(scans).fill(one), Buffer.from([0xff, 0xd9])]); };
+  const jpg = (w, h, scans) => { const s = Buffer.from([8, 0, 0, 0, 0, 1, 1, 0x11, 0]); s.writeUInt16BE(h, 1); s.writeUInt16BE(w, 3); const one = Buffer.concat([seg(0xda, Buffer.from([1, 1, 0, 0, 63, 0])), Buffer.alloc(Math.ceil((w * h) / 256))]), tables = [seg(0xdb, Buffer.alloc(65, 1).fill(0, 0, 1)), ...[0, 16].map((id) => seg(0xc4, Buffer.from([id, 1, ...Array(16).fill(0)])))]; return Buffer.concat([Buffer.from([0xff, 0xd8]), seg(0xc0, s), ...tables, ...Array(scans).fill(one), Buffer.from([0xff, 0xd9])]); };
   const part = (t, d) => { const h = Buffer.alloc(4), c = Buffer.alloc(4), x = Buffer.concat([Buffer.from(t), d]); h.writeUInt32BE(d.length); c.writeUInt32BE(crc32(x)); return Buffer.concat([h, x, c]); };
   const png = (more, end = Buffer.alloc(0)) => { const i = Buffer.alloc(13); i.writeUInt32BE(960, 0); i.writeUInt32BE(720, 4); i[8] = 8; return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', i), ...more.map((m) => part(...m)), part('IDAT', deflateSync(Buffer.alloc(720 * 961))), part('IEND', end)]); };
   const role = { role: 'preview' };
-  well(lookPicture(jpg(960, 720, 1), 'preview.jpg', role)); well(lookPicture(png([['gAMA', Buffer.alloc(4)]]), 'preview.png', role));
+  well(lookPicture(jpg(960, 720, 1), 'preview.jpg', role)); well(lookPicture(png([['gAMA', Buffer.from([0, 0, 177, 143])]]), 'preview.png', role));
   says(lookPicture(jpg(65535, 0, 1), 'preview.jpg', role), /no size/); says(lookPicture(jpg(0, 65535, 1), 'preview.jpg', role), /no size/);
   says(lookPicture(jpg(960, 720, 101), 'preview.jpg', role), /100 is the limit/);
   for (const more of [[['gAMA', words(9)]], [['pHYs', words(9)]], [['gAMA', Buffer.alloc(4)], ['gAMA', Buffer.alloc(4)]]]) says(lookPicture(png(more), 'preview.png', role), /wrong length/);

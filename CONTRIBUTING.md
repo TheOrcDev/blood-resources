@@ -29,14 +29,14 @@ Every commit shows an address of yours to everybody, for good. To keep your own 
 **Save without metadata before your first commit.** A picture, a sound or a model holds only what shows or plays it: no comment, no camera data, no tag with a title or a name, no colour profile, no copyright line. We don't read such words, so we can't know whether they hold an address. A gift with a file like that is not merged, and we don't write to you about it. So look yourself:
 
 - **With Node:** `node tools/check.mjs things/ID` names each file that carries more, and `node tools/check.mjs --clean things/ID` takes most of it out. Run the check again afterwards: a picture inside a model isn't cleaned, so save that one without metadata and export the model again.
-- **Pictures by hand:** export as PNG or JPEG in sRGB and switch off metadata, comments and the colour profile. Most programs have a box for each in the window of the export. `--clean` takes a colour profile out too, and the colours can shift if the picture wasn't in sRGB.
+- **Pictures by hand:** export as PNG or JPEG in sRGB, not as WebP, since our check can't tell where the points of a WebP end, and switch off metadata, comments and the colour profile. Most programs have a box for each in the window of the export. `--clean` takes a colour profile out too, and the colours can shift if the picture wasn't in sRGB.
 - **Sounds by hand:** export as WAV, 16-bit PCM, and leave title, artist and comments empty.
 - **Models by hand:** in Blender's glTF export leave Copyright empty and Custom Properties off. Names of parts are `a` to `z`, `A` to `Z`, digits, spaces and `_ . | -`, at most 64 signs.
 
 ## In the browser
 
 1. **Fork** this repo.
-2. **Make the folder on your computer:** name it `ID`. Write `entry.json` into it, from the sample in [docs/entry.md](docs/entry.md), and put the thing itself there. For a model or a picture, add `preview.jpg` (or `.png` / `.webp`): four wide to three high, 640 to 1280 wide.
+2. **Make the folder on your computer:** name it `ID`. Write `entry.json` into it, from the sample in [docs/entry.md](docs/entry.md), and put the thing itself there. For a model or a picture, add `preview.jpg` (or `.png`): four wide to three high, 640 to 1280 wide.
 3. **Upload all of it at once:** on your fork open `things/`, Add file → Upload files, and drag the whole folder `ID` into the page. Each name in the list has to begin with `ID/`. Pick **Create a new branch for this commit** and commit. That is your one commit.
 4. Open a pull request to `main`. Open the menu on the green button and pick **Create draft pull request**. Tick the four boxes.
 

@@ -68,7 +68,7 @@ Names of files: `a` to `z`, digits, `-` and `_`, up to 40 signs, then the ending
 | picture | `.png`, `.jpg` | 4 MB, 4096 a side |
 | sound | `.wav` (16 bit, 8000 to 96000 samples a second), `.mp3` | 6 MB, 30 seconds |
 | music | `.mp3` | 6 MB, 6 minutes |
-| preview | `preview.jpg`, `.png` or `.webp`, four wide to three high, 640 to 1280 wide | 300 KB |
+| preview | `preview.jpg` or `.png`, four wide to three high, 640 to 1280 wide | 300 KB |
 
 One entry has at most 12 files and 10 MB. Nothing else is taken: no SVG, no archives, no `.gltf`, `.fbx` or `.blend`, no scripts.
 

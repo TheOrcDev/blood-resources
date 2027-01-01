@@ -1,6 +1,7 @@
 // Check a sound or a piece of music. Called by tools/check.mjs (#1).
 // facts.wave is what the page (#5) draws for a .wav.
 
+import { emptyGaps, readFrames } from './mp3.mjs';
 import { say } from './say.mjs';
 
 const LIMIT_BYTES = 6_000_000;
@@ -135,6 +136,8 @@ function readWav(u8) {
   }
 
   const chunks = [];
+  // The size in the head is that of the file, or none if the sound was written in one go.
+  let loose = ![0, 0xffffffff, u8.length - 8].includes(declared);
   let i = 12;
   while (i + 8 <= u8.length) {
     const id = four(u8, i);
@@ -153,8 +156,9 @@ function readWav(u8) {
     }
     chunks.push({ id, size, start: i, dataStart });
     i = dataStart + size;
-    if (size % 2 === 1) {
-      if (i < u8.length) i += 1;
+    if (size % 2 === 1 && i < u8.length) {
+      if (u8[i] !== 0) loose = true;
+      i += 1;
     }
   }
   const leftover = u8.length - i;
@@ -198,6 +202,7 @@ function readWav(u8) {
   if (fmt.error) return { fatal: fmt.error };
 
   const data = dataChunks[0];
+  if (loose || data.size % (fmt.sides * 2)) problems.push({ what: say(756), fix: say(724) });
   const measured = measurePcm(u8, data.dataStart, data.size, fmt.sides);
   const seconds = fmt.rate ? measured.frames / fmt.rate : 0;
 
@@ -360,6 +365,11 @@ function readMp3(u8) {
   if (scan.frames.length === 0) {
     return { fatal: { what: say(746), fix: say(747) } };
   }
+  if (!scan.fatal) {
+    const inside = readFrames(u8, scan.frames);
+    if (inside.broken) problems.push({ what: say(753), fix: say(724) });
+    if (!inside.info || inside.gaps.length) problems.push({ what: say(754), fix: AGAIN });
+  }
   const first = scan.frames[0];
   let samples = 0;
   for (const f of scan.frames) samples += f.samples;
@@ -393,6 +403,8 @@ function cleanMp3(u8) {
   const removed = [];
   for (const tag of scan.tags) removed.push(tag.what);
   if (scan.leftover > 0) removed.push(say(744, scan.leftover));
+  const inside = scan.frames.length ? readFrames(u8, scan.frames) : null, filled = inside && !inside.broken && (!inside.info || inside.gaps.length > 0);
+  if (filled) removed.push(say(755));
   if (removed.length === 0) return { bytes: u8, removed: [], left: [] };
   if (scan.frames.length === 0) {
     return {
@@ -401,12 +413,14 @@ function cleanMp3(u8) {
       left: [{ what: say(746), why: say(747) }],
     };
   }
+  const from = filled ? emptyGaps(u8, inside) : u8;
+  if (filled && !inside.info) scan.frames.shift();
   let total = 0;
   for (const f of scan.frames) total += f.size;
   const out = new Uint8Array(total);
   let o = 0;
   for (const f of scan.frames) {
-    out.set(u8.subarray(f.start, f.start + f.size), o);
+    out.set(from.subarray(f.start, f.start + f.size), o);
     o += f.size;
   }
   return { bytes: out, removed, left: [] };
@@ -534,7 +548,7 @@ function frameAt(u8, i) {
   if (size < 4) return null;
   const samples = mpeg1 ? 1152 : 576;
   const sides = channel === 3 ? 1 : 2;
-  return { size, rate, sides, samples };
+  return { size, rate, sides, samples, crc: !(u8[i + 1] & 1) };
 }
 
 function four(u8, i) {
