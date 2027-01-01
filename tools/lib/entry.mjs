@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve, sep } from 'node:path';
 import { addressInJson, isWords, twice } from './json.mjs';
-import { addressesIn, hasLink, hidden, showFile, showPath, showWords, signs } from './words.mjs';
+import { addressesIn, hasLink, hidden, showPath, showWords, signs } from './words.mjs';
 
 const FIELDS = ['name', 'kind', 'what', 'maker', 'licence', 'ai', 'how', 'tags', 'files', 'from'];
 const OPTIONAL_FIELDS = ['as'];
@@ -58,7 +58,7 @@ function problem(where, what, fix) {
 
 function slash(folder, name) {
   const base = String(folder).replaceAll('\\', '/').replace(/\/$/, '');
-  return name ? `${base}/${showFile(name)}` : base;
+  return name ? `${base}/${showPath(name)}` : base;
 }
 
 /** A folder as it is shown. The real one is only for the disk. */
@@ -350,7 +350,7 @@ function checkTags(where, tags, problems) {
     problems.push(...checkLine(where, field, tag, { min: 2, max: 20 }));
     if (!TAG_RE.test(tag)) {
       problems.push(
-        problem(where, `"${field}" "${showPath(tag)}" is not a tag`, 'Use a to z, digits and -, 2 to 20 signs.'),
+        problem(where, `"${field}" is not a tag`, 'Use a to z, digits and -, 2 to 20 signs.'),
       );
     }
     if (seen.has(tag)) {
@@ -380,13 +380,8 @@ function checkFrom(where, from, problems) {
       problems.push(problem(where, `"${item}" has to be a set of fields`, 'Give what, maker, licence and page.'));
       return;
     }
-    for (const key of Object.keys(part)) {
-      if (!FROM_FIELDS.includes(key)) {
-        problems.push(
-          problem(where, `"${item}" has a field "${showPath(key)}" that we don't take`, 'Only what, maker, licence and page.'),
-        );
-      }
-    }
+    const other = Object.keys(part).filter((key) => !FROM_FIELDS.includes(key)).length;
+    if (other) problems.push(problem(where, `"${item}" has ${other === 1 ? 'a field' : `${other} fields`} that we don't take`, 'Only what, maker, licence and page.'));
     for (const key of FROM_FIELDS) {
       if (!Object.prototype.hasOwnProperty.call(part, key)) {
         problems.push(problem(where, `"${item}" is missing "${key}"`, 'Give what, maker, licence and page.'));
@@ -453,7 +448,7 @@ function checkFilesField(where, files, kind, problems) {
       problems.push(
         problem(
           where,
-          `"${field}" "${showPath(name)}" is not a name we take`,
+          `"${field}" is not a name we take`,
           'Use a to z, digits, - and _, up to 40 signs, then the ending.',
         ),
       );
@@ -506,15 +501,11 @@ function parseEntry(jsonPath, raw, problems) {
   }
   const again = twice(raw);
   if (again !== null) {
-    problems.push(problem(where, `"${showPath(again)}" stands there twice in one place`, 'Write each field once.'));
+    problems.push(problem(where, `${TAKEN_FIELDS.has(again) || FROM_FIELDS.includes(again) ? `"${again}"` : 'a field'} stands there twice in one place`, 'Write each field once.'));
   }
-  for (const key of Object.keys(data)) {
-    if (!TAKEN_FIELDS.has(key)) {
-      problems.push(
-        problem(where, `"${showPath(key)}" is not a field we take`, 'Take it out. The fields stand in docs/entry.md.'),
-      );
-    }
-  }
+  // What a field is called is a word of the giver too, so it is only counted.
+  const other = Object.keys(data).filter((key) => !TAKEN_FIELDS.has(key)).length;
+  if (other) problems.push(problem(where, `it has ${other === 1 ? 'a field' : `${other} fields`} that we don't take`, 'Take it out. The fields stand in docs/entry.md.'));
   for (const key of FIELDS) {
     if (!Object.prototype.hasOwnProperty.call(data, key)) {
       problems.push(problem(where, `"${key}" is missing`, 'Add every field in the table in docs/entry.md.'));
@@ -738,7 +729,7 @@ async function readAll(folder, opts) {
           problems.push(
             problem(
               jsonWhere,
-              `"files" names ${showFile(name)}, which is missing`,
+              `"files" names "${showPath(name)}", which is missing`,
               'Put the file in the folder, or take it out of "files".',
             ),
           );

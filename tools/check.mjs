@@ -2,7 +2,7 @@ import { lstatSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { clean, exitCode, listThings, read, strays } from './lib/entry.mjs';
-import { show, showFile, showPath, showShort, showWords } from './lib/words.mjs';
+import { show, showPath, showShort, showWords } from './lib/words.mjs';
 
 function isMain() {
   const entry = process.argv[1];
@@ -18,14 +18,14 @@ function parseArgs(argv) {
     if (a === '--json') json = true;
     else if (a === '--clean') doClean = true;
     else if (a.startsWith('-')) {
-      return { error: `unknown flag ${showPath(a)}` };
+      return { error: 'unknown flag. There are --clean and --json' };
     } else paths.push(a);
   }
   return { json, doClean, paths };
 }
 
 function printProblem(write, tag, where, what, fix) {
-  write(`${tag}  ${showShort(where)}: ${showShort(what)}\n`);
+  write(`${tag}  "${showShort(where)}": ${showShort(what)}\n`);
   if (fix) write(`       ${showShort(fix)}\n`);
 }
 
@@ -42,7 +42,7 @@ function printClean(write, reports) {
     if (r.left && r.left.length) bits.push('left ' + firstOf(r.left));
     if (r.what && !bits.length) bits.push(r.what);
     if (!bits.length) bits.push('nothing to take out');
-    write(`CLEAN  ${showShort(r.where)}: ${bits.join('; ')}\n`);
+    write(`CLEAN  "${showShort(r.where)}": ${bits.join('; ')}\n`);
   }
 }
 
@@ -54,7 +54,7 @@ function printResult(write, result) {
     printProblem(write, 'LOOK', look.where, look.what, look.fix);
   }
   for (const u of result.unchecked) {
-    write(`NOT CHECKED ${show(u.name)}: ${show(u.what)}\n`);
+    write(`NOT CHECKED "${showPath(u.name)}": ${show(u.what)}\n`);
   }
 }
 
@@ -70,7 +70,7 @@ function jsonFor(result) {
   return {
     // An entry that is refused is nobody's to use, and may be as long and as deep as somebody liked.
     entry: result.problems.length ? null : result.entry,
-    files: result.files,
+    files: result.problems.length ? [] : result.files,
     problems: result.problems,
   };
 }
@@ -114,7 +114,7 @@ export async function main(argv = process.argv.slice(2), io = {}) {
     // What lies beside the entries is read by people and agents too, so it is no "all well" to pass over it.
     const beside = strays(things);
     if (beside.length) {
-      const problems = beside.slice(0, 50).map((name) => ({ where: `things/${showFile(name)}`, what: 'it is no folder of an entry', fix: 'Take it out. Right in things/ only README.md stands beside the folders.' }));
+      const problems = beside.slice(0, 50).map((name) => ({ where: `things/${showPath(name)}`, what: 'it is no folder of an entry', fix: 'Take it out. Right in things/ only README.md stands beside the folders.' }));
       results.push({ entry: null, files: [], problems, looks: [], unchecked: [] });
     }
   }
@@ -162,8 +162,8 @@ if (isMain()) {
   try {
     process.exitCode = await main();
   } catch (err) {
-    // Nothing was decided. What the system says may hold the path of a file.
-    console.error(`STOPPED  ${showWords(err?.message ?? String(err))}`);
+    // What the system says may hold the path of a file, so only its code is named.
+    console.error(`STOPPED  something went wrong${/^E[A-Z]{2,20}$/.test(err?.code) ? ` (${err.code})` : ''}. Nothing was decided.`);
     process.exitCode = 2;
   }
 }

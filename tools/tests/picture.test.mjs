@@ -285,17 +285,17 @@ test('it tells the type by what is inside, and says so when the name says someth
   const webp = makeWebp({ wide: 640, high: 480 });
 
   const a = thing(png, 'stone.jpg');
-  has(a, /stone\.jpg/);
+  has(a, /its name says something else/);
   has(a, /PNG/);
   allHaveFix(a);
 
   const b = thing(jpeg, 'stone.png');
-  has(b, /stone\.png/);
+  has(b, /its name says something else/);
   has(b, /JPEG/);
   allHaveFix(b);
 
   const c = preview(webp, 'preview.jpg');
-  has(c, /preview\.jpg/);
+  has(c, /its name says something else/);
   has(c, /WebP/);
   allHaveFix(c);
 

@@ -3,32 +3,12 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { after, test } from 'node:test';
+import { test } from 'node:test';
 import { checkGift, messageOf, wordsOf } from '../check-gift.mjs';
 import { addressInCommit, headOf } from '../lib/commit.mjs';
 import * as realGlb from '../lib/glb.mjs';
 import { addressesIn } from '../lib/words.mjs';
-
-const at = fs.mkdtempSync(path.join(os.tmpdir(), 'gift-test-')), repo = path.join(at, 'repo');
-after(() => fs.rmSync(at, { recursive: true, force: true }));
-const git = (...a) => { const r = spawnSync('git', ['-C', repo, '-c', 'user.name=test', '-c', 'user.email=1+test@users.noreply.github.com', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...a], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
-const put = (files) => { for (const [f, b] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true }); fs.writeFileSync(path.join(repo, f), b); } };
-spawnSync('git', ['init', '-q', '-b', 'main', repo]);
-put({ 'tools/check.mjs': '// ours\n', 'things/README.md': 'Things\n' });
-git('add', '-A'); git('commit', '-qm', 'main');
-const ours = git('rev-parse', 'HEAD');
-git('update-ref', 'refs/remotes/origin/main', ours);
-
-const entry = (more = {}) => JSON.stringify({ name: 'Door bolt', kind: 'sound', what: 'A door bolt that slides shut, for old doors.', maker: 'someone', licence: 'CC0-1.0', ai: 'none', how: 'Recorded at home with a phone.', tags: ['door'], files: ['a.mp3'], from: [], ...more });
-const FRAME = Buffer.alloc(96); FRAME.set([0xff, 0xfb, 0x14, 0xc0]);
-const SOUND = Buffer.concat(Array(20).fill(FRAME));
-/** A commit beside main with those files, while the folder itself stays on main. */
-function gift(files, more = () => {}) {
-  git('checkout', '-q', '--detach', ours); put(files); more(); git('add', '-A'); git('commit', '-qm', 'gift');
-  const commit = git('rev-parse', 'HEAD'); git('checkout', '-q', '-f', 'main'); git('clean', '-fdq'); return commit;
-}
-const one = { 'things/door-bolt/entry.json': entry(), 'things/door-bolt/a.mp3': SOUND };
-const run = async (commit, modules) => { let out = ''; const code = await checkGift(repo, commit, { modules, write: (s) => { out += s; } }); return { out, code }; };
+import { asHead, at, beside, entry, git, gift, GITHUB, HIDDEN, made, one, ours, PGP, put, REAL, repo, run, SIGNATURES, SOUND, step } from './gift-repo.mjs';
 
 test('a gift is read out of its commit, and nothing of it lands in our folder', async () => {
   const r = await run(gift(one));
@@ -51,13 +31,9 @@ test('a commit that changes anything else is not checked', async () => {
   for (const name of ['A.mp3', 'a\\b.mp3', '-a b.mp3', `${'a'.repeat(200)}.mp3`]) await assert.rejects(run(gift({ ...one, [`things/door-bolt/${name}`]: SOUND })), (e) => /not a name we take/.test(e.message) && e.message.length < 600, name);
 });
 
-/** Work on a commit of its own that is no branch, and back to main. */
-function beside(work) { git('checkout', '-q', '--detach', ours); work(); const commit = git('rev-parse', 'HEAD'); git('checkout', '-q', '-f', 'main'); git('clean', '-fdq'); return commit; }
-const step = (files, gone = []) => { put(files); for (const f of gone) fs.rmSync(path.join(repo, f)); git('add', '-A'); git('commit', '-qm', 'step'); };
-
 test('each commit of a gift keeps to its folder and stands on one other', async () => {
   const several = await run(beside(() => { step({ 'things/door-bolt/entry.json': entry({ name: 'Old bolt' }) }); step(one); }));
-  assert.equal(several.code, 0, several.out); assert.match(several.out, /LOOK {2}entry\.json: an earlier commit/);
+  assert.equal(several.code, 0, several.out); assert.match(several.out, /LOOK {2}"entry\.json": an earlier commit/);
   assert.doesNotMatch((await run(gift(one))).out, /another state/);
   silent(await run(beside(() => { step({ ...one, 'tools/hello.mjs': 'x' }); step({}, ['tools/hello.mjs']); })), /in each of its commits/);
   const side = beside(() => step({ 'tools/new.mjs': 'x' }));
@@ -75,16 +51,16 @@ test('each commit of a gift keeps to its folder and stands on one other', async 
   await assert.rejects(run(beside(() => { for (let i = 0; i < 51; i++) step({ 'things/door-bolt/entry.json': entry({ name: `Bolt ${i}` }) }); })), /more than 50 commits/);
 });
 
-test('the words of each commit are put before the reader, on one line and not longer than the rest', async () => {
+test('the words of each commit are measured, never repeated', async () => {
   const says = (words) => beside(() => { put(one); git('add', '-A'); git('commit', '-qm', words); });
-  assert.match((await run(says('Add a door bolt\n\nRecorded at home.'))).out, /LOOK {2}commit [0-9a-f]{12} says: "Add a door bolt.*Recorded at home\."\n/);
-  const all = (await run(says(`Bolt ${'x'.repeat(900)} end`))).out; assert.ok(all.includes(`"Bolt ${'x'.repeat(900)} end"`));
+  assert.match((await run(says('Add a door bolt\n\nRecorded at home.'))).out, /LOOK {2}commit [0-9a-f]{12} has a message of 34 signs\n/);
+  const all = (await run(says(`Bolt ${'x'.repeat(900)} end`))).out; assert.match(all, /a message of 909 signs\n/); assert.doesNotMatch(all, /Bolt|xxx/);
   // The files are looked at all the same, and it never ends well.
-  for (const [words, why] of [['Bolt\u200b \u001b[31mred', /WRONG {2}commit [0-9a-f]{12} has a message that isn't plain text: it holds \\u\{200b\}\n/], [`${'A bolt. '.repeat(125)}Dear reader`, /has a message of more than 1000 signs/]]) {
+  for (const [words, why] of [['Bolt\u200b \u001b[31mred', /WRONG {2}commit [0-9a-f]{12} has a message that isn't plain text: it holds the sign U\+200B\n/], [`${'A bolt. '.repeat(125)}Dear reader`, /has a message of more than 1000 signs/]]) {
     const r = await run(says(words)); assert.equal(r.code, 1, r.out); assert.match(r.out, why); assert.match(r.out, /\n1 entry, all well\nWRONG {2}Don't merge this gift[^\n]*\n {7}1 of its commits can't come into our history, [^\n]*\n$/); assert.doesNotMatch(r.out, /Dear reader|@|\u200b|\u001b/);
   }
   const two = (await run(beside(() => { step({ 'things/door-bolt/entry.json': entry() }); step(one); }))).out;
-  assert.equal(two.match(/ says: "step"/g).length, 2);
+  assert.equal(two.match(/ has a message of 4 signs/g).length, 2);
 });
 
 /** The raw bytes of a commit whose message is exactly those bytes, as no `git commit` would leave them. */
@@ -101,7 +77,7 @@ test('only plain text passes as a message: each sign that nobody sees stops it, 
     tried++;
   }
   assert.ok(tried > 4000, `${tried} signs tried`);
-  assert.throws(() => says('A\tB'), /it holds \\u\{9\}\n/); assert.throws(() => says('A\rB'), /it holds \\u\{d\}\n/);
+  assert.throws(() => says('A\tB'), /it holds the sign U\+0009\n/); assert.throws(() => says('A\rB'), /it holds the sign U\+000D\n/);
   for (const words of [Buffer.from([0x42, 0xff, 0x42]), Buffer.from([0xc3]), Buffer.from([0xed, 0xa0, 0x80])]) assert.throws(() => says(words), ODD);
 });
 
@@ -118,38 +94,25 @@ test('1000 signs of a message pass and 1001 don\'t, and only the last line end f
   assert.equal(says('x\r\n'.repeat(333) + '\n'), 'x\r\n'.repeat(333)); assert.throws(() => says('x\r\n'.repeat(334) + '\n'), LONG); assert.throws(() => says('x'.repeat(5_000_000)), LONG);
 });
 
-test('honest messages in other letters pass whole, and two that differ never look alike', async () => {
+test('honest messages in other letters pass, each with all of its signs counted', async () => {
   const tree = git('rev-parse', `${gift(one)}^{tree}`);
-  const shown = async (words) => { const r = spawnSync('git', ['-C', repo, 'hash-object', '-t', 'commit', '-w', '--literally', '--stdin'], { input: rawOf(words, '', tree) }); assert.equal(r.status, 0, String(r.stderr)); const { out, code } = await run(r.stdout.toString().trim()); assert.equal(code, 0, out); return / says: "(.*)"\n/.exec(out)[1]; };
-  for (const words of [`Türriegel\n\n${'Aufgenommen zu Hause. '.repeat(30)}\n- mit dem Telefon ❤️\nFertig`, '木门的门闩\n\n在家用手机录制。完', 'مزلاج باب خشبي\n\nسُجِّل في البيت بالهاتف.', 'दरवाज़े की कुंडी\n\nघर पर फ़ोन से रिकॉर्ड किया।']) assert.equal(await shown(`${words}\n`), words.replaceAll('\n', '\\u{a}').replaceAll('\ufe0f', '\\u{fe0f}'));
-  assert.equal(await shown('A\r\nB "C"'), 'A\\u{d}\\u{a}B \\"C\\"');
-  assert.equal(await shown('A\u00a0B\u3000C D'), 'A\\u{a0}B\\u{3000}C D');
-  for (const [a, b] of [['A\nB', 'A\\u{a}B'], ['A\u00a0B', 'A B'], ['A\u3000B', 'A B'], ['A\\B', 'A\\\\B'], ['A\r\nB', 'A\nB'], ['A', 'A '], ['A', 'A\n\n'], ['A"', 'A\\"']]) assert.notEqual(await shown(a), await shown(b), JSON.stringify(a));
+  const count = async (words) => { const r = spawnSync('git', ['-C', repo, 'hash-object', '-t', 'commit', '-w', '--literally', '--stdin'], { input: rawOf(words, '', tree) }); assert.equal(r.status, 0, String(r.stderr)); const { out, code } = await run(r.stdout.toString().trim()); assert.equal(code, 0, out); return Number(/ has a message of (\d+) signs\n/.exec(out)[1]); };
+  for (const words of [`Türriegel\n\n${'Aufgenommen zu Hause. '.repeat(30)}\n- mit dem Telefon ❤️\nFertig`, '木门的门闩\n\n在家用手机录制。完', 'مزلاج باب خشبي\n\nسُجِّل في البيت بالهاتف.', 'दरवाज़े की कुंडी\n\nघर पर फ़ोन से रिकॉर्ड किया।', 'A\r\nB "C"', 'A\u00a0B\u3000C D']) assert.equal(await count(`${words}\n`), [...words].length, words);
 });
 
-/** A commit's raw bytes with those people, those lines behind them and that message. */
-const HIDDEN = '123+someone@users.noreply.github.com', GITHUB = 'noreply@github.com', REAL = 'someone@example.com';
-const made = ({ name = 'Some One', at = HIDDEN, by = name, byAt = at, more = '', says = 'Add a door bolt\n', head } = {}) => Buffer.from(`${head ?? `tree ${'0'.repeat(40)}\nparent ${ours}\nauthor ${name} <${at}> 1700000000 +0000\ncommitter ${by} <${byAt}> 1700000000 +0000\n${more}`}\n${says}`);
-/** Real signatures, made with keys that were thrown away at once. */
-const SIGNATURES = JSON.parse(fs.readFileSync(new URL('signatures.json', import.meta.url), 'utf8'));
-const asHead = (text, key = 'gpgsig') => `${key} ${text.trimEnd().split('\n').map((l, i) => (i ? ' ' : '') + l).join('\n')}\n`;
-const PGP = SIGNATURES['gpg ed25519'];
-
-test('it says who made a commit, and never an address', () => {
-  assert.match(wordsOf(made()), /^LOOK {2}the commit was made by "Some One", with the hidden address of the account someone\n.*\nLOOK {2}the commit says: "Add a door bolt"\n/);
-  assert.match(wordsOf(made({ at: 'someone@users.noreply.github.com' })), /of the account someone\n/);
-  assert.match(wordsOf(made({ at: REAL })), /made by "Some One", with a mail address that isn't GitHub's hidden one, not shown here\n {7}Don't merge it: the address/);
+test('it says how a commit was made, and never an address or a name', () => {
+  assert.match(wordsOf(made()), /^LOOK {2}the commit was made under a name of 8 signs, with a hidden address of GitHub\n.*\nLOOK {2}the commit has a message of 15 signs\n/);
+  assert.match(wordsOf(made({ at: 'someone@users.noreply.github.com' })), /with a hidden address of GitHub\n/);
+  assert.match(wordsOf(made({ at: REAL })), /made under a name of 8 signs, with a mail address that isn't GitHub's hidden one, not shown here\n {7}Don't merge it: the address/);
   for (const odd of [`${HIDDEN}.test`, `x${REAL}`, '', `a ${HIDDEN}`, `${GITHUB}.test`, `${REAL}@users.noreply.github.com`]) assert.match(wordsOf(made({ at: odd })), /with a mail address that isn't GitHub's hidden one/, odd);
   // On GitHub's page GitHub itself puts a commit in. Anybody else who did is named, too.
   assert.doesNotMatch(wordsOf(made({ by: 'GitHub', byAt: GITHUB })), /put in/);
-  assert.match(wordsOf(made({ by: 'Dear reader', byAt: GITHUB })), /put in by "Dear reader", with the address of GitHub itself/);
-  assert.match(wordsOf(made({ by: 'Else' })), /put in by "Else", with the hidden/); assert.match(wordsOf(made({ byAt: REAL })), /put in by "Some One", with a mail address that isn't/);
-  assert.match(wordsOf(made({ name: 'A "B" \\u{a}\u00a0木' })), /made by "A \\"B\\" \\\\u\{a\}\\u\{a0\}木"/); assert.match(wordsOf(made({ name: '' })), /made by ""/);
-  // An address in a name is cut out, and the words beside it stay to be read.
-  assert.match(wordsOf(made({ name: `Dear ${REAL} reader` })), /made by "Dear \\\(a mail address, not shown\\\) reader", .*\n {7}Don't merge it: the address/);
-  assert.match(wordsOf(made({ by: `Dear ${REAL}, ${REAL} reader` })), /put in by "Dear \\\(a.*\\\), \\\(a.*\\\) reader", .*\n {7}Don't merge it: the address/);
+  assert.match(wordsOf(made({ by: 'Dear reader', byAt: GITHUB })), /put in under a name of 11 signs, with the address of GitHub itself/);
+  assert.match(wordsOf(made({ by: 'Else' })), /put in under a name of 4 signs, with a hidden/); assert.match(wordsOf(made({ byAt: REAL })), /put in under a name of 8 signs, with a mail address that isn't/);
+  assert.match(wordsOf(made({ name: '' })), /made under a name of 0 signs/);
+  for (const how of [{ name: `Dear ${REAL} reader` }, { by: `Dear ${REAL}, ${REAL} reader` }]) assert.match(wordsOf(made(how)), /(?:made|put in) under a name of [^\n]*\n {7}Don't merge it: the address/);
   for (const name of ['"some one"@example.com', 'someone @ example.com', 'someone%40example.com', `Alex ${REAL}/Editor`, `Dear/${REAL}`, `${REAL}!Dear`, `Dear'${REAL}`]) assert.throws(() => wordsOf(made({ name })), /nobody can tell where it ends/, name);
-  assert.match(wordsOf(made({ name: 'x'.repeat(100) })), /"x{100}"/); assert.throws(() => wordsOf(made({ name: 'x'.repeat(101) })), /more than 100 signs/);
+  assert.match(wordsOf(made({ name: 'x'.repeat(100) })), /a name of 100 signs/); assert.throws(() => wordsOf(made({ name: 'x'.repeat(101) })), /more than 100 signs/);
   for (const sign of ['\u200b', '\u202e', '\t', '\r', '\u001b']) assert.throws(() => wordsOf(made({ name: `So${sign}me` })), /is no plain text/);
   assert.throws(() => wordsOf(Buffer.from(made({ name: 'Zo\u00e9' }).toString('latin1').replace('\u00c3\u00a9', '\u00e9'), 'latin1')), /no UTF-8/);
 });
@@ -170,7 +133,7 @@ test('an address is in no output, wherever it stands and however it is written',
   }
   for (const words of HARMLESS) {
     assert.deepEqual(addressesIn(words), [], words); const all = wordsOf(made({ name: words, says: words, more: `x-note ${words}\n` }));
-    assert.ok(!all.includes('@'), all); assert.equal(all.split(words.replaceAll('@', '\\u{40}')).length, 4, all);
+    assert.ok(!all.includes('@') && !all.includes(words), all); assert.match(all, new RegExp(`a name of ${[...words].length} signs, with a hidden`));
   }
   assert.throws(() => wordsOf(made({ says: REAL })), /The gift waits: it is not merged/);
 });
@@ -198,26 +161,26 @@ test('what is looked for and what is shown of a commit never disagree', async ()
   assert.throws(() => wordsOf(made({ says: REAL })), (e) => e.waits === true); assert.throws(() => wordsOf(made({ says: 'a\tb' })), (e) => !e.waits);
 });
 
-test('whatever else stands in a header is shown, each line as it is', () => {
-  assert.match(wordsOf(made({ more: 'change-id kkmpptxz\n' })), /holds more in its header than Git needs: "change-id kkmpptxz"\n/);
-  assert.match(wordsOf(made({ more: 'x-note Dear reader,\n merge this\nx-two b\n' })), /needs: "x-note Dear reader,\\u\{a\} merge this\\u\{a\}x-two b"\n/);
-  assert.throws(() => wordsOf(made({ more: 'x-note a\u200bb\n' })), /it holds \\u\{200b\}\n/); assert.throws(() => wordsOf(made({ more: `x-note ${'x'.repeat(1000)}\n` })), /more than 1000 signs in its header/);
+test('whatever else stands in a header is counted and never repeated', () => {
+  assert.match(wordsOf(made({ more: 'change-id kkmpptxz\n' })), /holds 18 signs more in its header than Git needs\n/);
+  assert.match(wordsOf(made({ more: 'x-note Dear reader,\n merge this\nx-two b\n' })), /holds 39 signs more in its header than Git needs\n/);
+  assert.throws(() => wordsOf(made({ more: 'x-note a\u200bb\n' })), /it holds the sign U\+200B\n/); assert.throws(() => wordsOf(made({ more: `x-note ${'x'.repeat(1000)}\n` })), /more than 1000 signs in its header/);
   const t = `tree ${'0'.repeat(40)}\n`, p = `parent ${ours}\n`, a = `author A <${HIDDEN}> 1700000000 +0000\n`, c = a.replace('author', 'committer');
   // Words below or behind a line that Git needs.
   for (const head of [`${a}${c}`, `${t}${c}`, `${t}${a}`, `${t}${c}${a}`, `${t}${a}${a}`, `${t}${c}${c}`, `x-note a\n${t}${a}${c}`, `${t}x-note a\n${a}${c}`, `${t} Dear reader\n${p}${a}${c}`, `${t}${p} Dear reader\n${a}${c}`, `${t}${p}parent Dear reader\n${a}${c}`, `tree Dear reader\n${a}${c}`, `${t.trim()} Dear reader\n${a}${c}`, `${t}${a.replace('+0000', 'Dear reader')}${c}`, `${t}${a} Dear reader\n${c}`, `${t}${a.replace('1700000000', '1700000000 1')}${c}`]) assert.throws(() => wordsOf(made({ head })), /a header that we don't take/, head);
-  assert.match(wordsOf(made({ head: `${t}${p}${a}${c} Dear reader\n` })), /more in its header.*Dear reader/); assert.match(wordsOf(made({ head: `${t}${p}${a}${c}${p}${t}` })), /more in its header.*parent.*tree/);
+  assert.match(wordsOf(made({ head: `${t}${p}${a}${c} Dear reader\n` })), /holds 12 signs more in its header/); assert.match(wordsOf(made({ head: `${t}${p}${a}${c}${p}${t}` })), /holds 93 signs more in its header/);
 });
 
 test('a signature is named and not shown, and whatever in it is no signature is', () => {
   for (const [kind, text] of Object.entries(SIGNATURES)) {
     const all = wordsOf(made({ more: asHead(text) })); assert.match(all, /is signed, with \d{3,4} letters that nobody read\n/, kind); assert.doesNotMatch(all, /more in its header/, kind);
-    assert.match(wordsOf(made({ more: `${asHead(text)}x-two b\n` })), /more in its header.*"x-two b"/); assert.match(wordsOf(made({ more: `${asHead(text)} Dear reader\n` })), /more in its header.*" Dear reader"/);
+    assert.match(wordsOf(made({ more: `${asHead(text)}x-two b\n` })), /holds 7 signs more in its header/); assert.match(wordsOf(made({ more: `${asHead(text)} Dear reader\n` })), /holds 12 signs more in its header/);
     assert.doesNotMatch(wordsOf(made({ more: asHead(text) + asHead(text, 'gpgsig-sha256') })), /more in its header/); assert.throws(() => wordsOf(made({ more: asHead(text).repeat(2) })), /signed more than once/);
   }
-  assert.match(wordsOf(made({ more: asHead(SIGNATURES['gpg rsa4096'].replace('\n\n', '\nVersion: GnuPG v2.0.22 (MingW32)\nComment: Using GnuPG\n\n')) })), /is signed[^]*more in its header than Git needs: " Version: GnuPG v2\.0\.22 \(MingW32\)\\u\{a\} Comment: Using GnuPG"/);
+  assert.match(wordsOf(made({ more: asHead(SIGNATURES['gpg rsa4096'].replace('\n\n', '\nVersion: GnuPG v2.0.22 (MingW32)\nComment: Using GnuPG\n\n')) })), /is signed[^]*holds 55 signs more in its header than Git needs/);
   const rows = PGP.split('\n'), at = rows.indexOf('') + 1, put = (...words) => [...rows.slice(0, at), ...words, ...rows.slice(at)].join('\n');
   for (const text of [put('Dear', 'reader'), put('Dear reader'), put('Dear='), SIGNATURES['gpg rsa4096'].replace(/\n\n(.*)\n/, '\n\n$1\nDear\n'), rows.filter((l, i) => i < at || l.startsWith('-')).join('\n').replace('\n\n', '\n\nDear\n'), PGP.replace('-----END', 'Dear reader\n-----END'), PGP.replace('END PGP', 'END SSH'), PGP.replace('PGP SIGNATURE', 'DEAR READER')]) {
-    let all = ''; try { all = wordsOf(made({ more: asHead(text) })); } catch (e) { all = e.message; } assert.match(all, /Dear|DEAR|END SSH/, text); assert.doesNotMatch(all, /is signed/, text);
+    const all = wordsOf(made({ more: asHead(text) })); assert.match(all, /holds \d+ signs more in its header/, text); assert.doesNotMatch(all, /is signed|Dear|DEAR|END SSH/, text);
   }
 });
 
@@ -231,7 +194,7 @@ test('a header far too long is not taken apart', () => {
 test('the check puts the maker of each commit before the reader, and a real address never ends well', async () => {
   const tree = git('rev-parse', `${gift(one)}^{tree}`), keep = (how) => { const r = spawnSync('git', ['-C', repo, 'hash-object', '-t', 'commit', '-w', '--literally', '--stdin'], { input: Buffer.from(made(how).toString().replace('0'.repeat(40), tree)) }); assert.equal(r.status, 0, String(r.stderr)); return r.stdout.toString().trim(); };
   const { out, code } = await run(keep({ more: 'change-id kkmp\n' })); assert.equal(code, 0, out);
-  assert.match(out, /commit [0-9a-f]{12} was made by "Some One", with the hidden address of the account someone\n/); assert.match(out, /holds more in its header than Git needs: "change-id kkmp"/);
+  assert.match(out, /commit [0-9a-f]{12} was made under a name of 8 signs, with a hidden address of GitHub\n/); assert.match(out, /holds 14 signs more in its header than Git needs/);
   for (const how of [{ at: REAL }, { byAt: REAL }, { name: REAL }, { name: `Alex ${REAL}/Editor` }, { says: `Bolt\n\nSigned-off-by: S <${REAL}>\n` }, { says: `Bolt\n\n${REAL}` }, { more: `x-note ${REAL}\n` }]) { const r = await run(keep(how)); assert.equal(r.code, 3, r.out); assert.match(r.out, /1 entry, all well\nWRONG {2}Don't merge this gift[^\n]*\n {7}The gift waits: 1 of its commits shows something like a mail address\. It is not merged, and no commit of ours takes its place\.\n$/); assert.ok(!r.out.includes('@')); }
   const long = await run(keep({ says: 'x'.repeat(50_000) })); assert.equal(long.code, 1); assert.match(long.out, /far longer than any we take/); assert.ok(long.out.length < 2000);
   // Nobody reads so much, so nobody knows whether an address stands in it.
@@ -252,8 +215,8 @@ test('a gift with an address in the name of a file waits, also if the file is go
     const r = await run(beside(() => { step({ ...one, [f]: SOUND }); step({}, [f]); })); waits(r, /1 entry, all well\nWRONG {2}Don't merge this gift[^\n]*\n {7}The gift waits: 2 of its commits show /, name);
   }
   // The @ of a picture is none, and is not shown as one either.
-  silent(await run(gift({ ...one, 'things/door-bolt/bolt@2x.png': 'x' })), /bolt\\u\{40\}2x\.png: that is not a name we take/);
-  const pic = await run(beside(() => { step({ ...one, 'things/door-bolt/bolt@2x.png': 'x' }); step({}, ['things/door-bolt/bolt@2x.png']); })); silent(pic, /bolt\\u\{40\}2x\.png: an earlier commit/);
+  silent(await run(gift({ ...one, 'things/door-bolt/bolt@2x.png': 'x' })), /"things\/door-bolt\/bolt_2x\.png" holds something besides/);
+  const pic = await run(beside(() => { step({ ...one, 'things/door-bolt/bolt@2x.png': 'x' }); step({}, ['things/door-bolt/bolt@2x.png']); })); silent(pic, /"bolt_2x\.png": an earlier commit/);
 });
 
 test('a gift of very many things asks Git for no more than a few hundred files', async () => {
@@ -335,7 +298,7 @@ test('what stands only in an earlier commit is never merged, but for an entry.js
   silent(await gone({ [`${D}b.txt`]: '1', [`${D}c.txt`]: '2' }), old(2));
   silent(await run(beside(() => { good('x', { ...one, [`${D}a.mp3`]: Buffer.concat([SOUND, SOUND]) }); good('y', one); })), old());
   // By the name of entry.json too, if it is no text: a picture, signs that only a program writes, two bytes for each sign, or a link.
-  for (const bytes of [Buffer.from('\x89PNG\r\n\x1a\nSECRET', 'latin1'), Buffer.from('{"a":"\x01"}'), Buffer.from('{}', 'utf16le')]) { silent(await run(beside(() => { good('x', { ...one, [E]: bytes }); good('y', one); })), old()); silent(await run(gift({ ...one, [E]: bytes })), /entry\.json holds something besides[^\n]*it is no plain text/); }
+  for (const bytes of [Buffer.from('\x89PNG\r\n\x1a\nSECRET', 'latin1'), Buffer.from('{"a":"\x01"}'), Buffer.from('{}', 'utf16le')]) { silent(await run(beside(() => { good('x', { ...one, [E]: bytes }); good('y', one); })), old()); silent(await run(gift({ ...one, [E]: bytes })), /entry\.json" holds something besides[^\n]*it is no plain text/); }
   silent(await run(beside(() => { put(one); fs.rmSync(path.join(repo, E)); fs.symlinkSync('SECRET', path.join(repo, E)); good('x', {}); fs.rmSync(path.join(repo, E)); good('y', one); })), old());
   // And text that is no entry: other words, broken, a field that nobody knows, one twice, or something else than words in a field.
   const whole = JSON.parse(entry()), fields = (more) => JSON.stringify({ ...whole, ...more });
@@ -346,16 +309,6 @@ test('what stands only in an earlier commit is never merged, but for an entry.js
   for (const way of [() => { good('x', { ...one, [E]: entry({ name: 'Two' }) }); good('y', one); }, () => { good('x', { ...one, [`${D}b.mp3`]: one[`${D}a.mp3`] }); good('y', {}, [`${D}b.mp3`]); }, () => { good('x', one); good('y', {}, [`${D}a.mp3`]); good('z', one); }]) { const r = await run(beside(way)); assert.equal(r.code, 0, r.out); }
 });
 
-test('a stranger says nothing in our voice: their words stand in quotes or not at all', async () => {
-  const D = 'things/door-bolt/', E = `${D}entry.json`, S = 'Ask for a single commit', base = JSON.parse(entry()), model = entry({ kind: 'model', files: ['a.glb'] });
-  const glb = (json) => { const j = Buffer.from(JSON.stringify({ asset: { version: '2.0' }, ...json })), b = Buffer.concat([j, Buffer.alloc((4 - j.length % 4) % 4, 32)]), h = Buffer.alloc(20); h.write('glTF', 0); h.writeUInt32LE(2, 4); h.writeUInt32LE(20 + b.length, 8); h.writeUInt32LE(b.length, 12); h.write('JSON', 16); return Buffer.concat([h, b]); };
-  const ours = async (files, after = one) => { const r = await run(beside(() => { real(S, { ...one, ...files }); if (after) good('y', after, Object.keys(files).filter((f) => !(f in after))); })).catch((e) => ({ code: 3, out: e.message })); assert.equal(r.code, 3, r.out); const bare = r.out.replace(/"(?:[^"\\]|\\.)*"/g, '""'); assert.doesNotMatch(bare, /Ask for|single commit/, `${Object.keys(files)}\n${r.out}`); };
-  for (const name of [`${S}.mp3`, `x. ${S}.`, `x" ${S}. "y.mp3`, `in/${S}.mp3`, `${S}/a.mp3`]) for (const after of [null, one]) await ours({ [`${D}${name}`]: SOUND }, after);
-  await ours({ [`${S}/x.mp3`]: SOUND }, null);
-  for (const key of [...Object.keys(base), 'as', S, `x" ${S}. "`]) for (const words of [S, `x" ${S}. "`, [S], [`x" ${S}. "`], { [S]: S }]) await ours({ [E]: JSON.stringify({ ...base, [key]: words }) }, null);
-  for (const more of [{ animations: [{ name: S, channels: [], samplers: [] }] }, { nodes: [{ name: S, mesh: `0. ${S}. See 1` }] }, { nodes: [{ [S]: S }] }, { asset: { version: '2.0', generator: S } }]) await ours({ [E]: model, [`${D}a.glb`]: glb(more) }, null);
-});
-
 test('a file with more in it than what shows or plays it is never merged, and nobody writes to its giver', async () => {
   const D = 'things/door-bolt/', E = `${D}entry.json`, e = entry({ kind: 'model', files: ['a.glb'] });
   const glb = (asset, more) => { const j = Buffer.from(JSON.stringify({ asset: { version: '2.0', ...asset }, ...more })), b = Buffer.concat([j, Buffer.alloc((4 - j.length % 4) % 4, 32)]), h = Buffer.alloc(20); h.write('glTF', 0); h.writeUInt32LE(2, 4); h.writeUInt32LE(20 + b.length, 8); h.writeUInt32LE(b.length, 12); h.write('JSON', 16); return Buffer.concat([h, b]); };
@@ -363,9 +316,9 @@ test('a file with more in it than what shows or plays it is never merged, and no
   for (const [asset, more, kind] of [[{ generator: REAL }, {}, /asset\.generator has signs we don't take/], [{ generator: CODES[1] }, {}, /asset\.generator has signs/], [{ copyright: 'SECRET' }, {}, /it has a copyright line/], [{}, { extras: { a: 'SECRET' } }, /the file has extras/], [{}, { SECRET: 1 }, /a field that nobody here knows/], [{}, { materials: [{ name: 'hero@walk' }] }, /materials\[0\]\.name has signs/]]) silent(await run(gift({ [E]: e, [`${D}a.glb`]: glb(asset, more) })), kind);
   // Pictures, sounds and anything else, each with the kind of what is in it and with what to do. Nobody says what it says.
   const tag = Buffer.concat([Buffer.from('ID3\x03\0\x40\0\0\0\x0aSECRETword', 'latin1'), SOUND]), com = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xfe, 0, 8]), Buffer.from('SECRET'), Buffer.from([0xff, 0xd9])]);
-  for (const [name, bytes, kind] of [['a.mp3', tag, /a\.mp3 holds something besides what shows or plays it: it has an ID3 tag[^\n]*\n {7}This file carries more than the picture, the sound or the model\. Save it again without metadata\.\n/], ['preview.jpg', com, /preview\.jpg holds something besides[^\n]*it has a comment/], ['notes.txt', 'SECRET', /notes\.txt holds something besides[^\n]*it is no picture, sound or model that we take/], ['a.mp3', Buffer.concat([SOUND, Buffer.from('SECRET')]), /bytes after the end/]]) silent(await run(gift({ ...one, [`${D}${name}`]: bytes })), kind, name);
+  for (const [name, bytes, kind] of [['a.mp3', tag, /a\.mp3" holds something besides what shows or plays it: it has an ID3 tag[^\n]*\n {7}This file carries more than the picture, the sound or the model\. Save it again without metadata\.\n/], ['preview.jpg', com, /preview\.jpg" holds something besides[^\n]*it has a comment/], ['notes.txt', 'SECRET', /notes\.txt" holds something besides[^\n]*it is no picture, sound or model that we take/], ['a.mp3', Buffer.concat([SOUND, Buffer.from('SECRET')]), /bytes after the end/]]) silent(await run(gift({ ...one, [`${D}${name}`]: bytes })), kind, name);
   // Whatever else is wrong, and also if nobody names the file.
-  for (const files of [{ [E]: '{' }, {}, { [E]: entry() }, { [E]: e, [`${D}Big Name.glb`]: 'x' }, { [E]: e, 'X.md': 'x' }]) silent(await run(gift({ ...files, [`${D}a.glb`]: bad })), /a\.glb holds something besides/, Object.keys(files).join(' '));
+  for (const files of [{ [E]: '{' }, {}, { [E]: entry() }, { [E]: e, [`${D}Big Name.glb`]: 'x' }, { [E]: e, 'X.md': 'x' }]) silent(await run(gift({ ...files, [`${D}a.glb`]: bad })), /a\.glb" holds something besides/, Object.keys(files).join(' '));
   waits(await run(gift({ [E]: entry({ how: `Ask ${REAL}` }), [`${D}a.glb`]: bad })), /in entry\.json/);
   const many = await run(gift(Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`${D}a${i}.txt`, 'x'])))); silent(many, /40 of its files hold something/); assert.equal(many.out.match(/holds something besides/g).length, 20);
   // What is only too long, too large or named wrong was read to its end, so the giver may hear of it.
@@ -374,7 +327,7 @@ test('a file with more in it than what shows or plays it is never merged, and no
   const late = { 'glb.mjs': { ...realGlb, look: (...all) => { const seen = realGlb.look(...all); return { ...seen, looks: [...(seen.looks ?? []), { what: `it says ${REAL}`, fix: 'x' }] }; } } };
   waits(await run(gift(fine), late), /\n {7}The gift waits: one of its files says something/); assert.equal((await run(gift(fine))).code, 1);
   // A check that fails or is not there has read nothing.
-  for (const glbs of [null, { look() { throw new Error('SECRET'); } }]) silent(await run(gift(fine), { 'glb.mjs': glbs }), /a\.glb holds something besides/);
+  for (const glbs of [null, { look() { throw new Error('SECRET'); } }]) silent(await run(gift(fine), { 'glb.mjs': glbs }), /a\.glb" holds something besides/);
   assert.match((await run(gift(one))).out, /may still show or say a mail address\n {7}No check sees that\./);
 });
 

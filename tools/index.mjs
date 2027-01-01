@@ -447,13 +447,13 @@ export function listEntryFiles(repo, commit, id, read = git) {
     const rest = full.slice(prefix.length);
     if (!rest || rest.includes('/') || rest.startsWith('.')) {
       throw new IndexError(
-        `WRONG  ${showPath(full)}: nested or hidden files aren't an entry\n` +
+        `WRONG  "${showPath(full)}": nested or hidden files aren't an entry\n` +
           '       Files stand in the thing\'s folder, not under it.',
       );
     }
     if (type !== 'blob' || (mode !== '100644' && mode !== '100755')) {
       throw new IndexError(
-        `WRONG  ${showPath(full)}: symbolic links and submodules aren't taken\n` +
+        `WRONG  "${showPath(full)}": symbolic links and submodules aren't taken\n` +
           '       Put plain files in the thing\'s folder.',
       );
     }

@@ -328,7 +328,7 @@ test('from: pass and fail, piece by piece', async () => {
     }),
     async (dir) => {
       const r = await read(dir, { modules: STUBS });
-      assert.ok(hasWhat(r.problems, 'extra'));
+      assert.ok(hasWhat(r.problems, 'has a field that we don\'t take'));
     },
   );
 });
@@ -336,7 +336,7 @@ test('from: pass and fail, piece by piece', async () => {
 test('refuses unknown fields and missing fields', async () => {
   await withFolder(modelFiles({ extra: 'nope' }), async (dir) => {
     const r = await read(dir, { modules: STUBS });
-    assert.ok(hasWhat(r.problems, '"extra" is not a field we take'));
+    assert.ok(hasWhat(r.problems, 'it has a field that we don\'t take'));
   });
   await withFolder(
     {
@@ -553,7 +553,7 @@ test('only folders in things/ are entries; README.md is passed over', async () =
     const { out, code } = await capture([], repo);
     assert.equal(code, 1);
     assert.match(out, /1 entry/);
-    assert.match(out, /things\/notes\.txt: it is no folder/);
+    assert.match(out, /"things\/notes\.txt": it is no folder/);
     assert.doesNotMatch(out, /things\/README/);
   } finally {
     rmSync(repo, { recursive: true, force: true });
@@ -641,7 +641,7 @@ test('CLI on the sample says boulder.glb and the preview are missing', () => {
   assert.match(ran.stdout, /boulder\.glb/);
   assert.match(ran.stdout, /missing/);
   assert.match(ran.stdout, /preview/);
-  assert.match(ran.stdout, /^WRONG  samples\/mossy-boulder\/entry\.json:/m);
+  assert.match(ran.stdout, /^WRONG  "samples\/mossy-boulder\/entry\.json":/m);
   assert.doesNotMatch(ran.stdout, /\/workspace\//);
 });
 

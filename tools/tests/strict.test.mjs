@@ -118,7 +118,7 @@ test('words stand in a model only where the format has words, and no message rep
   const S = '0. SECRET words. See 1', P = { attributes: { POSITION: 0 } }, prim = (more) => ({ meshes: [{ primitives: [{ ...P, ...more }] }] });
   const clip = (more, target = {}) => ({ animations: [{ name: 'Walk', samplers: [{ input: 0, output: 0, ...more }], channels: [{ sampler: 0, target: { node: 0, path: 'scale', ...target } }] }] });
   const places = [{ nodes: [{ mesh: S }] }, { nodes: [{ mesh: 0, skin: S }] }, { nodes: [{ mesh: 0, children: [S] }] }, { scene: S }, { scenes: [{ nodes: [S] }] }, prim({ attributes: { POSITION: S } }), prim({ indices: S }), prim({ material: S }), prim({ mode: S }), prim({ targets: [{ POSITION: S }] }), { bufferViews: [{ buffer: S, byteLength: 36 }] }, { bufferViews: [{ buffer: 0, byteLength: S }] }, { buffers: [{ byteLength: S }] }, { accessors: [{ ...POINTS, count: S }] }, { accessors: [{ ...POINTS, type: S }] }, { images: [{ bufferView: S }] }, { images: [{ bufferView: 0, mimeType: S }] }, { images: [{ uri: S }] },
-    { materials: [{ normalTexture: { index: S } }] }, { materials: [{ alphaMode: S }] }, { textures: [{ source: S }] }, { textures: [{ sampler: S }] }, { skins: [{ joints: [S] }] }, { skins: [{ joints: [0], skeleton: S }] }, { skins: [{ joints: [0], inverseBindMatrices: S }] }, clip({ input: S }), clip({ output: S }), clip({ interpolation: S }), clip({}, { node: S }), clip({}, { path: S }), { extensionsUsed: [S] }, { extensionsUsed: S }, { asset: { version: S } }, { asset: { version: '2.0', minVersion: S } }];
+    { materials: [{ normalTexture: { index: S } }] }, { materials: [{ alphaMode: S }] }, { textures: [{ source: S }] }, { textures: [{ sampler: S }] }, { skins: [{ joints: [S] }] }, { skins: [{ joints: [0], skeleton: S }] }, { skins: [{ joints: [0], inverseBindMatrices: S }] }, clip({ input: S }), clip({ output: S }), clip({ interpolation: S }), clip({}, { node: S }), clip({}, { path: S }), { extensionsUsed: [S] }, { extensionsUsed: S }, { asset: { version: S } }, { asset: { version: '2.0', minVersion: S } }, { materials: [{ doubleSided: { generator: 'tool/name' } }] }];
   for (const more of places) { const r = lookGlb(glb(model(more)), 'a.glb'); assert.ok(r.problems.length, JSON.stringify(more)); assert.doesNotMatch(JSON.stringify(r), /SECRET/, JSON.stringify(more)); }
   // The same words as the name of a field, and with a number behind them that leads nowhere.
   for (const more of [prim({ attributes: { POSITION: 0, [S]: 999 } }), prim({ targets: [{ [S]: 999 }] }), { [S]: 999 }, { extensionsUsed: ['KHR_SECRET_words'] }, { nodes: [{ mesh: 0, extensions: { KHR_SECRET_words: {} } }] }]) { const r = lookGlb(glb(model(more)), 'a.glb'); assert.ok(r.problems.length); assert.doesNotMatch(JSON.stringify(r), /SECRET/, JSON.stringify(more)); }
@@ -132,7 +132,7 @@ test('without a path, everything in things/ is looked at or named', async () => 
   fs.writeFileSync(path.join(base, 'things/AGENTS.md'), 'Kind words.\n'); fs.writeFileSync(path.join(base, 'things/.gitattributes'), '* -text\n'); fs.symlinkSync(at, path.join(base, 'things/other-place'));
   const r = await run([], base);
   assert.equal(r.code, 1); assert.match(r.out, /1 entry, 3 things wrong/);
-  for (const name of ['AGENTS.md', '.gitattributes', 'other-place']) assert.ok(r.out.includes(`things/${name}: `), name);
+  for (const name of ['AGENTS.md', '.gitattributes', 'other-place']) assert.ok(r.out.includes(`"things/${name}": `), name);
   const link = place(); fs.symlinkSync(path.join(base, 'things'), path.join(link, 'things'));
   for (const argv of [[], ['things/door-bolt']]) { const s = await run(argv, link); assert.equal(s.code, 2); assert.match(s.out, /is a link/); }
   for (const where of [place(), (() => { const d = place(); fs.mkdirSync(path.join(d, 'things')); return d; })()]) { const s = await run([], where); assert.equal(s.code, 2); assert.match(s.out, /Nothing was checked/); }
@@ -214,5 +214,5 @@ test('of tags and parts by others only the first ones are walked', async () => {
 
 test('what a model says about its clips is put before the reader', () => {
   const clips = lookGlb(glb(model({ animations: [{ name: 'Walk', channels: [], samplers: [] }] })), 'a.glb'); well(clips);
-  assert.ok(clips.looks.some((l) => /called: "Walk"$/.test(l.what)));
+  assert.ok(clips.looks.some((l) => /^it has 1 clip with names of their own$/.test(l.what)));
 });

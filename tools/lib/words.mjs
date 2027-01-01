@@ -49,11 +49,6 @@ export function show(text) {
   return out;
 }
 
-/** All of a text, so that no two texts look alike: an escape that somebody wrote differs from a real one, and only a plain space looks like one. */
-export function showWhole(text) {
-  return show(String(text).replace(/[\\"]/g, '\\$&').replace(/[^\S ]/gu, (ch) => '\\u{' + ch.codePointAt(0).toString(16) + '}'));
-}
-
 /** The first sign in `text` that plain words don't need, or ''. Plain are letters, marks, digits, punctuation, symbols, spaces and the ends of lines, as far as one sees them. */
 export function notPlain(text) {
   // A line may end as on Windows. U+FE0F stands behind many emoji and asks for their coloured form.
@@ -118,29 +113,22 @@ export function nameHoldsAddress(name) {
   return all.split('/').some((part) => addressesIn(part).length > 0);
 }
 
-/** The name of a file, a field or a tag for a line on the screen, or that it holds something like a mail address. Never an @. */
+/**
+ * The way to a file for a line on the screen, between quotes that stand around it: letters, digits, point, dash, underscore and slash, and
+ * an underscore for any other sign, at most 120 of them. So nobody says more with it than a name can. An address isn't shown at all.
+ */
 export function showPath(name) {
-  return nameHoldsAddress(name) ? '(a name with something like a mail address in it, not shown)' : showShort(name).replaceAll('@', '\\u{40}').replaceAll('"', '\\u{22}');
+  if (nameHoldsAddress(name)) return '(a name with something like a mail address in it, not shown)';
+  const all = String(name).slice(0, 400).replace(/[^\w./-]+/g, '_');
+  return all.length > 120 || String(name).length > 400 ? `${all.slice(0, 120)}...` : all;
 }
 
-/** The name of a file where no quotes stand around it yet: one that could be read as a sentence of ours gets them. */
-export function showFile(name) {
-  const shown = showPath(name);
-  return /^[\w./\\{}-]*$/.test(shown) || nameHoldsAddress(name) ? shown : `"${shown}"`;
-}
+/** The number of a sign, for a mistake that names it. */
+export const codeOf = (sign) => `U+${sign.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
 
 /** The same for words out of a file. */
 export function showWords(text) {
   return addressesIn(String(text)).length ? '(words with something like a mail address in them, not shown)' : showShort(text).replaceAll('@', '\\u{40}');
-}
-
-/** All of a text like `showWhole`, without any @, so that no address can be read or copied from it. What stands at `found` is left out, and it says so. */
-export function showNoAddress(text, found = []) {
-  let out = '';
-  let at = 0;
-  const part = (s) => showWhole(s).replaceAll('@', '\\u{40}');
-  for (const a of found) { out += `${part(text.slice(at, a.from))}\\(a mail address, not shown\\)`; at = a.end; }
-  return out + part(text.slice(at));
 }
 
 /** The same as `show` for a line on the screen: at most `most` signs of it. */

@@ -771,11 +771,11 @@ function sliceView(json, bin, index) {
   return Buffer.from(bin.subarray(from, from + view.byteLength));
 }
 
-function lookAtPictures(json, bin, name, opts, problems, looks) {
+function lookAtPictures(json, bin, opts, problems, looks) {
   const images = json.images ?? [];
   const pictureLook = Object.hasOwn(opts, 'pictureLook') ? opts.pictureLook : pictureMod?.look;
   for (const [i, image] of images.entries()) {
-    const where = `${name} images[${i}]`;
+    const where = `images[${i}]`;
     if (typeof pictureLook !== 'function') {
       problems.push(problem(`NOT CHECKED ${where}: no check for pictures yet`, 'Wait until the picture check is there.'));
       continue;
@@ -889,19 +889,22 @@ export function look(bytes, name, opts = {}) {
       if (text.length > MAX_WORD) problems.push(problem(`${where} has ${text.length} signs, and ${MAX_WORD} is the limit`, 'Make the name shorter.'));
       // A uri and an extension are judged by themselves.
       if (/(?:^|\.)uri$|^extensions(?:Used|Required)\[\d+\]$/.test(where)) continue;
-      const last = /(?:^|\.)([A-Za-z]+)$/.exec(where)?.[1], fits = Object.hasOwn(WORDS, last ?? '') ? WORDS[last] : null;
+      const last = /(?:^|\.)([A-Za-z]+)$/.exec(where)?.[1], fits = Object.hasOwn(WORDS, last ?? '') && (last !== 'generator' || where === 'asset.generator') ? WORDS[last] : null;
       if (!fits || (fits !== NAME && fits !== TOOL && !fits.test(text))) problems.push(problem(`${where} has words that don't belong there`, AGAIN));
       else if (!fits.test(text)) problems.push(problem(`${where} has signs we don't take`, 'Names are a to z, A to Z, digits, spaces and _ . | -. Rename it, or run the check with --clean.'));
     }
     if (problems.length >= MAX_PROBLEMS) return { facts, looks, problems };
     checkSchema(json, problems);
     const cap = Math.min(json.buffers?.[0]?.byteLength ?? bin.length, bin.length);
+    const before = problems.length;
     checkPointers(json, cap, problems);
+    const astray = problems.length > before;
     unusedBin(json, bin, problems);
     unusedViews(json, problems);
     unusedAccessors(json, problems);
 
-    const measured = measure(json, bin, problems);
+    // What points nowhere, or is no number at all, is not followed any further.
+    const measured = astray ? { triangles: 0, metres: [0, 0, 0], lowest: 0, longest: 0, points: 0, aborted: true } : measure(json, bin, problems);
     facts.triangles = measured.triangles;
     facts.metres = measured.metres;
     facts.pictures = json.images?.length ?? 0;
@@ -910,7 +913,7 @@ export function look(bytes, name, opts = {}) {
     if (clips.length > MAX_CLIPS) problems.push(problem(`it has ${clips.length} clips, and ${MAX_CLIPS} is the limit`, 'Take some out.'));
     const odd = clips.findIndex((c) => typeof c !== 'string' || !CLIP.test(c));
     if (odd >= 0) problems.push(problem(`the name of animations[${odd}] has signs we don't take`, 'Name a clip with a to z, A to Z, digits, spaces and _ . | -'));
-    if (odd < 0 && clips.some((c, i) => c !== `clip ${i}`)) looks.push({ what: `its clips are called: ${clips.map((c) => `"${c}"`).join(', ')}`, fix: 'Agents read these names. Are they names of movements?' });
+    if (odd < 0 && clips.some((c, i) => c !== `clip ${i}`)) looks.push({ what: `it has ${clips.length} ${clips.length === 1 ? 'clip' : 'clips'} with names of their own`, fix: 'People and agents read these names on the page. Read them in the file: are they names of movements?' });
     facts.clips = odd >= 0 || clips.length > MAX_CLIPS ? [] : clips;
     if (measured.triangles > MAX_TRIANGLES) {
       problems.push(tooMuch(`it has ${measured.triangles} triangles, and ${MAX_TRIANGLES} is the limit`, 'Make it simpler: a thing in a game has thousands of triangles, not hundreds of thousands.'));
@@ -930,10 +933,10 @@ export function look(bytes, name, opts = {}) {
       }
     }
     if (!measured.aborted) lookAtNormals(json, bin.subarray(0, cap), looks);
-    lookAtPictures(json, bin, name, opts, problems, looks);
+    if (!astray) lookAtPictures(json, bin, opts, problems, looks);
     return { facts, looks, problems };
   } catch {
-    problems.push(problem(`${name} could not be read`, 'Export the model as glTF binary (.glb) 2.0 with everything inside.'));
+    problems.push(problem('it could not be read', 'Export the model as glTF binary (.glb) 2.0 with everything inside.'));
     return { facts, looks, problems };
   }
 }

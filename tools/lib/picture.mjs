@@ -77,14 +77,14 @@ export function look(bytes, name, opts = {}) {
     if (named && named !== kind) {
       problems.push(
         tooMuch(
-          `the name is ${baseName(name)}, but the file is a ${kindLabel(kind)}`,
-          `Name it .${extFor(kind)}, or save it as ${kindLabel(named)}`,
+          `its name says something else, but the file is a ${kindLabel(kind)}`,
+          `Name it .${extFor(kind)}, or save it as what its name says`,
         ),
       );
     } else if (!named) {
       problems.push(
         tooMuch(
-          `the name is ${baseName(name)}, but the file is a ${kindLabel(kind)}`,
+          `its name says something else, but the file is a ${kindLabel(kind)}`,
           `Give it a .${extFor(kind)} ending`,
         ),
       );
