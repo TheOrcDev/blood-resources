@@ -83,8 +83,11 @@ function tooMuch(what, fix) {
 }
 
 // A field or an extension that we don't know is a stranger's word, so nobody repeats it.
-const KNOWN = new Set([...Object.values(KEYS).flat(), ...ALLOWED_EXTENSIONS, 'extras', 'copyright', 'cameras', 'camera']);
-const field = (k) => (KNOWN.has(k) || ATTR.test(k) || /^(?:KHR|EXT)_[A-Za-z_]{1,40}$/.test(k) ? k : 'unknown');
+const KNOWN = new Set([...Object.values(KEYS).flat(), ...ALLOWED_EXTENSIONS, 'extras', 'copyright', 'cameras', 'camera',
+  ...['draco_mesh_compression', 'lights_punctual', 'materials_clearcoat', 'materials_emissive_strength', 'materials_ior', 'materials_sheen', 'materials_transmission', 'materials_unlit', 'materials_variants', 'materials_volume', 'texture_basisu'].map((x) => `KHR_${x}`), 'EXT_meshopt_compression', 'EXT_texture_webp', 'EXT_mesh_gpu_instancing']);
+const field = (k) => (KNOWN.has(k) || ATTR.test(k) ? k : 'unknown');
+// Where the format has words, and which. Anywhere else they don't belong.
+const WORDS = { name: NAME, generator: TOOL, version: /^2\.0$/, minVersion: /^2\.0$/, mimeType: /^image\/(?:png|jpeg)$/, type: /^(?:SCALAR|VEC[234]|MAT[234])$/, alphaMode: /^(?:OPAQUE|MASK|BLEND)$/, interpolation: /^(?:LINEAR|STEP|CUBICSPLINE)$/, path: /^(?:translation|rotation|scale|weights)$/ };
 
 function round(x) {
   return Number(x.toPrecision(4));
@@ -211,6 +214,7 @@ function walkStrings(value, path, depth, ctx) {
     if (field(k) === 'unknown') ctx.unknown.push(path || 'the file');
   }
   if (Object.hasOwn(value, 'name') && typeof value.name !== 'string') ctx.badNames.push(path || 'the file');
+  if (Object.hasOwn(value, 'copyright')) ctx.copyright = true;
   if (Object.hasOwn(value, 'extras')) ctx.extras.push(path || 'the file');
   if (Object.hasOwn(value, 'uri')) ctx.uris.push(path ? `${path}.uri` : 'uri');
   if (Object.hasOwn(value, 'extensions') && isPlain(value.extensions)) {
@@ -362,6 +366,9 @@ function checkSchema(json, problems) {
   }
 }
 
+/** An index that leads nowhere. Anything but a number is a stranger's word, so nobody repeats it. */
+const pointsAt = (index) => (typeof index === 'number' ? `points at ${index}, which is not in the file` : 'is no whole number');
+
 function outside(where, what, fix = 'Export the file again. If it stays so, the program that writes it is at fault.') {
   return problem(`${where} ${what}`, fix);
 }
@@ -418,7 +425,7 @@ function checkPointers(json, binLen, problems) {
     else if (buffer.byteLength > binLen) problems.push(outside(`buffers[${i}]`, `asks for ${buffer.byteLength} bytes, and only ${binLen} are in the file`));
   }
   for (const [i, view] of views.entries()) {
-    if (view.buffer !== undefined && !inRange(view.buffer, buffers) && buffers.length) problems.push(outside(`bufferViews[${i}].buffer`, `points at ${view.buffer}, which is not in the file`));
+    if (view.buffer !== undefined && !inRange(view.buffer, buffers) && buffers.length) problems.push(outside(`bufferViews[${i}].buffer`, pointsAt(view.buffer)));
     if (!Number.isInteger(view.byteLength) || view.byteLength < 0) problems.push(outside(`bufferViews[${i}].byteLength`, 'is not a length'));
     else if (!viewFit(view, binLen)) problems.push(outside(`bufferViews[${i}]`, 'reads past the end of the file'));
   }
@@ -430,64 +437,64 @@ function checkPointers(json, binLen, problems) {
     if (accessor.sparse !== undefined) problems.push(outside(`accessors[${i}]`, 'is sparse, which is not taken', 'Export it without sparse accessors.'));
   }
   for (const [i, node] of nodes.entries()) {
-    if (node.mesh !== undefined && !inRange(node.mesh, meshes)) problems.push(outside(`nodes[${i}].mesh`, `points at ${node.mesh}, which is not in the file`));
-    if (node.skin !== undefined && !inRange(node.skin, skins)) problems.push(outside(`nodes[${i}].skin`, `points at ${node.skin}, which is not in the file`));
+    if (node.mesh !== undefined && !inRange(node.mesh, meshes)) problems.push(outside(`nodes[${i}].mesh`, pointsAt(node.mesh)));
+    if (node.skin !== undefined && !inRange(node.skin, skins)) problems.push(outside(`nodes[${i}].skin`, pointsAt(node.skin)));
     for (const child of node.children ?? []) {
-      if (!inRange(child, nodes)) problems.push(outside(`nodes[${i}].children`, `points at ${child}, which is not in the file`));
+      if (!inRange(child, nodes)) problems.push(outside(`nodes[${i}].children`, pointsAt(child)));
     }
   }
   for (const [i, scene] of scenes.entries()) {
     for (const n of scene.nodes ?? []) {
-      if (!inRange(n, nodes)) problems.push(outside(`scenes[${i}].nodes`, `points at ${n}, which is not in the file`));
+      if (!inRange(n, nodes)) problems.push(outside(`scenes[${i}].nodes`, pointsAt(n)));
     }
   }
-  if (json.scene !== undefined && !inRange(json.scene, scenes)) problems.push(outside('scene', `points at ${json.scene}, which is not in the file`));
+  if (json.scene !== undefined && !inRange(json.scene, scenes)) problems.push(outside('scene', pointsAt(json.scene)));
   for (const [i, mesh] of meshes.entries()) {
     for (const [j, prim] of (mesh.primitives ?? []).entries()) {
-      if (prim.indices !== undefined && !inRange(prim.indices, accessors)) problems.push(outside(`meshes[${i}].primitives[${j}].indices`, `points at ${prim.indices}, which is not in the file`));
-      if (prim.material !== undefined && !inRange(prim.material, materials)) problems.push(outside(`meshes[${i}].primitives[${j}].material`, `points at ${prim.material}, which is not in the file`));
+      if (prim.indices !== undefined && !inRange(prim.indices, accessors)) problems.push(outside(`meshes[${i}].primitives[${j}].indices`, pointsAt(prim.indices)));
+      if (prim.material !== undefined && !inRange(prim.material, materials)) problems.push(outside(`meshes[${i}].primitives[${j}].material`, pointsAt(prim.material)));
       if (prim.mode !== undefined && !(Number.isInteger(prim.mode) && prim.mode >= 0 && prim.mode <= 6)) problems.push(outside(`meshes[${i}].primitives[${j}].mode`, 'is no whole number from 0 to 6', 'Export the mesh itself as triangles.'));
       if (prim.targets !== undefined && !(Array.isArray(prim.targets) && prim.targets.every(isPlain))) problems.push(outside(`meshes[${i}].primitives[${j}].targets`, 'is no list of shapes'));
       else for (const [t, target] of (prim.targets ?? []).entries()) {
         for (const [name, index] of Object.entries(target)) {
-          if (!inRange(index, accessors)) problems.push(outside(`meshes[${i}].primitives[${j}].targets[${t}].${name}`, `points at ${index}, which is not in the file`));
+          if (!inRange(index, accessors)) problems.push(outside(`meshes[${i}].primitives[${j}].targets[${t}].${field(name)}`, pointsAt(index)));
         }
       }
       for (const [name, index] of Object.entries(prim.attributes ?? {})) {
-        if (!inRange(index, accessors)) problems.push(outside(`meshes[${i}].primitives[${j}].attributes.${name}`, `points at ${index}, which is not in the file`));
+        if (!inRange(index, accessors)) problems.push(outside(`meshes[${i}].primitives[${j}].attributes.${field(name)}`, pointsAt(index)));
       }
     }
   }
   for (const [i, image] of images.entries()) {
-    if (image.bufferView !== undefined && !inRange(image.bufferView, views)) problems.push(outside(`images[${i}].bufferView`, `points at ${image.bufferView}, which is not in the file`));
+    if (image.bufferView !== undefined && !inRange(image.bufferView, views)) problems.push(outside(`images[${i}].bufferView`, pointsAt(image.bufferView)));
   }
   for (const [i, material] of materials.entries()) {
     const pbr = material.pbrMetallicRoughness, spec = material.extensions?.KHR_materials_specular;
     const infos = { baseColorTexture: pbr?.baseColorTexture, metallicRoughnessTexture: pbr?.metallicRoughnessTexture, normalTexture: material.normalTexture, occlusionTexture: material.occlusionTexture, emissiveTexture: material.emissiveTexture, specularTexture: spec?.specularTexture, specularColorTexture: spec?.specularColorTexture };
     for (const [name, info] of Object.entries(infos)) {
-      if (info !== undefined && !inRange(info?.index, textures)) problems.push(outside(`materials[${i}] ${name}`, `points at ${info?.index}, which is not in the file`));
+      if (info !== undefined && !inRange(info?.index, textures)) problems.push(outside(`materials[${i}] ${name}`, pointsAt(info?.index)));
     }
   }
   for (const [i, texture] of textures.entries()) {
-    if (texture.source !== undefined && !inRange(texture.source, images)) problems.push(outside(`textures[${i}].source`, `points at ${texture.source}, which is not in the file`));
-    if (texture.sampler !== undefined && !inRange(texture.sampler, samplers)) problems.push(outside(`textures[${i}].sampler`, `points at ${texture.sampler}, which is not in the file`));
+    if (texture.source !== undefined && !inRange(texture.source, images)) problems.push(outside(`textures[${i}].source`, pointsAt(texture.source)));
+    if (texture.sampler !== undefined && !inRange(texture.sampler, samplers)) problems.push(outside(`textures[${i}].sampler`, pointsAt(texture.sampler)));
   }
   for (const [i, animation] of animations.entries()) {
     const samps = animation.samplers ?? [];
     for (const [j, channel] of (animation.channels ?? []).entries()) {
-      if (channel.sampler !== undefined && !inRange(channel.sampler, samps)) problems.push(outside(`animations[${i}].channels[${j}].sampler`, `points at ${channel.sampler}, which is not in the file`));
-      if (channel.target?.node !== undefined && !inRange(channel.target.node, nodes)) problems.push(outside(`animations[${i}].channels[${j}].target.node`, `points at ${channel.target.node}, which is not in the file`));
+      if (channel.sampler !== undefined && !inRange(channel.sampler, samps)) problems.push(outside(`animations[${i}].channels[${j}].sampler`, pointsAt(channel.sampler)));
+      if (channel.target?.node !== undefined && !inRange(channel.target.node, nodes)) problems.push(outside(`animations[${i}].channels[${j}].target.node`, pointsAt(channel.target.node)));
     }
     for (const [j, sampler] of samps.entries()) {
-      if (!inRange(sampler.input, accessors)) problems.push(outside(`animations[${i}].samplers[${j}].input`, `points at ${sampler.input}, which is not in the file`));
-      if (!inRange(sampler.output, accessors)) problems.push(outside(`animations[${i}].samplers[${j}].output`, `points at ${sampler.output}, which is not in the file`));
+      if (!inRange(sampler.input, accessors)) problems.push(outside(`animations[${i}].samplers[${j}].input`, pointsAt(sampler.input)));
+      if (!inRange(sampler.output, accessors)) problems.push(outside(`animations[${i}].samplers[${j}].output`, pointsAt(sampler.output)));
     }
   }
   for (const [i, skin] of skins.entries()) {
-    if (skin.inverseBindMatrices !== undefined && !inRange(skin.inverseBindMatrices, accessors)) problems.push(outside(`skins[${i}].inverseBindMatrices`, `points at ${skin.inverseBindMatrices}, which is not in the file`));
-    if (skin.skeleton !== undefined && !inRange(skin.skeleton, nodes)) problems.push(outside(`skins[${i}].skeleton`, `points at ${skin.skeleton}, which is not in the file`));
+    if (skin.inverseBindMatrices !== undefined && !inRange(skin.inverseBindMatrices, accessors)) problems.push(outside(`skins[${i}].inverseBindMatrices`, pointsAt(skin.inverseBindMatrices)));
+    if (skin.skeleton !== undefined && !inRange(skin.skeleton, nodes)) problems.push(outside(`skins[${i}].skeleton`, pointsAt(skin.skeleton)));
     for (const joint of skin.joints ?? []) {
-      if (!inRange(joint, nodes)) problems.push(outside(`skins[${i}].joints`, `points at ${joint}, which is not in the file`));
+      if (!inRange(joint, nodes)) problems.push(outside(`skins[${i}].joints`, pointsAt(joint)));
     }
   }
 }
@@ -857,7 +864,7 @@ export function look(bytes, name, opts = {}) {
     if (!parsed.json) return { facts, looks, problems };
 
     const { json, bin } = parsed;
-    const ctx = { strings: [], unknown: [], extras: [], uris: [], badNames: [], extensionUses: [], tooDeep: false, longField: false };
+    const ctx = { strings: [], unknown: [], copyright: false, extras: [], uris: [], badNames: [], extensionUses: [], tooDeep: false, longField: false };
     walkStrings(json, '', 1, ctx);
     if (ctx.tooDeep) {
       problems.push(problem(`its description is nested deeper than ${MAX_DEPTH}`, 'Flatten extras and unused objects, or export again from a simpler tool.'));
@@ -871,7 +878,7 @@ export function look(bytes, name, opts = {}) {
     if (again !== null) problems.push(problem(`${field(again) === 'unknown' ? 'a field' : `"${again}"`} stands twice in one place of its description`, 'Export the file again. If it stays so, the program that writes it is at fault.'));
     if (checkCounts(json, problems)) return { facts, looks, problems };
     for (const where of ctx.badNames) problems.push(problem(`the name of ${where} is no word`, 'Give it a name of letters, or none.'));
-    if (json.asset?.copyright !== undefined) problems.push(problem('it has a copyright line', `${AGAIN} Who made it stands in entry.json.`));
+    if (ctx.copyright) problems.push(problem('it has a copyright line', `${AGAIN} Who made it stands in entry.json.`));
     for (const where of ctx.extras) problems.push(problem(`${where} has extras`, AGAIN));
     // At any depth, also inside a number or a name, where no list of fields looks.
     for (const where of new Set(ctx.unknown.slice(0, MAX_PROBLEMS))) problems.push(problem(`${where} has a field that nobody here knows`, AGAIN));
@@ -880,8 +887,11 @@ export function look(bytes, name, opts = {}) {
     for (const [where, text] of ctx.strings) {
       if (problems.length >= MAX_PROBLEMS) break;
       if (text.length > MAX_WORD) problems.push(problem(`${where} has ${text.length} signs, and ${MAX_WORD} is the limit`, 'Make the name shorter.'));
-      if (/^images\[\d+\]\.(?:mimeType|uri)$/.test(where)) continue;
-      if (!(where === 'asset.generator' ? TOOL : NAME).test(text)) problems.push(problem(`${where} has signs we don't take`, 'Names are a to z, A to Z, digits, spaces and _ . | -. Rename it, or run the check with --clean.'));
+      // A uri and an extension are judged by themselves.
+      if (/(?:^|\.)uri$|^extensions(?:Used|Required)\[\d+\]$/.test(where)) continue;
+      const last = /(?:^|\.)([A-Za-z]+)$/.exec(where)?.[1], fits = Object.hasOwn(WORDS, last ?? '') ? WORDS[last] : null;
+      if (!fits || (fits !== NAME && fits !== TOOL && !fits.test(text))) problems.push(problem(`${where} has words that don't belong there`, AGAIN));
+      else if (!fits.test(text)) problems.push(problem(`${where} has signs we don't take`, 'Names are a to z, A to Z, digits, spaces and _ . | -. Rename it, or run the check with --clean.'));
     }
     if (problems.length >= MAX_PROBLEMS) return { facts, looks, problems };
     checkSchema(json, problems);
@@ -900,7 +910,7 @@ export function look(bytes, name, opts = {}) {
     if (clips.length > MAX_CLIPS) problems.push(problem(`it has ${clips.length} clips, and ${MAX_CLIPS} is the limit`, 'Take some out.'));
     const odd = clips.findIndex((c) => typeof c !== 'string' || !CLIP.test(c));
     if (odd >= 0) problems.push(problem(`the name of animations[${odd}] has signs we don't take`, 'Name a clip with a to z, A to Z, digits, spaces and _ . | -'));
-    if (odd < 0 && clips.some((c, i) => c !== `clip ${i}`)) looks.push({ what: `its clips are called: ${clips.join(', ')}`, fix: 'Agents read these names. Are they names of movements?' });
+    if (odd < 0 && clips.some((c, i) => c !== `clip ${i}`)) looks.push({ what: `its clips are called: ${clips.map((c) => `"${c}"`).join(', ')}`, fix: 'Agents read these names. Are they names of movements?' });
     facts.clips = odd >= 0 || clips.length > MAX_CLIPS ? [] : clips;
     if (measured.triangles > MAX_TRIANGLES) {
       problems.push(tooMuch(`it has ${measured.triangles} triangles, and ${MAX_TRIANGLES} is the limit`, 'Make it simpler: a thing in a game has thousands of triangles, not hundreds of thousands.'));

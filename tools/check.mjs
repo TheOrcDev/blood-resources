@@ -2,7 +2,7 @@ import { lstatSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { clean, exitCode, listThings, read, strays } from './lib/entry.mjs';
-import { show, showPath, showShort, showWords } from './lib/words.mjs';
+import { show, showFile, showPath, showShort, showWords } from './lib/words.mjs';
 
 function isMain() {
   const entry = process.argv[1];
@@ -114,7 +114,7 @@ export async function main(argv = process.argv.slice(2), io = {}) {
     // What lies beside the entries is read by people and agents too, so it is no "all well" to pass over it.
     const beside = strays(things);
     if (beside.length) {
-      const problems = beside.slice(0, 50).map((name) => ({ where: `things/${showPath(name)}`, what: 'it is no folder of an entry', fix: 'Take it out. Right in things/ only README.md stands beside the folders.' }));
+      const problems = beside.slice(0, 50).map((name) => ({ where: `things/${showFile(name)}`, what: 'it is no folder of an entry', fix: 'Take it out. Right in things/ only README.md stands beside the folders.' }));
       results.push({ entry: null, files: [], problems, looks: [], unchecked: [] });
     }
   }

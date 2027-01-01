@@ -10,8 +10,8 @@ import { main as check } from './check.mjs';
 import { git as gitOf, IndexError, listEntryFiles } from './index.mjs';
 import { addressInCommit, headerFits, headOf, MOST_HEADER } from './lib/commit.mjs';
 import { addressInJson, isWords } from './lib/json.mjs';
-import { besides } from './lib/entry.mjs';
-import { addressesIn, nameHoldsAddress, notPlain, showNoAddress, showPath, showWhole, signs } from './lib/words.mjs';
+import { besides, isEntry } from './lib/entry.mjs';
+import { addressesIn, nameHoldsAddress, notPlain, showFile, showNoAddress, showPath, showWhole, signs } from './lib/words.mjs';
 
 const MOST_FILES = 14; // 12 files, the preview and entry.json
 const MOST_BYTES = 10_000_000;
@@ -173,11 +173,13 @@ async function lookThrough(repo, chain, modules) {
       left -= long;
       const bytes = read(blob);
       if (addressInJson(bytes)) for (const one of commits) add(one, `${SHOWS} in entry.json`);
-      // A picture or anything else by that name is no words.
-      if (!isWords(bytes)) { if (now === null) before.add(blob); else unread.set(now, ['it is no plain text']); }
+      // An earlier one has to be the text of an entry. What is wrong with the last one is said by its own check, if it is text at all.
+      if (now === null && !isEntry(bytes)) before.add(blob);
+      if (now !== null && !isWords(bytes)) unread.set(now, ['it is no plain text']);
     });
   }
-  let looks = 0;
+  // Each entry.json of the last state is one of the files too.
+  let looks = [...entries.values()].filter((e) => e.now !== null && ENTRY.test(e.now)).length;
   for (const [name, blob] of ends) {
     looks += 1;
     if (looks > MOST_FILES) { unread.set(name, ['there are more files than anybody reads here']); continue; }
@@ -221,7 +223,7 @@ export async function checkGift(repo, commit, io = {}) {
   const silent = waiting || unread.size > 0 || old > 0;
   if (silent && failed) sayError(failed);
   for (const [one, all] of waits) for (const how of all) write(`WRONG  commit ${one.slice(0, 12)} ${how}\n       ${HOLD}\n`);
-  for (const [name, kinds] of [...unread].slice(0, MOST_STATES)) write(`WRONG  ${showPath(name)} holds something besides what shows or plays it: ${kinds.slice(0, 3).join('; ')}\n       This file carries more than the picture, the sound or the model. Save it again without metadata.\n`);
+  for (const [name, kinds] of [...unread].slice(0, MOST_STATES)) write(`WRONG  ${showFile(name)} holds something besides what shows or plays it: ${kinds.slice(0, 3).join('; ')}\n       This file carries more than the picture, the sound or the model. Save it again without metadata.\n`);
   if (silent && missing) write('WRONG  not all of it is in this clone, so more may be wrong in it\n');
   for (const [text, advice] of said) write(`${text}${silent ? '' : advice}\n`);
   // The last line is the one that people read, so it says what counts most.
@@ -257,7 +259,7 @@ async function checkChain(repo, commit, ours, chain, { say, sayError, address, s
     if (parents.length !== 1) stop(`${one} is a merge, or stands on nothing`, 'Ask for the work as commits of its own on the newest main, without a merge.');
     for (const { blob, name } of changesOf(repo, parents[0], one)) {
       const m = /^things\/([a-z0-9-]{3,40})\/([^/]+)$/.exec(name);
-      if (!m) stop(`${showPath(name)}: a gift changes only its own folder in things/, in each of its commits`, 'Read this one by hand. Nothing was checked.');
+      if (!m) stop(`${showFile(name)}: a gift changes only its own folder in things/, in each of its commits`, 'Read this one by hand. Nothing was checked.');
       ids.add(m[1]);
       if (ids.size > 1) stop('it changes more than one thing, and a gift is one', 'Ask for one pull request for each.');
       if (/^0+$/.test(blob)) continue;
@@ -271,7 +273,7 @@ async function checkChain(repo, commit, ours, chain, { say, sayError, address, s
   const names = [...listEntryFiles(repo, commit, id, git)];
   if (names.length === 0 || names.length > MOST_FILES) stop(`things/${id} has ${names.length} files`, `1 to ${MOST_FILES} are taken, with the preview and entry.json.`);
   for (const name of names) {
-    if (!FILE.test(name)) stop(`${showPath(name)}: that is not a name we take`, 'Use a to z, digits, - and _, up to 40 signs, then the ending.');
+    if (!FILE.test(name)) stop(`${showFile(name)}: that is not a name we take`, 'Use a to z, digits, - and _, up to 40 signs, then the ending.');
     states.delete(`${ask('rev-parse', `${commit}:things/${id}/${name}`)} ${name}`);
   }
   let bytes = 0;
@@ -297,7 +299,7 @@ async function checkChain(repo, commit, ours, chain, { say, sayError, address, s
       }
     }
     for (const state of [...states].slice(0, MOST_STATES)) {
-      say(`LOOK  ${showPath(state.split(' ').slice(1).join(' '))}: an earlier commit of the gift holds it in another state, which nobody checked\n       It would stay in our history.`, ' Ask for a single commit.');
+      say(`LOOK  ${showFile(state.split(' ').slice(1).join(' '))}: an earlier commit of the gift holds it in another state, which nobody checked\n       It would stay in our history.`, ' Ask for a single commit.');
     }
     if (states.size > MOST_STATES) say(`LOOK  and ${states.size - MOST_STATES} more files in another state`, '\n       Ask for a single commit.');
     let checked = '';

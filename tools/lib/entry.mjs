@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve, sep } from 'node:path';
-import { addressInJson, twice } from './json.mjs';
-import { addressesIn, hasLink, hidden, showPath, showWords, signs } from './words.mjs';
+import { addressInJson, isWords, twice } from './json.mjs';
+import { addressesIn, hasLink, hidden, showFile, showPath, showWords, signs } from './words.mjs';
 
 const FIELDS = ['name', 'kind', 'what', 'maker', 'licence', 'ai', 'how', 'tags', 'files', 'from'];
 const OPTIONAL_FIELDS = ['as'];
@@ -58,7 +58,7 @@ function problem(where, what, fix) {
 
 function slash(folder, name) {
   const base = String(folder).replaceAll('\\', '/').replace(/\/$/, '');
-  return name ? `${base}/${showPath(name)}` : base;
+  return name ? `${base}/${showFile(name)}` : base;
 }
 
 /** A folder as it is shown. The real one is only for the disk. */
@@ -523,6 +523,19 @@ function parseEntry(jsonPath, raw, problems) {
   return data;
 }
 
+/** Whether `bytes` are the text of an entry: an object with the fields of docs/entry.md, each once, and only words in them. They may be wrong, or some missing. */
+export function isEntry(bytes) {
+  if (!isWords(bytes)) return false;
+  const text = new TextDecoder().decode(bytes), word = (v) => typeof v === 'string', plain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const only = (v, fields, fits) => plain(v) && Object.entries(v).every(([k, one]) => fields.has(k) && fits(one, k));
+  try {
+    return twice(text) === null && only(JSON.parse(text), TAKEN_FIELDS, (v, k) => {
+      if (k === 'from') return Array.isArray(v) && v.every((one) => only(one, new Set(FROM_FIELDS), word));
+      return k === 'tags' || k === 'files' ? Array.isArray(v) && v.every(word) : word(v);
+    });
+  } catch { return false; }
+}
+
 /**
  * What stands in a file besides the parts that show or play it, as the kinds of these parts: [] if every part of it was read. Any file by
  * itself, whatever else is wrong around it. Nobody reads what stands there, so nobody knows whether it holds a mail address.
@@ -725,7 +738,7 @@ async function readAll(folder, opts) {
           problems.push(
             problem(
               jsonWhere,
-              `"files" names ${showPath(name)}, which is missing`,
+              `"files" names ${showFile(name)}, which is missing`,
               'Put the file in the folder, or take it out of "files".',
             ),
           );

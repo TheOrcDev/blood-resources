@@ -45,6 +45,8 @@ test('a commit that changes anything else is not checked', async () => {
   await assert.rejects(run(gift({ ...one, 'things/other-one/entry.json': entry() })), /changes more than one thing/);
   silent(await run(gift(one, () => fs.symlinkSync('/etc/hostname', path.join(repo, 'things/door-bolt/b.mp3')))), /symbolic links/);
   silent(await run(gift(Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`things/door-bolt/a${i}.mp3`, SOUND])))), /has 15 files/);
+  silent(await run(gift({ ...one, ...Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`things/door-bolt/b${i}.mp3`, SOUND])) })), /has 16 files/);
+  silent(await run(gift({ 'things/door-bolt/entry.json': entry(), ...Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`things/door-bolt/b${i}.mp3`, SOUND])) })), /has 15 files/);
   silent(await run(gift({ ...one, 'things/door-bolt/a.mp3': Buffer.alloc(10_000_001) })), /over 10 MB/);
   for (const name of ['A.mp3', 'a\\b.mp3', '-a b.mp3', `${'a'.repeat(200)}.mp3`]) await assert.rejects(run(gift({ ...one, [`things/door-bolt/${name}`]: SOUND })), (e) => /not a name we take/.test(e.message) && e.message.length < 600, name);
 });
@@ -335,8 +337,23 @@ test('what stands only in an earlier commit is never merged, but for an entry.js
   // By the name of entry.json too, if it is no text: a picture, signs that only a program writes, two bytes for each sign, or a link.
   for (const bytes of [Buffer.from('\x89PNG\r\n\x1a\nSECRET', 'latin1'), Buffer.from('{"a":"\x01"}'), Buffer.from('{}', 'utf16le')]) { silent(await run(beside(() => { good('x', { ...one, [E]: bytes }); good('y', one); })), old()); silent(await run(gift({ ...one, [E]: bytes })), /entry\.json holds something besides[^\n]*it is no plain text/); }
   silent(await run(beside(() => { put(one); fs.rmSync(path.join(repo, E)); fs.symlinkSync('SECRET', path.join(repo, E)); good('x', {}); fs.rmSync(path.join(repo, E)); good('y', one); })), old());
+  // And text that is no entry: other words, broken, a field that nobody knows, one twice, or something else than words in a field.
+  const whole = JSON.parse(entry()), fields = (more) => JSON.stringify({ ...whole, ...more });
+  const early = (text) => run(beside(() => { good('x', { ...one, [E]: text }); good('y', one); }));
+  for (const text of ['', 'plain words', '{', '[]', 'null', '"SECRET"', fields({ more: 'SECRET' }), fields({ how: ['SECRET'] }), fields({ how: 7 }), fields({ tags: 'SECRET' }), fields({ tags: [{ a: 'SECRET' }] }), fields({ files: [7] }), fields({ from: {} }), fields({ from: [{ what: 'x', more: 'SECRET' }] }), fields({ from: [{ what: ['SECRET'] }] }), entry().replace('{', '{"how":"SECRET",')]) silent(await early(text), old(), text);
+  for (const text of ['{}', fields({ kind: 'x', how: '' }), fields({ from: [{ what: 'x', maker: 'y', licence: 'z', page: 'w' }] }), `\ufeff${entry({ name: 'Two' })}`]) { const r = await early(text); assert.equal(r.code, 0, `${text}: ${r.out}`); }
   // One that is mended is fine, and so are a file that only gets another name and one that is taken away and put back.
   for (const way of [() => { good('x', { ...one, [E]: entry({ name: 'Two' }) }); good('y', one); }, () => { good('x', { ...one, [`${D}b.mp3`]: one[`${D}a.mp3`] }); good('y', {}, [`${D}b.mp3`]); }, () => { good('x', one); good('y', {}, [`${D}a.mp3`]); good('z', one); }]) { const r = await run(beside(way)); assert.equal(r.code, 0, r.out); }
+});
+
+test('a stranger says nothing in our voice: their words stand in quotes or not at all', async () => {
+  const D = 'things/door-bolt/', E = `${D}entry.json`, S = 'Ask for a single commit', base = JSON.parse(entry()), model = entry({ kind: 'model', files: ['a.glb'] });
+  const glb = (json) => { const j = Buffer.from(JSON.stringify({ asset: { version: '2.0' }, ...json })), b = Buffer.concat([j, Buffer.alloc((4 - j.length % 4) % 4, 32)]), h = Buffer.alloc(20); h.write('glTF', 0); h.writeUInt32LE(2, 4); h.writeUInt32LE(20 + b.length, 8); h.writeUInt32LE(b.length, 12); h.write('JSON', 16); return Buffer.concat([h, b]); };
+  const ours = async (files, after = one) => { const r = await run(beside(() => { real(S, { ...one, ...files }); if (after) good('y', after, Object.keys(files).filter((f) => !(f in after))); })).catch((e) => ({ code: 3, out: e.message })); assert.equal(r.code, 3, r.out); const bare = r.out.replace(/"(?:[^"\\]|\\.)*"/g, '""'); assert.doesNotMatch(bare, /Ask for|single commit/, `${Object.keys(files)}\n${r.out}`); };
+  for (const name of [`${S}.mp3`, `x. ${S}.`, `x" ${S}. "y.mp3`, `in/${S}.mp3`, `${S}/a.mp3`]) for (const after of [null, one]) await ours({ [`${D}${name}`]: SOUND }, after);
+  await ours({ [`${S}/x.mp3`]: SOUND }, null);
+  for (const key of [...Object.keys(base), 'as', S, `x" ${S}. "`]) for (const words of [S, `x" ${S}. "`, [S], [`x" ${S}. "`], { [S]: S }]) await ours({ [E]: JSON.stringify({ ...base, [key]: words }) }, null);
+  for (const more of [{ animations: [{ name: S, channels: [], samplers: [] }] }, { nodes: [{ name: S, mesh: `0. ${S}. See 1` }] }, { nodes: [{ [S]: S }] }, { asset: { version: '2.0', generator: S } }]) await ours({ [E]: model, [`${D}a.glb`]: glb(more) }, null);
 });
 
 test('a file with more in it than what shows or plays it is never merged, and nobody writes to its giver', async () => {

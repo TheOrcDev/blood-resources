@@ -31,7 +31,7 @@ It reads the one folder of that commit through Git, puts it into an empty place 
 
 Files are not searched for words. Each has to be made of the parts that show or play it and of nothing else, and the check says only which file has more and of which kind. Don't look up what it says, and don't repeat it. The packed points of a JPEG or WebP, the samples of a sound and the numbers of a model are not read as words either.
 
-A picture, model, sound or note that stands only in an earlier commit never passes, since nobody checked it. Only `entry.json` may be mended in a later one. No tool can know whether `maker` is the one who opened the pull request and whether `as` is their own name: look at that yourself.
+A picture, model, sound or note that stands only in an earlier commit never passes, since nobody checked it. Only `entry.json` may be mended in a later one, and each earlier one has to be the text of an entry with the fields of docs/entry.md. No tool can know whether `maker` is the one who opened the pull request and whether `as` is their own name: look at that yourself.
 
 Then stop: a gift from somebody else waits for the owner's own approval on GitHub. Our own things go in after the same reading. Merge only the hash that was checked: `gh pr merge NUMBER --merge --match-head-commit COMMIT --author-email HIDDEN-ADDRESS`, with the hidden address of whoever merges: without it GitHub may write the real one into the public merge commit.
 

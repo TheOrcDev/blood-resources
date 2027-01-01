@@ -120,7 +120,13 @@ export function nameHoldsAddress(name) {
 
 /** The name of a file, a field or a tag for a line on the screen, or that it holds something like a mail address. Never an @. */
 export function showPath(name) {
-  return nameHoldsAddress(name) ? '(a name with something like a mail address in it, not shown)' : showShort(name).replaceAll('@', '\\u{40}');
+  return nameHoldsAddress(name) ? '(a name with something like a mail address in it, not shown)' : showShort(name).replaceAll('@', '\\u{40}').replaceAll('"', '\\u{22}');
+}
+
+/** The name of a file where no quotes stand around it yet: one that could be read as a sentence of ours gets them. */
+export function showFile(name) {
+  const shown = showPath(name);
+  return /^[\w./\\{}-]*$/.test(shown) || nameHoldsAddress(name) ? shown : `"${shown}"`;
 }
 
 /** The same for words out of a file. */

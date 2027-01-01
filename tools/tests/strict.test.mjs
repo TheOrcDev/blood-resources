@@ -114,6 +114,17 @@ test('names of clips are short plain words, and every name in a model is a word'
   for (const more of [{ nodes: [{ mesh: 0, translation: deep }] }, { nodes: [{ mesh: 0, children: [deep] }] }, { nodes: [{ mesh: 0, weights: [[deep]] }] }, { samplers: [{ magFilter: deep }] }, { scene: deep }, { materials: [{ doubleSided: deep, name: 'a' }] }, { accessors: [{ ...POINTS, min: deep }] }, { asset: { version: '2.0', minVersion: deep } }, { meshes: [{ primitives: [{ attributes: { POSITION: 0, SECRET: 0 } }] }] }, { extensions: deep }, deep]) r(more);
 });
 
+test('words stand in a model only where the format has words, and no message repeats what stands elsewhere', () => {
+  const S = '0. SECRET words. See 1', P = { attributes: { POSITION: 0 } }, prim = (more) => ({ meshes: [{ primitives: [{ ...P, ...more }] }] });
+  const clip = (more, target = {}) => ({ animations: [{ name: 'Walk', samplers: [{ input: 0, output: 0, ...more }], channels: [{ sampler: 0, target: { node: 0, path: 'scale', ...target } }] }] });
+  const places = [{ nodes: [{ mesh: S }] }, { nodes: [{ mesh: 0, skin: S }] }, { nodes: [{ mesh: 0, children: [S] }] }, { scene: S }, { scenes: [{ nodes: [S] }] }, prim({ attributes: { POSITION: S } }), prim({ indices: S }), prim({ material: S }), prim({ mode: S }), prim({ targets: [{ POSITION: S }] }), { bufferViews: [{ buffer: S, byteLength: 36 }] }, { bufferViews: [{ buffer: 0, byteLength: S }] }, { buffers: [{ byteLength: S }] }, { accessors: [{ ...POINTS, count: S }] }, { accessors: [{ ...POINTS, type: S }] }, { images: [{ bufferView: S }] }, { images: [{ bufferView: 0, mimeType: S }] }, { images: [{ uri: S }] },
+    { materials: [{ normalTexture: { index: S } }] }, { materials: [{ alphaMode: S }] }, { textures: [{ source: S }] }, { textures: [{ sampler: S }] }, { skins: [{ joints: [S] }] }, { skins: [{ joints: [0], skeleton: S }] }, { skins: [{ joints: [0], inverseBindMatrices: S }] }, clip({ input: S }), clip({ output: S }), clip({ interpolation: S }), clip({}, { node: S }), clip({}, { path: S }), { extensionsUsed: [S] }, { extensionsUsed: S }, { asset: { version: S } }, { asset: { version: '2.0', minVersion: S } }];
+  for (const more of places) { const r = lookGlb(glb(model(more)), 'a.glb'); assert.ok(r.problems.length, JSON.stringify(more)); assert.doesNotMatch(JSON.stringify(r), /SECRET/, JSON.stringify(more)); }
+  // The same words as the name of a field, and with a number behind them that leads nowhere.
+  for (const more of [prim({ attributes: { POSITION: 0, [S]: 999 } }), prim({ targets: [{ [S]: 999 }] }), { [S]: 999 }, { extensionsUsed: ['KHR_SECRET_words'] }, { nodes: [{ mesh: 0, extensions: { KHR_SECRET_words: {} } }] }]) { const r = lookGlb(glb(model(more)), 'a.glb'); assert.ok(r.problems.length); assert.doesNotMatch(JSON.stringify(r), /SECRET/, JSON.stringify(more)); }
+  assert.deepEqual(lookGlb(glb(model(clip({ interpolation: 'LINEAR' }))), 'a.glb').problems.filter((p) => /words/.test(p.what)), []);
+});
+
 test('without a path, everything in things/ is looked at or named', async () => {
   const { base } = thing(entry());
   fs.writeFileSync(path.join(base, 'things/README.md'), 'Things\n');
@@ -135,6 +146,7 @@ test('a field stands only once in an entry and in a model, also when it is writt
 });
 
 test('a copyright line in a model is refused, and nobody repeats it', () => {
+  says(lookGlb(glb(model({ copyright: 'words' })), 'a.glb'), /it has a copyright line/); says(lookGlb(glb(model({ nodes: [{ mesh: 0, copyright: 'words' }] })), 'a.glb'), /it has a copyright line/);
   for (const copyright of ['(c) SECRET', '', ['SECRET'], { SECRET: 1 }, 7]) { const r = lookGlb(glb(model({ asset: { version: '2.0', copyright } })), 'a.glb'); says(r, /it has a copyright line/); assert.doesNotMatch(JSON.stringify(r), /SECRET/); }
 });
 
@@ -202,5 +214,5 @@ test('of tags and parts by others only the first ones are walked', async () => {
 
 test('what a model says about its clips is put before the reader', () => {
   const clips = lookGlb(glb(model({ animations: [{ name: 'Walk', channels: [], samplers: [] }] })), 'a.glb'); well(clips);
-  assert.ok(clips.looks.some((l) => /called: Walk/.test(l.what)));
+  assert.ok(clips.looks.some((l) => /called: "Walk"$/.test(l.what)));
 });
