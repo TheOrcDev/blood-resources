@@ -20,13 +20,20 @@ for (const name of ['preview.png', 'preview.jpg']) if (fs.existsSync(path.join(p
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = (a) => a.map((x) => x / Math.hypot(...a));
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-/** Every point of the model where its scene puts it. */
+/** Every point of the model where its scene puts it. By day only what one sees: those over the ground, and those where an edge goes into it. */
 function pointsOf(file) {
   const b = fs.readFileSync(file);
   if (b.length < 28 || b.toString('latin1', 0, 4) !== 'glTF') stop('That is no .glb');
   const long = b.readUInt32LE(12), json = JSON.parse(b.toString('utf8', 20, 20 + long)), bin = b.subarray(28 + long), points = [];
   if (json.skins?.length) stop('This model has bones. Show it in a game of yours instead, docs/preview.md says how');
   const turned = ([x, y, z, w], p) => { const t = cross([x, y, z], p).map((v) => 2 * v), u = cross([x, y, z], t); return p.map((v, i) => v + w * t[i] + u[i]); };
+  const number = { 5121: (at) => bin.readUInt8(at), 5123: (at) => bin.readUInt16LE(at), 5125: (at) => bin.readUInt32LE(at) }, wide = { 5121: 1, 5123: 2, 5125: 4 };
+  /** The corners in their order: three for each triangle. */
+  const cornersOf = (prim, count) => {
+    if (prim.indices === undefined) return Array.from({ length: count }, (_, i) => i);
+    const a = json.accessors[prim.indices], from = (json.bufferViews[a.bufferView].byteOffset ?? 0) + (a.byteOffset ?? 0);
+    return Array.from({ length: a.count }, (_, i) => number[a.componentType](from + i * wide[a.componentType]));
+  };
   const walk = (index, above) => {
     const node = json.nodes[index], m = node.matrix, s = node.scale ?? [1, 1, 1], t = node.translation ?? [0, 0, 0];
     const place = (p) => above(m ? [0, 1, 2].map((i) => m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i]) : turned(node.rotation ?? [0, 0, 0, 1], p.map((v, i) => v * s[i])).map((v, i) => v + t[i]));
@@ -34,21 +41,24 @@ function pointsOf(file) {
       const a = json.accessors[prim.attributes.POSITION], view = json.bufferViews[a.bufferView];
       if (a.componentType !== 5126) stop('Its points are packed. Export it without compression');
       const from = (view.byteOffset ?? 0) + (a.byteOffset ?? 0), step = view.byteStride ?? 12;
-      for (let i = 0; i < a.count; i++) points.push(place([0, 4, 8].map((k) => bin.readFloatLE(from + i * step + k))));
+      const own = Array.from({ length: a.count }, (_, i) => place([0, 4, 8].map((k) => bin.readFloatLE(from + i * step + k))));
+      if (!own.flat().every(Number.isFinite)) stop('Some of its points are no numbers. Export it again');
+      for (const p of own) if (night || p[1] >= 0) points.push(p);
+      const corners = night || (prim.mode ?? 4) < 4 ? [] : cornersOf(prim, a.count), strip = (prim.mode ?? 4) > 4;
+      for (let i = 2; i < corners.length; i += strip ? 1 : 3) {
+        const three = [corners[i - 2], corners[i - 1], corners[i]].map((k) => own[k]);
+        three.forEach((p, k) => { const q = three[(k + 1) % 3]; if (p[1] < 0 !== q[1] < 0) { const t = p[1] / (p[1] - q[1]); points.push([p[0] + (q[0] - p[0]) * t, 0, p[2] + (q[2] - p[2]) * t]); } });
+      }
     }
     for (const child of node.children ?? []) walk(child, place);
   };
   for (const index of json.scenes[json.scene ?? 0].nodes) walk(index, (p) => p);
-  if (!points.length) stop('There is no model in this file');
-  if (!points.flat().every(Number.isFinite)) stop('Some of its points are no numbers. Export it again');
+  if (!points.length) stop(night ? 'There is no model in this file' : 'Nothing of it stands over the ground. Its foot belongs at 0');
   return points;
 }
 
 /** How large the model is drawn, how high it stands, and where the camera is, so that it takes four fifths of the picture. */
-function standing(everything) {
-  // What is under the ground isn't seen, so nobody makes room for it.
-  const points = everything.filter((p) => night || p[1] >= 0);
-  if (!points.length) stop('All of it is under the ground. Its foot belongs at 0');
+function standing(points) {
   const ends = (of) => points.reduce(([low, high], p) => [Math.min(low, of(p)), Math.max(high, of(p))], [Infinity, -Infinity]);
   const box = [0, 1, 2].map((i) => ends((p) => p[i])), size = 3 / Math.hypot(...box.map(([low, high]) => high - low)), up = night ? 0.25 - box[1][0] * size : 0;
   const all = points.map((p) => [p[0] * size, p[1] * size + up, p[2] * size]);
