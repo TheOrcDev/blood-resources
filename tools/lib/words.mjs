@@ -31,24 +31,6 @@ export function hasLink(text) {
   return LINK.test(text) || MD_LINK.test(text);
 }
 
-/** Print a stranger's words so they cannot move the cursor or change colours. */
-export function show(text) {
-  let out = '';
-  for (const ch of String(text)) {
-    const cp = ch.codePointAt(0);
-    if (cp === 0x09) {
-      out += ' ';
-      continue;
-    }
-    if (UNSEEN.test(ch)) {
-      out += '\\u{' + cp.toString(16) + '}';
-      continue;
-    }
-    out += ch;
-  }
-  return out;
-}
-
 /** The first sign in `text` that plain words don't need, or ''. Plain are letters, marks, digits, punctuation, symbols, spaces and the ends of lines, as far as one sees them. */
 export function notPlain(text) {
   // A line may end as on Windows. U+FE0F stands behind many emoji and asks for their coloured form.
@@ -111,30 +93,4 @@ export function nameHoldsAddress(name) {
   // No honest path is that long. In doubt it holds one.
   if (all.length > 4096) return plainAt(all).includes('@');
   return all.split('/').some((part) => addressesIn(part).length > 0);
-}
-
-/**
- * The way to a file for a line on the screen, between quotes that stand around it: letters, digits, point, dash, underscore and slash, and
- * an underscore for any other sign, at most 120 of them. So nobody says more with it than a name can. An address isn't shown at all.
- */
-export function showPath(name) {
-  if (nameHoldsAddress(name)) return '(a name with something like a mail address in it, not shown)';
-  const all = String(name).slice(0, 400).replace(/[^\w./-]+/g, '_');
-  return all.length > 120 || String(name).length > 400 ? `${all.slice(0, 120)}...` : all;
-}
-
-/** The number of a sign, for a mistake that names it. */
-export const codeOf = (sign) => `U+${sign.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
-
-/** The same for words out of a file. */
-export function showWords(text) {
-  return addressesIn(String(text)).length ? '(words with something like a mail address in them, not shown)' : showShort(text).replaceAll('@', '\\u{40}');
-}
-
-/** The same as `show` for a line on the screen: at most `most` signs of it. */
-export function showShort(text, most = 300) {
-  const all = String(text);
-  // Two units make at most one sign, so nobody walks through a word of a million signs.
-  const some = [...all.slice(0, most * 2)];
-  return show(some.slice(0, most).join('')) + (some.length > most || all.length > most * 2 ? ' ...' : '');
 }

@@ -3,6 +3,8 @@
 
 import { inflateSync } from 'node:zlib';
 
+import { say } from './say.mjs';
+
 const PNG_SIG = [137, 80, 78, 71, 13, 10, 26, 10];
 const PNG_OK = new Set([
   'IHDR',
@@ -20,9 +22,9 @@ const PNG_LONG = { gAMA: 4, cHRM: 32, sRGB: 1, pHYs: 9, IEND: 0 };
 const PNG_MOST = { PLTE: 768, tRNS: 256 };
 // Parts that programs write and we don't take. Any other name is a stranger's word, so nobody repeats it.
 const KNOWN = new Set(['bKGD', 'hIST', 'oFFs', 'pCAL', 'sBIT', 'sCAL', 'sPLT', 'sTER', 'vpAg', 'caNv', 'orNT', 'dSIG']);
-const known = (type) => (KNOWN.has(type) ? `a ${type} part` : 'a part that nobody here knows');
-const AGAIN = 'This file carries text besides the picture. Save it again without metadata, or run the check with --clean.';
-const PROFILE = ['it has a colour profile', 'Save it again in sRGB without a profile, or run the check with --clean.'];
+const known = (type) => (KNOWN.has(type) ? say(500, type) : say(501));
+const AGAIN = say(502);
+const PROFILE = [say(503), say(504)];
 const MOST_SCANS = 100;
 const MOST_RAW = 4096 * 4096 * 8 + 4096;
 const PNG_MOVE = new Set(['acTL', 'fcTL', 'fdAT']);
@@ -54,8 +56,8 @@ export function look(bytes, name, opts = {}) {
   if (!kind) {
     problems.push(
       issue(
-        'this is not a PNG, JPEG or WebP',
-        'Save it as PNG or JPEG, or as WebP for a preview',
+        say(505),
+        say(506),
       ),
     );
     return { facts, looks, problems };
@@ -77,15 +79,15 @@ export function look(bytes, name, opts = {}) {
     if (named && named !== kind) {
       problems.push(
         tooMuch(
-          `its name says something else, but the file is a ${kindLabel(kind)}`,
-          `Name it .${extFor(kind)}, or save it as what its name says`,
+          say(507, kindLabel(kind)),
+          say(508, extFor(kind)),
         ),
       );
     } else if (!named) {
       problems.push(
         tooMuch(
-          `its name says something else, but the file is a ${kindLabel(kind)}`,
-          `Give it a .${extFor(kind)} ending`,
+          say(507, kindLabel(kind)),
+          say(509, extFor(kind)),
         ),
       );
     }
@@ -94,10 +96,8 @@ export function look(bytes, name, opts = {}) {
   if (kind === 'webp' && role !== 'preview') {
     problems.push(
       tooMuch(
-        'WebP is only for a preview',
-        role === 'inside'
-          ? 'Use PNG or JPEG for a picture in a model'
-          : 'Save it as PNG or JPEG',
+        say(510),
+        role === 'inside' ? say(511) : say(512),
       ),
     );
   }
@@ -122,7 +122,7 @@ export function clean(bytes) {
   return {
     bytes,
     removed: [],
-    left: ['the whole file, because it is not a PNG, JPEG or WebP'],
+    left: [say(513)],
   };
 }
 
@@ -167,7 +167,7 @@ function typeFromName(name) {
 function baseName(name) {
   const s = String(name ?? '');
   const i = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
-  return i >= 0 ? s.slice(i + 1) : s || '(no name)';
+  return i >= 0 ? s.slice(i + 1) : s || say(514);
 }
 
 function extFor(kind) {
@@ -188,24 +188,24 @@ function limitProblems(size, wide, high, role) {
     if (wide * 3 !== high * 4) {
       out.push(
         tooMuch(
-          `this preview is ${wide} by ${high}, and a preview has to be four wide to three high`,
-          'Make it 4:3, 640 to 1280 wide',
+          say(515, wide, high),
+          say(516),
         ),
       );
     }
     if (wide < PREVIEW_MIN_W || wide > PREVIEW_MAX_W) {
       out.push(
         tooMuch(
-          `this preview is ${wide} wide, and a preview has to be 640 to 1280 wide`,
-          'Make it 640 to 1280 wide',
+          say(517, wide),
+          say(518),
         ),
       );
     }
     if (size > BYTES_PREVIEW) {
       out.push(
         tooMuch(
-          `it is ${sizeWords(size)}, and 300 KB is the limit`,
-          'Make the preview smaller',
+          say(519, sizeWords(size)),
+          say(520),
         ),
       );
     }
@@ -216,18 +216,16 @@ function limitProblems(size, wide, high, role) {
   if (wide > side || high > side) {
     out.push(
       tooMuch(
-        `it is ${wide} by ${high}, and ${side} a side is the limit${
-          role === 'inside' ? ' for a picture in a model' : ''
-        }`,
-        `Make the picture ${side} a side or smaller`,
+        say(522, wide, high, side, role === 'inside' ? say(521) : ''),
+        say(523, side),
       ),
     );
   }
   if (role !== 'inside' && size > BYTES_THING) {
     out.push(
       tooMuch(
-        `it is ${sizeWords(size)}, and 4 MB is the limit`,
-        'Make its pictures smaller',
+        say(524, sizeWords(size)),
+        say(525),
       ),
     );
   }
@@ -293,7 +291,7 @@ function unique(list) {
 }
 
 const PNG_OK_WORDS =
-  'IHDR, PLTE, tRNS, gAMA, cHRM, sRGB, pHYs, IDAT and IEND';
+  say(526);
 
 function readPng(bytes) {
   const problems = [];
@@ -314,7 +312,7 @@ function readPng(bytes) {
     if (sawIEND) {
       problems.push(
         issue(
-          'there are bytes after the end of the picture',
+          say(527),
           AGAIN,
         ),
       );
@@ -337,14 +335,14 @@ function readPng(bytes) {
 
     if (!sawIHDR && type !== 'IHDR') {
       problems.push(
-        issue('the PNG does not begin with IHDR', 'Save the picture again'),
+        issue(say(528), say(529)),
       );
     }
 
     if (Object.hasOwn(PNG_LONG, type)) {
       if (length !== PNG_LONG[type] || once.has(type)) {
         problems.push(
-          issue(`its ${type} part is there twice or has the wrong length`, 'Save the picture again'),
+          issue(say(530, type), say(529)),
         );
       }
       once.add(type);
@@ -353,7 +351,7 @@ function readPng(bytes) {
     if (Object.hasOwn(PNG_MOST, type)) {
       if (length > PNG_MOST[type] || once.has(type) || (type === 'PLTE' && length % 3)) {
         problems.push(
-          issue(`its ${type} part is there twice or has the wrong length`, 'Save the picture again'),
+          issue(say(530, type), say(529)),
         );
       }
       once.add(type);
@@ -362,11 +360,11 @@ function readPng(bytes) {
     if (type === 'IHDR') {
       if (sawIHDR) {
         problems.push(
-          issue('the PNG has more than one IHDR header', 'Save the picture again'),
+          issue(say(531), say(529)),
         );
       } else if (length !== 13 || data.length < 13) {
         problems.push(
-          issue('the PNG header is not 13 bytes', 'Save the picture again'),
+          issue(say(532), say(529)),
         );
       } else {
         wide = u32be(data, 0);
@@ -374,7 +372,7 @@ function readPng(bytes) {
         colorType = data[9];
         if (wide === 0 || high === 0) {
           problems.push(
-            issue('the PNG has no size', 'Save a picture with a width and height'),
+            issue(say(533), say(534)),
           );
         }
         if (colorType === 4 || colorType === 6) clear = true;
@@ -396,19 +394,19 @@ function readPng(bytes) {
   }
 
   if (!sawIHDR) {
-    problems.push(issue('it has no PNG header', 'Save it as a real PNG'));
+    problems.push(issue(say(535), say(536)));
   }
   if (!sawIDAT) {
-    problems.push(issue('it has no picture data', 'Save it as a real PNG'));
+    problems.push(issue(say(537), say(536)));
   }
   if (!sawIEND) {
     problems.push(
-      issue('it has no end', 'The file is cut off or not a real PNG'),
+      issue(say(538), say(539)),
     );
   }
   if (moving) {
     problems.push(
-      issue('this picture moves', 'Save a still picture'),
+      issue(say(540), say(541)),
     );
   }
   for (const type of unique(extra)) {
@@ -416,7 +414,7 @@ function readPng(bytes) {
   }
 
   if (!problems.length && !pngIsPicture(chunks, wide, high)) {
-    problems.push(issue('its points are not as many as its size says, or something else is packed with them', 'Save the picture again'));
+    problems.push(issue(say(542), say(529)));
   }
 
   return { wide, high, clear, problems, chunks, sawIEND, rest: i };
@@ -443,16 +441,16 @@ function pngIsPicture(chunks, wide, high) {
 
 function pngExtraProblem(type) {
   if (type === 'iCCP') return issue(...PROFILE);
-  if (type === 'eXIf') return issue('it has camera data', AGAIN);
-  if (PNG_WORDS.has(type)) return issue('it has a comment', AGAIN);
-  if (type === 'tIME') return issue('it has a time stamp', AGAIN);
-  return issue(`it has ${known(type)}, and only ${PNG_OK_WORDS} may be in a PNG`, AGAIN);
+  if (type === 'eXIf') return issue(say(543), AGAIN);
+  if (PNG_WORDS.has(type)) return issue(say(544), AGAIN);
+  if (type === 'tIME') return issue(say(545), AGAIN);
+  return issue(say(546, known(type), PNG_OK_WORDS), AGAIN);
 }
 
 function cutOff(kind) {
   return issue(
-    `a ${kind} part says it is longer than the file`,
-    'The file is cut off or not a real picture',
+    say(547, kind),
+    say(548),
   );
 }
 
@@ -464,7 +462,7 @@ function cleanPng(bytes) {
   for (const ch of parsed.chunks) {
     if (PNG_MOVE.has(ch.type)) {
       left.push(
-        'the moving parts, because taking them out would change what one sees',
+        say(549),
       );
       keep.push(ch);
       continue;
@@ -476,13 +474,13 @@ function cleanPng(bytes) {
     removed.push(pngRemovedWord(ch.type));
   }
   if (parsed.sawIEND && parsed.rest < bytes.length) {
-    removed.push('bytes after the end');
+    removed.push(say(550));
   }
   if (parsed.chunks.length === 0) {
     return {
       bytes,
       removed: [],
-      left: ['the whole file, because it could not be read as a PNG'],
+      left: [say(551)],
     };
   }
   if (removed.length === 0 && left.length === 0 && keep.length === parsed.chunks.length) {
@@ -494,10 +492,10 @@ function cleanPng(bytes) {
 }
 
 function pngRemovedWord(type) {
-  if (type === 'eXIf') return 'camera data';
-  if (PNG_WORDS.has(type)) return 'a comment';
-  if (type === 'tIME') return 'a time stamp';
-  if (type === 'iCCP') return 'a colour profile';
+  if (type === 'eXIf') return say(552);
+  if (PNG_WORDS.has(type)) return say(553);
+  if (type === 'tIME') return say(554);
+  if (type === 'iCCP') return say(555);
   return known(type);
 }
 
@@ -537,7 +535,7 @@ function readJpeg(bytes) {
     problems.push(
       issue(
         walk.bad,
-        'Save it as a real JPEG',
+        say(556),
       ),
     );
   }
@@ -545,12 +543,12 @@ function readJpeg(bytes) {
 
   for (const part of walk.parts) {
     const m = part.marker;
-    if (JPEG_NEED.has(m) && !jpegFits(m, part.payload)) extra.push('a table or a header with more in it than it needs');
+    if (JPEG_NEED.has(m) && !jpegFits(m, part.payload)) extra.push(say(557));
     if (m === 0xc0 || m === 0xc1 || m === 0xc2) {
       sofCount += 1;
       if (sofCount > 1) {
         problems.push(
-          issue('the JPEG has more than one frame header', 'Save the picture again'),
+          issue(say(558), say(529)),
         );
       } else if (part.payload && part.payload.length >= 5) {
         high = u16be(part.payload, 1);
@@ -562,18 +560,18 @@ function readJpeg(bytes) {
     if (m === 0xe0) {
       app0Count += 1;
       if (app0Count > 1) {
-        extra.push('more than one APP0 part');
+        extra.push(say(559));
       } else if (!isValidJfifApp0(part.payload)) {
-        extra.push('an APP0 part that is not a plain JFIF header');
+        extra.push(say(560));
       }
       continue;
     }
     if (m === 0xee) {
       app14Count += 1;
       if (app14Count > 1) {
-        extra.push('more than one APP14 part');
+        extra.push(say(561));
       } else if (!isValidAdobeApp14(part.payload)) {
-        extra.push('an APP14 part that is not a plain Adobe header');
+        extra.push(say(562));
       }
       continue;
     }
@@ -605,23 +603,23 @@ function readJpeg(bytes) {
   const scans = walk.parts.filter((part) => part.marker === 0xda).length;
   if (scans > MOST_SCANS) {
     problems.push(
-      issue(`it is painted in ${scans} rounds, and ${MOST_SCANS} is the limit`, 'Save the picture again'),
+      issue(say(563, scans, MOST_SCANS), say(529)),
     );
   }
   if ((wide === 0 || high === 0) && !walk.cut && !walk.bad) {
     problems.push(
-      issue('it has no size', 'Save it as a real JPEG'),
+      issue(say(564), say(556)),
     );
   }
   if (walk.missingEnd) {
     problems.push(
-      issue('it has no end', 'The file is cut off or not a real JPEG'),
+      issue(say(538), say(565)),
     );
   }
   if (walk.trailing) {
     problems.push(
       issue(
-        'there are bytes after the end of the picture',
+        say(527),
         AGAIN,
       ),
     );
@@ -629,30 +627,30 @@ function readJpeg(bytes) {
   if (camera && place) {
     problems.push(
       issue(
-        'it has camera data and a place where it was taken',
+        say(566),
         AGAIN,
       ),
     );
   } else if (camera) {
     problems.push(
-      issue('it has camera data', AGAIN),
+      issue(say(543), AGAIN),
     );
   }
   if (words) {
     problems.push(
-      issue('it has extra words', AGAIN),
+      issue(say(567), AGAIN),
     );
   }
   if (comment) {
     problems.push(
-      issue('it has a comment', AGAIN),
+      issue(say(544), AGAIN),
     );
   }
   if (profile) problems.push(issue(...PROFILE));
   for (const name of unique(extra)) {
     problems.push(
       issue(
-        `it has ${name}, and only APP0, APP14, and what the picture itself needs may be in a JPEG`,
+        say(568, name),
         AGAIN,
       ),
     );
@@ -662,12 +660,12 @@ function readJpeg(bytes) {
 }
 
 function jpegMarkerName(marker, payload) {
-  if (marker === 0xed) return 'a Photoshop part';
+  if (marker === 0xed) return say(569);
   if (marker === 0xe2 && payload && startsWith(payload, 'MPF\0')) {
-    return 'extra pictures';
+    return say(570);
   }
   if (marker >= 0xe0 && marker <= 0xef) {
-    return `an APP${marker - 0xe0} part`;
+    return say(571, marker - 0xe0);
   }
   return `a ${marker.toString(16).toUpperCase()} marker`;
 }
@@ -712,7 +710,7 @@ function isIccApp2(payload) {
 function walkJpeg(bytes) {
   const parts = [];
   if (bytes.length < 2 || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
-    return { parts, bad: 'this is not a JPEG' };
+    return { parts, bad: say(572) };
   }
   parts.push({ marker: 0xd8, start: 0, end: 2 });
   let i = 2;
@@ -721,7 +719,7 @@ function walkJpeg(bytes) {
   let cut = false;
   while (i < bytes.length) {
     if (bytes[i] !== 0xff) {
-      return { parts, bad: 'the JPEG is broken between markers', cut: true };
+      return { parts, bad: say(573), cut: true };
     }
     const start = i;
     while (i < bytes.length && bytes[i] === 0xff) i++;
@@ -731,7 +729,7 @@ function walkJpeg(bytes) {
     }
     const marker = bytes[i++];
     if (marker === 0x00) {
-      return { parts, bad: 'the JPEG is broken between markers', cut: true };
+      return { parts, bad: say(573), cut: true };
     }
     if (marker === 0xd9) {
       parts.push({ marker, start, end: i });
@@ -740,7 +738,7 @@ function walkJpeg(bytes) {
       break;
     }
     if (marker === 0xd8) {
-      return { parts, bad: 'the JPEG has a second start marker' };
+      return { parts, bad: say(574) };
     }
     if (marker >= 0xd0 && marker <= 0xd7) {
       parts.push({ marker, start, end: i });
@@ -822,12 +820,12 @@ function jpegKeepPart(part, state) {
 
 function jpegRemovedWord(part) {
   const m = part.marker;
-  if (m === 0xfe) return 'a comment';
+  if (m === 0xfe) return say(553);
   if (m === 0xe1 && part.payload && startsWith(part.payload, 'Exif\0\0')) {
-    return 'camera data';
+    return say(552);
   }
-  if (m === 0xe1) return 'extra words';
-  if (m === 0xe2 && isIccApp2(part.payload)) return 'a colour profile';
+  if (m === 0xe1) return say(575);
+  if (m === 0xe2 && isIccApp2(part.payload)) return say(555);
   return jpegMarkerName(m, part.payload);
 }
 
@@ -837,7 +835,7 @@ function cleanJpeg(bytes) {
     return {
       bytes,
       removed: [],
-      left: ['the whole file, because it could not be read as a JPEG'],
+      left: [say(576)],
     };
   }
   const removed = [];
@@ -853,13 +851,13 @@ function cleanJpeg(bytes) {
     if (act === 'leave') {
       pieces.push(bytes.subarray(part.start, part.end));
       left.push(
-        'camera data, because it says which way up the picture is',
+        say(577),
       );
       continue;
     }
     removed.push(jpegRemovedWord(part));
   }
-  if (walk.trailing) removed.push('bytes after the end');
+  if (walk.trailing) removed.push(say(550));
   if (removed.length === 0 && left.length === 0 && !walk.trailing) {
     return { bytes, removed: [], left: [] };
   }
@@ -905,7 +903,7 @@ function tiffMeta(data) {
   return out;
 }
 
-const WEBP_OK_WORDS = 'VP8, VP8L, VP8X and ALPH';
+const WEBP_OK_WORDS = say(578);
 
 function readWebp(bytes) {
   const problems = [];
@@ -954,7 +952,7 @@ function readWebp(bytes) {
     } else if (type === 'VP8X') {
       if (sawVp8x) {
         problems.push(
-          issue('the WebP has more than one VP8X header', 'Save the picture again'),
+          issue(say(579), say(529)),
         );
       } else {
         sawVp8x = true;
@@ -995,14 +993,14 @@ function readWebp(bytes) {
   if (limit < bytes.length && riffEnd < bytes.length) {
     problems.push(
       issue(
-        'there are bytes after the end of the picture',
+        say(527),
         AGAIN,
       ),
     );
   } else if (i < limit && chunks.length) {
     problems.push(
       issue(
-        'there are bytes after the end of the picture',
+        say(527),
         AGAIN,
       ),
     );
@@ -1011,14 +1009,14 @@ function readWebp(bytes) {
   // The size is the one of the picture itself. What the header says has to be the same.
   if (frames > 1) {
     problems.push(
-      issue('the WebP has more than one picture in it', 'Save one still picture'),
+      issue(say(580), say(581)),
     );
   }
   if (sawVp8x && frames && (wide !== frameWide || high !== frameHigh)) {
     problems.push(
       issue(
-        `the WebP says it is ${wide} by ${high}, but its picture is ${frameWide} by ${frameHigh}`,
-        'Save the picture again',
+        say(582, wide, high, frameWide, frameHigh),
+        say(529),
       ),
     );
   }
@@ -1028,33 +1026,33 @@ function readWebp(bytes) {
   }
   if (!wide || !high) {
     problems.push(
-      issue('it has no size', 'Save it as a real WebP'),
+      issue(say(564), say(583)),
     );
   }
   if (moving) {
-    problems.push(issue('this picture moves', 'Save a still picture'));
+    problems.push(issue(say(540), say(541)));
   }
   if (camera && place) {
     problems.push(
       issue(
-        'it has camera data and a place where it was taken',
+        say(566),
         AGAIN,
       ),
     );
   } else if (camera) {
     problems.push(
-      issue('it has camera data', AGAIN),
+      issue(say(543), AGAIN),
     );
   }
   if (words) {
     problems.push(
-      issue('it has extra words', AGAIN),
+      issue(say(567), AGAIN),
     );
   }
   for (const type of unique(extra)) {
     problems.push(
       issue(
-        `it has ${type ? `a second ${type} part or one of the wrong length` : known('')}, and only ${WEBP_OK_WORDS} may be in a WebP`,
+        say(585, type ? say(584, type) : known(''), WEBP_OK_WORDS),
         AGAIN,
       ),
     );
@@ -1091,9 +1089,9 @@ function exifTiff(data) {
 }
 
 function webpRemovedWord(type) {
-  if (type === 'EXIF') return 'camera data';
-  if (type === 'XMP ') return 'extra words';
-  if (type === 'ICCP') return 'a colour profile';
+  if (type === 'EXIF') return say(552);
+  if (type === 'XMP ') return say(575);
+  if (type === 'ICCP') return say(555);
   return known(type);
 }
 
@@ -1103,7 +1101,7 @@ function cleanWebp(bytes) {
     return {
       bytes,
       removed: [],
-      left: ['the whole file, because it could not be read as a WebP'],
+      left: [say(586)],
     };
   }
   const removed = [];
@@ -1112,7 +1110,7 @@ function cleanWebp(bytes) {
   for (const ch of parsed.chunks) {
     if (WEBP_MOVE.has(ch.type)) {
       left.push(
-        'the moving parts, because taking them out would change what one sees',
+        say(549),
       );
       keep.push(ch);
       continue;
@@ -1122,15 +1120,15 @@ function cleanWebp(bytes) {
       if (!meta.readable || (meta.orientation >= 2 && meta.orientation <= 8)) {
         keep.push({ ...ch, leave: true });
         left.push(
-          'camera data, because it says which way up the picture is',
+          say(577),
         );
         continue;
       }
-      removed.push('camera data');
+      removed.push(say(552));
       continue;
     }
     if (ch.type === 'XMP ') {
-      removed.push('extra words');
+      removed.push(say(575));
       continue;
     }
     if (WEBP_OK.has(ch.type)) {
@@ -1144,7 +1142,7 @@ function cleanWebp(bytes) {
   const dropXmp = removed.includes('extra words');
   const dropIcc = removed.includes('a colour profile');
   const trailing = parsed.riffEnd < bytes.length;
-  if (trailing) removed.push('bytes after the end');
+  if (trailing) removed.push(say(550));
 
   const unchanged =
     removed.length === 0 &&

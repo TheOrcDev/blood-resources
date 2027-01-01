@@ -4,11 +4,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { checkGift, messageOf, wordsOf } from '../check-gift.mjs';
+import { checkGift, linesOf, messageOf } from '../check-gift.mjs';
 import { addressInCommit, headOf } from '../lib/commit.mjs';
 import * as realGlb from '../lib/glb.mjs';
 import { addressesIn } from '../lib/words.mjs';
 import { asHead, at, beside, entry, git, gift, GITHUB, HIDDEN, made, one, ours, PGP, put, REAL, repo, run, SIGNATURES, SOUND, step } from './gift-repo.mjs';
+
+const wordsOf = (...all) => linesOf(...all).map((line) => `${line}\n`).join('');
 
 test('a gift is read out of its commit, and nothing of it lands in our folder', async () => {
   const r = await run(gift(one));

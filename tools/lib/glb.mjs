@@ -3,6 +3,7 @@
 
 import { existsSync } from 'node:fs';
 import { twice } from './json.mjs';
+import { say } from './say.mjs';
 
 const JSON_TYPE = 0x4e4f534a;
 const BIN_TYPE = 0x004e4942;
@@ -17,7 +18,7 @@ const CLIP = /^[A-Za-z0-9 _.|-]{1,64}$/;
 // The name of a part is a few plain signs, and so is that of the program which wrote the file. Nobody has to read them, so nobody can write to us in them.
 const NAME = /^[A-Za-z0-9 _.|-]*$/;
 const TOOL = /^[A-Za-z0-9 _.|/-]*$/;
-const AGAIN = 'This file carries text besides the model. Export it again without metadata, or run the check with --clean.';
+const AGAIN = say(300);
 const MAX_NODES = 10_000;
 const MAX_ITEMS = 10_000;
 const MAX_IMAGES = 64;
@@ -127,13 +128,13 @@ function listOfPlain(json, key) {
 function parseGlb(bytes) {
   const b = Buffer.from(bytes);
   const problems = [];
-  if (b.length < 12) return { problems: [problem('it is too short to be a .glb', 'Export the model as glTF binary (.glb).')] };
-  if (b.toString('latin1', 0, 4) !== 'glTF') return { problems: [problem('it is no .glb file', 'Export the model as glTF binary (.glb).')] };
+  if (b.length < 12) return { problems: [problem(say(301), say(302))] };
+  if (b.toString('latin1', 0, 4) !== 'glTF') return { problems: [problem(say(303), say(302))] };
   const version = b.readUInt32LE(4);
-  if (version !== 2) return { problems: [problem(`it is glTF ${version} inside, and only 2 is taken`, 'Export it as glTF 2.0.')] };
+  if (version !== 2) return { problems: [problem(say(304, version), say(305))] };
   const length = b.readUInt32LE(8);
-  if (length > b.length) problems.push(problem(`its length says ${length} bytes, and only ${b.length} are there`, 'Export the file again. If it stays so, the program that writes it is at fault.'));
-  if (b.length > length) problems.push(problem(`there are ${b.length - length} bytes after the end`, AGAIN));
+  if (length > b.length) problems.push(problem(say(306, length, b.length), say(307)));
+  if (b.length > length) problems.push(problem(say(308, b.length - length), AGAIN));
   const limit = Math.min(length, b.length);
   let jsonChunk = null;
   let binChunk = null;
@@ -143,36 +144,36 @@ function parseGlb(bytes) {
   while (at + 8 <= limit) {
     chunkCount += 1;
     if (chunkCount > 16) {
-      problems.push(problem('it has too many parts', 'Export a plain .glb: only the description and one binary part.'));
+      problems.push(problem(say(309), say(310)));
       return { problems };
     }
     const long = b.readUInt32LE(at);
     const kind = b.readUInt32LE(at + 4);
     if (long > limit - (at + 8)) {
-      problems.push(problem(`a part is ${long} bytes, which does not fit`, 'Export the file again. If it stays so, the program that writes it is at fault.'));
+      problems.push(problem(say(311, long), say(307)));
       return { problems };
     }
     const body = b.subarray(at + 8, at + 8 + long);
     if (kind === JSON_TYPE) {
-      if (jsonChunk) problems.push(problem('there is more than one description in it', 'Export one .glb with a single JSON part.'));
+      if (jsonChunk) problems.push(problem(say(312), say(313)));
       else jsonChunk = body;
-      if (chunkCount > 1) problems.push(problem('its description is not its first part', 'Export the model as glTF binary (.glb) 2.0.'));
+      if (chunkCount > 1) problems.push(problem(say(314), say(315)));
     } else if (kind === BIN_TYPE) {
       bins += 1;
-      if (bins > 1) problems.push(problem('there is more than one binary part', 'Export one .glb with a single BIN part.'));
+      if (bins > 1) problems.push(problem(say(316), say(317)));
       else binChunk = body;
     } else {
-      problems.push(problem('it has a part that is not JSON or BIN', AGAIN));
+      problems.push(problem(say(318), AGAIN));
     }
     at += 8 + long;
   }
-  if (at < limit) problems.push(problem(`there are ${limit - at} bytes that nothing in the file uses`, 'Export again so that every byte belongs to the description or the binary part.'));
+  if (at < limit) problems.push(problem(say(319, limit - at), say(320)));
   if (!jsonChunk) {
-    problems.push(problem('it has no description in it', 'Export the model as glTF binary (.glb).'));
+    problems.push(problem(say(321), say(302)));
     return { problems };
   }
   if (jsonChunk.length > MAX_JSON) {
-    problems.push(problem(`its description is ${(jsonChunk.length / 1e6).toFixed(1)} MB, and 1 MB is the limit`, 'Take unused names, extras and comments out of the export.'));
+    problems.push(problem(say(322, (jsonChunk.length / 1e6).toFixed(1)), say(323)));
     return { problems };
   }
   let json;
@@ -180,11 +181,11 @@ function parseGlb(bytes) {
   try {
     json = JSON.parse(text);
   } catch {
-    problems.push(problem("its description can't be read", 'Export the model as glTF binary (.glb) 2.0.'));
+    problems.push(problem(say(324), say(315)));
     return { problems };
   }
   if (!isPlain(json)) {
-    problems.push(problem('its description is not an object', 'Export the model as glTF binary (.glb) 2.0.'));
+    problems.push(problem(say(325), say(315)));
     return { problems };
   }
   return { json, text, bin: binChunk ?? Buffer.alloc(0), jsonChunk, binChunk, problems };
@@ -211,11 +212,11 @@ function walkStrings(value, path, depth, ctx) {
       ctx.longField = true;
       return;
     }
-    if (field(k) === 'unknown') ctx.unknown.push(path || 'the file');
+    if (field(k) === 'unknown') ctx.unknown.push(path || say(326));
   }
-  if (Object.hasOwn(value, 'name') && typeof value.name !== 'string') ctx.badNames.push(path || 'the file');
+  if (Object.hasOwn(value, 'name') && typeof value.name !== 'string') ctx.badNames.push(path || say(326));
   if (Object.hasOwn(value, 'copyright')) ctx.copyright = true;
-  if (Object.hasOwn(value, 'extras')) ctx.extras.push(path || 'the file');
+  if (Object.hasOwn(value, 'extras')) ctx.extras.push(path || say(326));
   if (Object.hasOwn(value, 'uri')) ctx.uris.push(path ? `${path}.uri` : 'uri');
   if (Object.hasOwn(value, 'extensions') && isPlain(value.extensions)) {
     for (const name of Object.keys(value.extensions)) ctx.extensionUses.push([path ? `${path}.extensions` : 'extensions', name]);
@@ -227,12 +228,12 @@ function unknownKeys(obj, allowed, where, problems) {
   if (!isPlain(obj)) return;
   for (const k of Object.keys(obj)) {
     if (k === 'extras' || k === 'copyright') continue;
-    if (field(k) !== 'unknown' && !allowed.includes(k)) problems.push(problem(`${where} has "${k}", which does not belong`, 'Export only the usual glTF 2.0 parts.'));
+    if (field(k) !== 'unknown' && !allowed.includes(k)) problems.push(problem(say(327, where, k), say(328)));
   }
 }
 
 function refuseExtension(where, name, problems) {
-  if (!ALLOWED_EXTENSIONS.has(name)) problems.push(problem(`${where} uses ${field(name) === 'unknown' ? 'an extension that nobody here knows' : name}, which is not taken`, 'Export with only KHR_materials_specular, KHR_texture_transform or KHR_mesh_quantization.'));
+  if (!ALLOWED_EXTENSIONS.has(name)) problems.push(problem(say(330, where, field(name) === 'unknown' ? say(329) : name), say(331)));
 }
 
 function checkCounts(json, problems) {
@@ -252,7 +253,7 @@ function checkCounts(json, problems) {
   let over = false;
   for (const [key, max] of limits) {
     if (Array.isArray(json[key]) && json[key].length > max) {
-      problems.push(problem(`it has ${json[key].length} ${key}, and ${max} is the limit`, 'Make the file simpler.'));
+      problems.push(problem(say(332, json[key].length, key, max), say(333)));
       over = true;
     }
   }
@@ -260,48 +261,48 @@ function checkCounts(json, problems) {
 }
 
 function checkSchema(json, problems) {
-  unknownKeys(json, KEYS.root, 'the file', problems);
-  if (json.asset === undefined) problems.push(problem('it has no asset field', 'Export it as glTF 2.0.'));
+  unknownKeys(json, KEYS.root, say(326), problems);
+  if (json.asset === undefined) problems.push(problem(say(334), say(305)));
   else {
     unknownKeys(json.asset, KEYS.asset, 'asset', problems);
-    if (json.asset.version !== '2.0') problems.push(problem('it is not glTF 2.0 inside, and only that is taken', 'Export it as glTF 2.0.'));
+    if (json.asset.version !== '2.0') problems.push(problem(say(335), say(305)));
   }
-  if (json.cameras !== undefined) problems.push(problem('there is a camera in it', 'Leave cameras out of the export. The game has its own.'));
+  if (json.cameras !== undefined) problems.push(problem(say(336), say(337)));
   for (const key of ['accessors', 'animations', 'buffers', 'bufferViews', 'images', 'materials', 'meshes', 'nodes', 'scenes', 'skins', 'textures', 'samplers']) {
-    if (!listOfPlain(json, key)) problems.push(problem(`its ${key} are no list of things`, 'Export the file again from a glTF 2.0 tool.'));
+    if (!listOfPlain(json, key)) problems.push(problem(say(338, key), say(339)));
   }
   for (const key of ['extensionsUsed', 'extensionsRequired']) {
     if (json[key] === undefined) continue;
-    if (!Array.isArray(json[key])) problems.push(problem(`its ${key} are no list`, 'Export the file again from a glTF 2.0 tool.'));
+    if (!Array.isArray(json[key])) problems.push(problem(say(340, key), say(339)));
     else for (const name of json[key]) refuseExtension(key, name, problems);
   }
-  if ((json.buffers?.length ?? 0) > 1) problems.push(problem(`there are ${json.buffers.length} binary parts in the description`, 'Export one .glb with everything inside one buffer.'));
+  if ((json.buffers?.length ?? 0) > 1) problems.push(problem(say(341, json.buffers.length), say(342)));
 
   for (const [i, scene] of (json.scenes ?? []).entries()) unknownKeys(scene, KEYS.scene, `scenes[${i}]`, problems);
   for (const [i, node] of (json.nodes ?? []).entries()) {
     unknownKeys(node, KEYS.node, `nodes[${i}]`, problems);
-    if (Object.hasOwn(node, 'camera')) problems.push(problem(`nodes[${i}] has a camera`, 'Leave cameras out of the export. The game has its own.'));
+    if (Object.hasOwn(node, 'camera')) problems.push(problem(say(343, i), say(337)));
   }
   for (const [i, mesh] of (json.meshes ?? []).entries()) {
     unknownKeys(mesh, KEYS.mesh, `meshes[${i}]`, problems);
     if (!Array.isArray(mesh.primitives)) {
-      problems.push(problem(`meshes[${i}] has no primitives`, 'Export the mesh itself as triangles.'));
+      problems.push(problem(say(344, i), say(345)));
       continue;
     }
     for (const [j, prim] of mesh.primitives.entries()) {
       unknownKeys(prim, KEYS.primitive, `meshes[${i}].primitives[${j}]`, problems);
       if (!isPlain(prim.attributes)) {
-        problems.push(problem(`meshes[${i}].primitives[${j}] has no attributes`, 'Export the mesh with POSITION data.'));
+        problems.push(problem(say(346, i, j), say(347)));
         continue;
       }
       for (const name of Object.keys(prim.attributes)) {
-        if (!ATTR.test(name)) problems.push(problem(`meshes[${i}].primitives[${j}].attributes has ${field(name) === 'unknown' ? 'a field that nobody here knows' : `"${name}"`}, which does not belong`, 'Export only the usual vertex attributes.'));
+        if (!ATTR.test(name)) problems.push(problem(say(350, i, j, field(name) === 'unknown' ? say(348) : say(349, name)), say(351)));
       }
       if (Array.isArray(prim.targets)) {
         for (const [t, target] of prim.targets.entries()) {
           if (!isPlain(target)) continue;
           for (const name of Object.keys(target)) {
-            if (!ATTR.test(name)) problems.push(problem(`meshes[${i}].primitives[${j}].targets[${t}] has ${field(name) === 'unknown' ? 'a field that nobody here knows' : `"${name}"`}, which does not belong`, 'Export only the usual morph attributes.'));
+            if (!ATTR.test(name)) problems.push(problem(say(352, i, j, t, field(name) === 'unknown' ? say(348) : say(349, name)), say(353)));
           }
         }
       }
@@ -367,10 +368,10 @@ function checkSchema(json, problems) {
 }
 
 /** An index that leads nowhere. Anything but a number is a stranger's word, so nobody repeats it. */
-const pointsAt = (index) => (typeof index === 'number' ? `points at ${index}, which is not in the file` : 'is no whole number');
+const pointsAt = (index) => (typeof index === 'number' ? say(354, index) : say(355));
 
-function outside(where, what, fix = 'Export the file again. If it stays so, the program that writes it is at fault.') {
-  return problem(`${where} ${what}`, fix);
+function outside(where, what, fix = say(307)) {
+  return problem(say(356, where, what), fix);
 }
 
 function inRange(index, list) {
@@ -421,20 +422,20 @@ function checkPointers(json, binLen, problems) {
   const scenes = json.scenes ?? [];
 
   for (const [i, buffer] of buffers.entries()) {
-    if (!Number.isInteger(buffer.byteLength) || buffer.byteLength < 0) problems.push(outside(`buffers[${i}].byteLength`, 'is not a length'));
-    else if (buffer.byteLength > binLen) problems.push(outside(`buffers[${i}]`, `asks for ${buffer.byteLength} bytes, and only ${binLen} are in the file`));
+    if (!Number.isInteger(buffer.byteLength) || buffer.byteLength < 0) problems.push(outside(`buffers[${i}].byteLength`, say(357)));
+    else if (buffer.byteLength > binLen) problems.push(outside(`buffers[${i}]`, say(358, buffer.byteLength, binLen)));
   }
   for (const [i, view] of views.entries()) {
     if (view.buffer !== undefined && !inRange(view.buffer, buffers) && buffers.length) problems.push(outside(`bufferViews[${i}].buffer`, pointsAt(view.buffer)));
-    if (!Number.isInteger(view.byteLength) || view.byteLength < 0) problems.push(outside(`bufferViews[${i}].byteLength`, 'is not a length'));
-    else if (!viewFit(view, binLen)) problems.push(outside(`bufferViews[${i}]`, 'reads past the end of the file'));
+    if (!Number.isInteger(view.byteLength) || view.byteLength < 0) problems.push(outside(`bufferViews[${i}].byteLength`, say(357)));
+    else if (!viewFit(view, binLen)) problems.push(outside(`bufferViews[${i}]`, say(359)));
   }
   for (const [i, accessor] of accessors.entries()) {
     const fit = accessorFit(accessor, views, binLen);
-    if (fit.error === 'outside') problems.push(outside(`accessors[${i}]`, 'reads past the end of the file'));
-    else if (fit.error === 'broken') problems.push(outside(`accessors[${i}]`, 'has impossible sizes'));
-    else if (accessor.count > MAX_POINTS) problems.push(outside(`accessors[${i}]`, `has ${accessor.count} values, and ${MAX_POINTS} is the limit`, 'Make the mesh simpler.'));
-    if (accessor.sparse !== undefined) problems.push(outside(`accessors[${i}]`, 'is sparse, which is not taken', 'Export it without sparse accessors.'));
+    if (fit.error === 'outside') problems.push(outside(`accessors[${i}]`, say(359)));
+    else if (fit.error === 'broken') problems.push(outside(`accessors[${i}]`, say(360)));
+    else if (accessor.count > MAX_POINTS) problems.push(outside(`accessors[${i}]`, say(361, accessor.count, MAX_POINTS), say(362)));
+    if (accessor.sparse !== undefined) problems.push(outside(`accessors[${i}]`, say(363), say(364)));
   }
   for (const [i, node] of nodes.entries()) {
     if (node.mesh !== undefined && !inRange(node.mesh, meshes)) problems.push(outside(`nodes[${i}].mesh`, pointsAt(node.mesh)));
@@ -453,8 +454,8 @@ function checkPointers(json, binLen, problems) {
     for (const [j, prim] of (mesh.primitives ?? []).entries()) {
       if (prim.indices !== undefined && !inRange(prim.indices, accessors)) problems.push(outside(`meshes[${i}].primitives[${j}].indices`, pointsAt(prim.indices)));
       if (prim.material !== undefined && !inRange(prim.material, materials)) problems.push(outside(`meshes[${i}].primitives[${j}].material`, pointsAt(prim.material)));
-      if (prim.mode !== undefined && !(Number.isInteger(prim.mode) && prim.mode >= 0 && prim.mode <= 6)) problems.push(outside(`meshes[${i}].primitives[${j}].mode`, 'is no whole number from 0 to 6', 'Export the mesh itself as triangles.'));
-      if (prim.targets !== undefined && !(Array.isArray(prim.targets) && prim.targets.every(isPlain))) problems.push(outside(`meshes[${i}].primitives[${j}].targets`, 'is no list of shapes'));
+      if (prim.mode !== undefined && !(Number.isInteger(prim.mode) && prim.mode >= 0 && prim.mode <= 6)) problems.push(outside(`meshes[${i}].primitives[${j}].mode`, say(365), say(345)));
+      if (prim.targets !== undefined && !(Array.isArray(prim.targets) && prim.targets.every(isPlain))) problems.push(outside(`meshes[${i}].primitives[${j}].targets`, say(366)));
       else for (const [t, target] of (prim.targets ?? []).entries()) {
         for (const [name, index] of Object.entries(target)) {
           if (!inRange(index, accessors)) problems.push(outside(`meshes[${i}].primitives[${j}].targets[${t}].${field(name)}`, pointsAt(index)));
@@ -472,7 +473,7 @@ function checkPointers(json, binLen, problems) {
     const pbr = material.pbrMetallicRoughness, spec = material.extensions?.KHR_materials_specular;
     const infos = { baseColorTexture: pbr?.baseColorTexture, metallicRoughnessTexture: pbr?.metallicRoughnessTexture, normalTexture: material.normalTexture, occlusionTexture: material.occlusionTexture, emissiveTexture: material.emissiveTexture, specularTexture: spec?.specularTexture, specularColorTexture: spec?.specularColorTexture };
     for (const [name, info] of Object.entries(infos)) {
-      if (info !== undefined && !inRange(info?.index, textures)) problems.push(outside(`materials[${i}] ${name}`, pointsAt(info?.index)));
+      if (info !== undefined && !inRange(info?.index, textures)) problems.push(outside(say(367, i, name), pointsAt(info?.index)));
     }
   }
   for (const [i, texture] of textures.entries()) {
@@ -503,13 +504,13 @@ function unusedAccessors(json, problems) {
   const shapes = (json.meshes ?? []).flatMap((m) => m.primitives ?? []), moves = (json.animations ?? []).flatMap((a) => a.samplers ?? []);
   const used = new Set([...shapes.flatMap((p) => [p.indices, ...Object.values(p.attributes ?? {}), ...(p.targets ?? []).flatMap((t) => Object.values(t))]), ...moves.flatMap((s) => [s.input, s.output]), ...(json.skins ?? []).map((s) => s.inverseBindMatrices)]);
   const free = (json.accessors ?? []).findIndex((_, i) => !used.has(i));
-  if (free >= 0) problems.push(problem(`nothing uses accessors[${free}]`, 'Export again, so that every part belongs to a mesh, a clip or a picture.'));
+  if (free >= 0) problems.push(problem(say(368, free), say(369)));
 }
 
 function unusedViews(json, problems) {
   const used = new Set([...(json.accessors ?? []), ...(json.images ?? [])].map((x) => x.bufferView));
   const free = (json.bufferViews ?? []).findIndex((_, i) => !used.has(i));
-  if (free >= 0) problems.push(problem(`nothing uses bufferViews[${free}]`, 'Export again, so that every part belongs to a mesh, a clip or a picture.'));
+  if (free >= 0) problems.push(problem(say(370, free), say(369)));
 }
 
 function unusedBin(json, bin, problems) {
@@ -533,7 +534,7 @@ function unusedBin(json, bin, problems) {
         const tailPad = start >= cap && zeros;
         const alignPad = run <= 3 && zeros;
         if (!tailPad && !alignPad) {
-          problems.push(problem(`bufferViews leave ${run} bytes unused from ${start}`, 'Pack the binary part so that every byte belongs to a buffer view, or fill unused padding with zeros of at most 3 bytes.'));
+          problems.push(problem(say(371, run, start), say(372)));
           return;
         }
       }
@@ -563,14 +564,14 @@ function visitPositions(accessor, accessorIndex, json, bin, limit, onPoint, prob
   if (wide !== 3) return { ok: true, count: 0 };
   if (fit.zeros) {
     if (count > MAX_POINTS) {
-      problems.push(tooMuch(`accessors[${accessorIndex}] has ${count} points, and ${MAX_POINTS} is the limit`, 'Make the mesh simpler.'));
+      problems.push(tooMuch(say(373, accessorIndex, count, MAX_POINTS), say(362)));
       return { ok: false, count: 0 };
     }
     if (count > 0) onPoint(0, 0, 0);
     return { ok: true, count: count > 0 ? 1 : 0 };
   }
   if (count > limit) {
-    problems.push(tooMuch(`it has more than ${MAX_POINTS} points`, 'Make the mesh simpler.'));
+    problems.push(tooMuch(say(374, MAX_POINTS), say(362)));
     return { ok: false, count: 0 };
   }
   const view = new DataView(bin.buffer, bin.byteOffset, bin.length);
@@ -610,7 +611,7 @@ function measure(json, bin, problems) {
   const tooManyPrimitives = () => {
     readPrimitives += 1;
     if (readPrimitives <= MAX_PRIMITIVES) return false;
-    problems.push(tooMuch(`its nodes draw more than ${MAX_PRIMITIVES} parts of meshes`, 'Join parts that share a material, and use fewer nodes.'));
+    problems.push(tooMuch(say(375, MAX_PRIMITIVES), say(376)));
     aborted = true;
     return true;
   };
@@ -622,7 +623,7 @@ function measure(json, bin, problems) {
     for (const child of node.children ?? []) {
       if (!inRange(child, nodes)) continue;
       if (parents.has(child)) {
-        problems.push(problem(`nodes[${child}] has more than one parent`, 'Give each node at most one parent.'));
+        problems.push(problem(say(377, child), say(378)));
         return { triangles: 0, metres: [0, 0, 0], lowest: 0, longest: 0, points: 0, aborted: true };
       }
       parents.set(child, i);
@@ -633,7 +634,7 @@ function measure(json, bin, problems) {
   const seenRoots = new Set();
   for (const r of roots) {
     if (seenRoots.has(r)) {
-      problems.push(problem(`nodes[${r}] is listed twice in the scene`, 'List each root node once.'));
+      problems.push(problem(say(379, r), say(380)));
       return { triangles: 0, metres: [0, 0, 0], lowest: 0, longest: 0, points: 0, aborted: true };
     }
     seenRoots.add(r);
@@ -645,11 +646,11 @@ function measure(json, bin, problems) {
   const walk = (i, above, stack) => {
     if (aborted || !inRange(i, nodes)) return;
     if (stack.has(i)) {
-      problems.push(problem(`nodes[${i}] is in a ring`, 'Break the cycle in the node tree.'));
+      problems.push(problem(say(381, i), say(382)));
       return;
     }
     if (visited.has(i)) {
-      problems.push(problem(`nodes[${i}] has more than one parent`, 'Give each node at most one parent.'));
+      problems.push(problem(say(377, i), say(378)));
       aborted = true;
       return;
     }
@@ -690,7 +691,7 @@ function measure(json, bin, problems) {
           }, problems);
           readPoints += got.count;
           if (broken) {
-            problems.push(problem(`nodes[${i}] has points that are no real numbers`, 'Export the mesh again: each position has to be a number.'));
+            problems.push(problem(say(383, i), say(384)));
             aborted = true;
             break;
           }
@@ -759,9 +760,9 @@ function lookAtNormals(json, bin, looks) {
       if (!(Math.abs(Math.hypot(x, y, z) - 1) <= NORMAL_ROUNDING)) bad += 1;
     }, []);
   }
-  if (bad) looks.push({ what: `${bad} of ${stopped ? `the ${read} normals looked at` : `its ${read} normals`} have no length or a wrong one${stopped ? '. It has more, which were not looked at' : ''}`, fix: 'Light can fall wrongly there. Let your program work the normals out again and export the model anew.' });
-  else if (stopped) looks.push({ what: `only ${read} of its normals were looked at, and it has more`, fix: 'Look at the model in a program, or make its mesh simpler.' });
-  if (odd) looks.push({ what: 'some of its normals are not written as three numbers each', fix: 'A program may not read them, or read them wrongly. Let yours work the normals out again and export the model anew.' });
+  if (bad) looks.push({ what: say(388, bad, stopped ? say(385, read) : say(386, read), stopped ? say(387) : ''), fix: say(389) });
+  else if (stopped) looks.push({ what: say(390, read), fix: say(391) });
+  if (odd) looks.push({ what: say(392), fix: say(393) });
 }
 
 function sliceView(json, bin, index) {
@@ -777,27 +778,27 @@ function lookAtPictures(json, bin, opts, problems, looks) {
   for (const [i, image] of images.entries()) {
     const where = `images[${i}]`;
     if (typeof pictureLook !== 'function') {
-      problems.push(problem(`NOT CHECKED ${where}: no check for pictures yet`, 'Wait until the picture check is there.'));
+      problems.push(problem(say(394, where), say(395)));
       continue;
     }
     const bytes = image.bufferView !== undefined ? sliceView(json, bin, image.bufferView) : null;
     if (!bytes) {
-      problems.push(problem(`${where} has no bytes inside the file`, 'Put the picture in the .glb buffer, with no uri.'));
+      problems.push(problem(say(396, where), say(397)));
       continue;
     }
     if (image.mimeType !== undefined && image.mimeType !== 'image/png' && image.mimeType !== 'image/jpeg') {
-      problems.push(problem(`${where} is neither, and only PNG or JPEG is taken inside a model`, 'Save the picture inside the .glb as PNG or JPEG.'));
+      problems.push(problem(say(398, where), say(399)));
       continue;
     }
     let result;
     try {
       result = pictureLook(bytes, `image ${i}`, { kind: opts.kind, role: 'inside' });
     } catch {
-      problems.push(problem(`${where} could not be read`, 'Export the picture as PNG or JPEG inside the .glb.'));
+      problems.push(problem(say(400, where), say(401)));
       continue;
     }
     for (const item of result?.problems ?? []) problems.push((item.limit ? tooMuch : problem)(`${where}: ${item.what}`, item.fix));
-    for (const item of result?.looks ?? []) looks.push({ what: `${where}: ${item.what}`, fix: item.fix });
+    for (const item of result?.looks ?? []) looks.push({ what: say(402, where, item.what), fix: item.fix });
   }
 }
 
@@ -831,7 +832,7 @@ function strip(value, removed, path) {
   if (!isPlain(value)) return;
   if (Object.hasOwn(value, 'extras')) {
     delete value.extras;
-    removed.push(`extras on ${path || 'the file'}`);
+    removed.push(say(403, path || say(326)));
   }
   if (path === 'asset' && Object.hasOwn(value, 'copyright')) {
     delete value.copyright;
@@ -844,7 +845,7 @@ function strip(value, removed, path) {
   // Nothing in the file goes by these names. That of a clip is for people, so its giver writes a new one.
   if (typeof value.name === 'string' && !(NAME.test(value.name) && value.name.length <= MAX_WORD) && !/^animations\[\d+\]$/.test(path)) {
     delete value.name;
-    removed.push(`the name of ${path || 'the file'}`);
+    removed.push(say(404, path || say(326)));
   }
   for (const [k, v] of Object.entries(value)) strip(v, removed, path ? `${path}.${field(k)}` : field(k));
 }
@@ -856,7 +857,7 @@ export function look(bytes, name, opts = {}) {
   try {
     const raw = Buffer.from(bytes);
     if (raw.length > MAX_BYTES) {
-      problems.push(problem(`it is ${(raw.length / 1e6).toFixed(1)} MB, and 4 MB is the limit`, 'Make its pictures smaller.'));
+      problems.push(problem(say(405, (raw.length / 1e6).toFixed(1)), say(406)));
       return { facts, looks, problems };
     }
     const parsed = parseGlb(raw);
@@ -867,31 +868,31 @@ export function look(bytes, name, opts = {}) {
     const ctx = { strings: [], unknown: [], copyright: false, extras: [], uris: [], badNames: [], extensionUses: [], tooDeep: false, longField: false };
     walkStrings(json, '', 1, ctx);
     if (ctx.tooDeep) {
-      problems.push(problem(`its description is nested deeper than ${MAX_DEPTH}`, 'Flatten extras and unused objects, or export again from a simpler tool.'));
+      problems.push(problem(say(407, MAX_DEPTH), say(408)));
       return { facts, looks, problems };
     }
     if (ctx.longField) {
-      problems.push(problem(`the name of a field in its description is over ${MAX_WORD} signs`, 'Export only the usual glTF 2.0 parts.'));
+      problems.push(problem(say(409, MAX_WORD), say(328)));
       return { facts, looks, problems };
     }
     const again = twice(parsed.text);
-    if (again !== null) problems.push(problem(`${field(again) === 'unknown' ? 'a field' : `"${again}"`} stands twice in one place of its description`, 'Export the file again. If it stays so, the program that writes it is at fault.'));
+    if (again !== null) problems.push(problem(say(411, field(again) === 'unknown' ? say(410) : say(349, again)), say(307)));
     if (checkCounts(json, problems)) return { facts, looks, problems };
-    for (const where of ctx.badNames) problems.push(problem(`the name of ${where} is no word`, 'Give it a name of letters, or none.'));
-    if (ctx.copyright) problems.push(problem('it has a copyright line', `${AGAIN} Who made it stands in entry.json.`));
-    for (const where of ctx.extras) problems.push(problem(`${where} has extras`, AGAIN));
+    for (const where of ctx.badNames) problems.push(problem(say(412, where), say(413)));
+    if (ctx.copyright) problems.push(problem(say(414), say(415, AGAIN)));
+    for (const where of ctx.extras) problems.push(problem(say(416, where), AGAIN));
     // At any depth, also inside a number or a name, where no list of fields looks.
-    for (const where of new Set(ctx.unknown.slice(0, MAX_PROBLEMS))) problems.push(problem(`${where} has a field that nobody here knows`, AGAIN));
-    for (const where of ctx.uris) problems.push(problem(`${where} is a uri, and none are taken (also not data:)`, 'Export one .glb with everything inside, and no uri fields.'));
+    for (const where of new Set(ctx.unknown.slice(0, MAX_PROBLEMS))) problems.push(problem(say(417, where), AGAIN));
+    for (const where of ctx.uris) problems.push(problem(say(418, where), say(419)));
     for (const [where, ext] of ctx.extensionUses) refuseExtension(where, ext, problems);
     for (const [where, text] of ctx.strings) {
       if (problems.length >= MAX_PROBLEMS) break;
-      if (text.length > MAX_WORD) problems.push(problem(`${where} has ${text.length} signs, and ${MAX_WORD} is the limit`, 'Make the name shorter.'));
+      if (text.length > MAX_WORD) problems.push(problem(say(420, where, text.length, MAX_WORD), say(421)));
       // A uri and an extension are judged by themselves.
       if (/(?:^|\.)uri$|^extensions(?:Used|Required)\[\d+\]$/.test(where)) continue;
       const last = /(?:^|\.)([A-Za-z]+)$/.exec(where)?.[1], fits = Object.hasOwn(WORDS, last ?? '') && (last !== 'generator' || where === 'asset.generator') ? WORDS[last] : null;
-      if (!fits || (fits !== NAME && fits !== TOOL && !fits.test(text))) problems.push(problem(`${where} has words that don't belong there`, AGAIN));
-      else if (!fits.test(text)) problems.push(problem(`${where} has signs we don't take`, 'Names are a to z, A to Z, digits, spaces and _ . | -. Rename it, or run the check with --clean.'));
+      if (!fits || (fits !== NAME && fits !== TOOL && !fits.test(text))) problems.push(problem(say(422, where), AGAIN));
+      else if (!fits.test(text)) problems.push(problem(say(423, where), say(424)));
     }
     if (problems.length >= MAX_PROBLEMS) return { facts, looks, problems };
     checkSchema(json, problems);
@@ -910,25 +911,27 @@ export function look(bytes, name, opts = {}) {
     facts.pictures = json.images?.length ?? 0;
     // The list that agents read shows these names word for word.
     const clips = (json.animations ?? []).map((a, i) => a.name ?? `clip ${i}`);
-    if (clips.length > MAX_CLIPS) problems.push(problem(`it has ${clips.length} clips, and ${MAX_CLIPS} is the limit`, 'Take some out.'));
+    if (clips.length > MAX_CLIPS) problems.push(problem(say(425, clips.length, MAX_CLIPS), say(426)));
     const odd = clips.findIndex((c) => typeof c !== 'string' || !CLIP.test(c));
-    if (odd >= 0) problems.push(problem(`the name of animations[${odd}] has signs we don't take`, 'Name a clip with a to z, A to Z, digits, spaces and _ . | -'));
-    if (odd < 0 && clips.some((c, i) => c !== `clip ${i}`)) looks.push({ what: `it has ${clips.length} ${clips.length === 1 ? 'clip' : 'clips'} with names of their own`, fix: 'People and agents read these names on the page. Read them in the file: are they names of movements?' });
+    if (odd >= 0) problems.push(problem(say(427, odd), say(428)));
+    if (odd < 0 && clips.some((c, i) => c !== `clip ${i}`)) looks.push({ what: say(431, clips.length, clips.length === 1 ? say(429) : say(430)), fix: say(432) });
+    const named = ctx.strings.filter(([where]) => /(?:^|\.)name$|^asset\.generator$/.test(where) && !where.startsWith('animations')).length;
+    if (named) looks.push({ what: say(443, named), fix: say(444) });
     facts.clips = odd >= 0 || clips.length > MAX_CLIPS ? [] : clips;
     if (measured.triangles > MAX_TRIANGLES) {
-      problems.push(tooMuch(`it has ${measured.triangles} triangles, and ${MAX_TRIANGLES} is the limit`, 'Make it simpler: a thing in a game has thousands of triangles, not hundreds of thousands.'));
+      problems.push(tooMuch(say(433, measured.triangles, MAX_TRIANGLES), say(434)));
     }
     if (measured.points) {
       if (Math.abs(measured.lowest) > FOOT_SLACK) {
         looks.push({
-          what: `its foot is at ${round(measured.lowest)} m, not 0`,
-          fix: 'Move it so that it stands on y = 0. +y is up.',
+          what: say(435, round(measured.lowest)),
+          fix: say(436),
         });
       }
       if (measured.longest > MAX_METRES) {
         looks.push({
-          what: `it is ${round(measured.longest)} m on its longest side`,
-          fix: 'One unit is one metre. Make it as big as the thing really is.',
+          what: say(437, round(measured.longest)),
+          fix: say(438),
         });
       }
     }
@@ -936,7 +939,7 @@ export function look(bytes, name, opts = {}) {
     if (!astray) lookAtPictures(json, bin, opts, problems, looks);
     return { facts, looks, problems };
   } catch {
-    problems.push(problem('it could not be read', 'Export the model as glTF binary (.glb) 2.0 with everything inside.'));
+    problems.push(problem(say(439), say(440)));
     return { facts, looks, problems };
   }
 }
@@ -944,7 +947,7 @@ export function look(bytes, name, opts = {}) {
 export function clean(bytes) {
   const parsed = parseGlb(bytes);
   if (!parsed.json) {
-    return { bytes, removed: [], left: [{ what: 'the whole file', why: parsed.problems[0]?.what ?? "it can't be read" }] };
+    return { bytes, removed: [], left: [{ what: say(441), why: parsed.problems[0]?.what ?? say(442) }] };
   }
   const json = JSON.parse(JSON.stringify(parsed.json));
   const removed = [];

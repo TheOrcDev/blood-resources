@@ -2,7 +2,7 @@ import { lstatSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { clean, exitCode, listThings, read, strays } from './lib/entry.mjs';
-import { show, showPath, showShort, showWords } from './lib/words.mjs';
+import { print, run, say, showPath, told } from './lib/say.mjs';
 
 function isMain() {
   const entry = process.argv[1];
@@ -11,51 +11,33 @@ function isMain() {
 }
 
 function parseArgs(argv) {
-  let json = false;
-  let doClean = false;
-  const paths = [];
-  for (const a of argv) {
-    if (a === '--json') json = true;
-    else if (a === '--clean') doClean = true;
-    else if (a.startsWith('-')) {
-      return { error: 'unknown flag. There are --clean and --json' };
-    } else paths.push(a);
-  }
-  return { json, doClean, paths };
+  const paths = argv.filter((a) => a !== '--clean');
+  return { bad: paths.some((a) => a.startsWith('-')), doClean: argv.includes('--clean'), paths };
 }
 
-function printProblem(write, tag, where, what, fix) {
-  write(`${tag}  "${showShort(where)}": ${showShort(what)}\n`);
-  if (fix) write(`       ${showShort(fix)}\n`);
-}
+const comma = (all) => all.reduce((a, b) => say(4, a, b));
 
 function firstOf(list) {
-  const some = list.slice(0, 20).map((x) => showWords(typeof x === 'string' ? x : `${x.what} (${x.why})`));
-  return some.join(', ') + (list.length > some.length ? ` and ${list.length - some.length} more` : '');
+  const some = comma(list.slice(0, 20).map((x) => (typeof x === 'string' ? told(x) : say(860, told(x.what), told(x.why)))));
+  return list.length > 20 ? say(861, some, list.length - 20) : some;
 }
 
 function printClean(write, reports) {
   for (const r of reports) {
     if (r.unchecked) continue;
     const bits = [];
-    if (r.removed && r.removed.length) bits.push('took out ' + firstOf(r.removed));
-    if (r.left && r.left.length) bits.push('left ' + firstOf(r.left));
-    if (r.what && !bits.length) bits.push(r.what);
-    if (!bits.length) bits.push('nothing to take out');
-    write(`CLEAN  "${showShort(r.where)}": ${bits.join('; ')}\n`);
+    if (r.removed && r.removed.length) bits.push(say(857, firstOf(r.removed)));
+    if (r.left && r.left.length) bits.push(say(858, firstOf(r.left)));
+    if (r.what && !bits.length) bits.push(told(r.what));
+    if (!bits.length) bits.push(say(859));
+    print(say(856, showPath(r.where), bits.reduce((a, b) => say(3, a, b))), write);
   }
 }
 
 function printResult(write, result) {
-  for (const p of result.problems) {
-    printProblem(write, 'WRONG', p.where, p.what, p.fix);
-  }
-  for (const look of result.looks) {
-    printProblem(write, 'LOOK', look.where, look.what, look.fix);
-  }
-  for (const u of result.unchecked) {
-    write(`NOT CHECKED "${showPath(u.name)}": ${show(u.what)}\n`);
-  }
+  for (const p of result.problems) print(p.fix ? say(852, showPath(p.where), told(p.what), told(p.fix)) : say(851, showPath(p.where), told(p.what)), write);
+  for (const l of result.looks) print(l.fix ? say(854, showPath(l.where), told(l.what), told(l.fix)) : say(853, showPath(l.where), told(l.what)), write);
+  for (const u of result.unchecked) print(say(855, showPath(u.name), told(u.what)), write);
 }
 
 export function formatResult(result) {
@@ -66,34 +48,21 @@ export function formatResult(result) {
   return out;
 }
 
-function jsonFor(result) {
-  return {
-    // An entry that is refused is nobody's to use, and may be as long and as deep as somebody liked.
-    entry: result.problems.length ? null : result.entry,
-    files: result.problems.length ? [] : result.files,
-    problems: result.problems,
-  };
-}
-
-function noun(n, one, many) {
-  return n === 1 ? one : many;
-}
-
 function summary(nEntries, nWrong, nUnchecked) {
-  const head = `${nEntries} ${noun(nEntries, 'entry', 'entries')}`;
-  if (nWrong === 0 && nUnchecked === 0) return `${head}, all well`;
+  const head = nEntries === 1 ? say(867, nEntries) : say(868, nEntries);
+  if (nWrong === 0 && nUnchecked === 0) return say(869, head);
   const parts = [head];
-  if (nWrong) parts.push(`${nWrong} ${noun(nWrong, 'thing', 'things')} wrong`);
-  if (nUnchecked) parts.push(`${nUnchecked} ${noun(nUnchecked, 'thing', 'things')} not checked`);
-  return parts.join(', ');
+  if (nWrong) parts.push(nWrong === 1 ? say(870, nWrong) : say(871, nWrong));
+  if (nUnchecked) parts.push(nUnchecked === 1 ? say(872, nUnchecked) : say(873, nUnchecked));
+  return comma(parts);
 }
 
 export async function main(argv = process.argv.slice(2), io = {}) {
-  const write = io.write || ((s) => process.stdout.write(s));
+  const write = io.write;
   const cwd = io.cwd || process.cwd();
   const parsed = parseArgs(argv);
-  if (parsed.error) {
-    write(parsed.error + '\n');
+  if (parsed.bad) {
+    print(say(850), write);
     return 2;
   }
 
@@ -101,20 +70,20 @@ export async function main(argv = process.argv.slice(2), io = {}) {
   const things = join(cwd, 'things');
   const st = lstatSync(things, { throwIfNoEntry: false });
   if (st?.isSymbolicLink()) {
-    write('things/ is a link. Nothing was checked. Put the real folder there.\n');
+    print(say(862), write);
     return 2;
   }
   const results = [];
   if (folders.length === 0) {
     folders = listThings(things).map((p) => join('things', basename(p)));
     if (folders.length === 0) {
-      write('There is no entry in things/. Nothing was checked. Run this where things/ is, or name a folder.\n');
+      print(say(863), write);
       return 2;
     }
     // What lies beside the entries is read by people and agents too, so it is no "all well" to pass over it.
     const beside = strays(things);
     if (beside.length) {
-      const problems = beside.slice(0, 50).map((name) => ({ where: `things/${showPath(name)}`, what: 'it is no folder of an entry', fix: 'Take it out. Right in things/ only README.md stands beside the folders.' }));
+      const problems = beside.slice(0, 50).map((name) => ({ where: showPath('things', name), what: say(864), fix: say(865) }));
       results.push({ entry: null, files: [], problems, looks: [], unchecked: [] });
     }
   }
@@ -125,7 +94,7 @@ export async function main(argv = process.argv.slice(2), io = {}) {
   for (const beside of results) {
     nWrong += beside.problems.length;
     code = 1;
-    if (!parsed.json) printResult(write, beside);
+    printResult(write, beside);
   }
 
   for (const folder of folders) {
@@ -133,11 +102,11 @@ export async function main(argv = process.argv.slice(2), io = {}) {
     if (parsed.doClean) {
       const reports = await clean(folder, { cwd, modules: io.modules });
       failed.push(...reports.filter((r) => r.failed));
-      if (!parsed.json) printClean(write, reports);
+      printClean(write, reports);
       if (reports.some((r) => r.unchecked)) code = 2;
     }
     const result = await read(folder, { cwd, modules: io.modules });
-    for (const r of failed) result.problems.push({ where: r.where, what: r.failed, fix: 'Look whether the file may be changed, and run it again.' });
+    for (const r of failed) result.problems.push({ where: r.where, what: r.failed, fix: say(866) });
     results.push(result);
     // The gift check has to know it: such a gift waits.
     if (result.address) io.address?.();
@@ -145,25 +114,12 @@ export async function main(argv = process.argv.slice(2), io = {}) {
     nUnchecked += result.unchecked.length;
     const one = exitCode(result);
     if (one === 2 || (one === 1 && code !== 2)) code = one;
-    if (!parsed.json) printResult(write, result);
+    printResult(write, result);
   }
 
-  if (parsed.json) {
-    const body = results.length === 1 ? jsonFor(results[0]) : results.map(jsonFor);
-    write(JSON.stringify(body, null, 2) + '\n');
-  } else {
-    write(summary(folders.length, nWrong, nUnchecked) + '\n');
-  }
+  print(summary(folders.length, nWrong, nUnchecked), write);
 
   return code;
 }
 
-if (isMain()) {
-  try {
-    process.exitCode = await main();
-  } catch (err) {
-    // What the system says may hold the path of a file, so only its code is named.
-    console.error(`STOPPED  something went wrong${/^E[A-Z]{2,20}$/.test(err?.code) ? ` (${err.code})` : ''}. Nothing was decided.`);
-    process.exitCode = 2;
-  }
-}
+if (isMain()) run(main, 2);

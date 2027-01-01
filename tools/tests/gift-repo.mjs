@@ -26,7 +26,8 @@ export function gift(files, more = () => {}) {
   const commit = git('rev-parse', 'HEAD'); git('checkout', '-q', '-f', 'main'); git('clean', '-fdq'); return commit;
 }
 export const one = { 'things/door-bolt/entry.json': entry(), 'things/door-bolt/a.mp3': SOUND };
-export const run = async (commit, modules) => { let out = ''; const code = await checkGift(repo, commit, { modules, write: (s) => { out += s; } }); return { out, code }; };
+/** What the check prints and its code. 2 is thrown: it was not checked to its end, and the last line says so. */
+export const run = async (commit, modules) => { let out = ''; const code = await checkGift(repo, commit, { modules, write: (s) => { out += s; } }); if (code === 2) { assert.match(out, /\nWRONG {2}Don't merge this gift\n {7}It was not checked to its end, see above\.\n$/); throw new Error(out); } if (code) assert.match(out, /(?:^|\n)WRONG {2}Don't merge this gift[^\n]*\n {7}[^\n]*\n$/); else assert.match(out, /\n1 entry, all well\n$/); if (!modules) assert.doesNotMatch(out, /\(not shown\)|no sentence for/); return { out, code }; };
 
 /** Work on a commit of its own that is no branch, and back to main. */
 export function beside(work) { git('checkout', '-q', '--detach', ours); work(); const commit = git('rev-parse', 'HEAD'); git('checkout', '-q', '-f', 'main'); git('clean', '-fdq'); return commit; }

@@ -7,11 +7,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { main as check } from './check.mjs';
-import { git as gitOf, IndexError, listEntryFiles } from './index.mjs';
+import { git as gitOf, listEntryFiles } from './index.mjs';
 import { addressInCommit, headerFits, headOf, MOST_HEADER } from './lib/commit.mjs';
 import { addressInJson, isWords } from './lib/json.mjs';
 import { besides, isEntry } from './lib/entry.mjs';
-import { addressesIn, codeOf, nameHoldsAddress, notPlain, showPath, signs } from './lib/words.mjs';
+import { print, run, say, showPath, Stop, told } from './lib/say.mjs';
+import { addressesIn, nameHoldsAddress, notPlain, signs } from './lib/words.mjs';
 
 const MOST_FILES = 14; // 12 files, the preview and entry.json
 const MOST_BYTES = 10_000_000;
@@ -31,29 +32,29 @@ const ENTRY = /^things\/[^/]+\/entry\.json$/; // the whole path, never only how 
 const git = (repo, args) => gitOf(repo, args, { GIT_NO_LAZY_FETCH: '1' });
 
 function stop(what, fix) {
-  throw new IndexError(`WRONG  ${what}\n       ${fix}`);
+  throw new Stop(what, fix);
 }
 
 /** The owner's word: a gift with a mail address in it waits. Nobody merges it, and nobody makes a commit of ours from it. */
-const HOLD = 'It is not shown here. The gift waits: it is not merged, and no commit of ours takes its place.';
+const HOLD = say(901);
 /** The same for a mail address. Whoever catches it knows by `waits` that the gift waits. */
 const wait = (what) => { try { stop(what, HOLD); } catch (e) { e.waits = true; throw e; } };
 
 /** The message in the raw bytes of a commit. Only plain text passes, and the one line end that Git puts behind it is all that falls away. */
-export function messageOf(raw, what = 'the commit') {
-  const odd = (why) => stop(`${what} has a message that isn't plain text: ${why}`, 'Ask for a single commit with a plain message: letters, digits, punctuation, symbols, spaces and line ends, as UTF-8.');
-  const long = () => stop(`${what} has a message of more than ${MOST_WORDS} signs`, 'Ask for a single commit with a short message.');
+export function messageOf(raw, what = say(902)) {
+  const odd = (why) => stop(say(903, what, why), say(904));
+  const long = () => stop(say(905, what, MOST_WORDS), say(906));
   const gap = raw.subarray(0, MOST_HEADER + 2).indexOf('\n\n');
-  if (gap < 0 && raw.length > MOST_HEADER) stop(`${what} has a header that we don't take: it is longer than any that Git or GitHub makes, or has no end`, 'Ask for a single commit, made with Git or on GitHub.');
-  if (gap < 0 || raw.includes(0)) odd('it holds a zero, or no message at all');
-  if (/\nencoding/i.test(raw.subarray(0, gap).toString('latin1'))) odd('its header names another way of writing');
+  if (gap < 0 && raw.length > MOST_HEADER) stop(say(907, what), say(908));
+  if (gap < 0 || raw.includes(0)) odd(say(909));
+  if (/\nencoding/i.test(raw.subarray(0, gap).toString('latin1'))) odd(say(910));
   const bytes = raw.subarray(gap + 2);
   // A sign has at most four bytes, so a long one needn't be counted.
   if (bytes.length > MOST_WORDS * 4 + 1) long();
   let all = '';
-  try { all = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { odd('its bytes are no UTF-8'); }
+  try { all = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { odd(say(911)); }
   const other = notPlain(all);
-  if (other) odd(`it holds the sign ${codeOf(other)}`);
+  if (other) odd(say(912, `U+${other.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`));
   const said = all.endsWith('\n') ? all.slice(0, -1) : all;
   if (signs(said) > MOST_WORDS) long();
   return said;
@@ -67,35 +68,35 @@ const showsAddress = (p) => p.addresses.length > 0 || !(p.github || p.login);
  * of these words is repeated here, only how long they are: whoever reads them does so in the commit itself. Each is plain text, or it stops.
  * `shows` is called for a mail address that doesn't end the reading.
  */
-export function wordsOf(raw, what = 'the commit', shows = () => {}) {
-  const made = 'Ask for a single commit, made with Git or on GitHub.';
+export function linesOf(raw, what = say(902), shows = () => {}) {
+  const made = say(908);
   const said = messageOf(raw, what);
-  if (addressesIn(said).length) wait(`${what} has a mail address in its message, or something like one`);
-  const head = headOf(raw, (why, address) => (address ? wait(`${what}: ${why}`) : stop(`${what} has a header that we don't take: ${why}`, made)));
+  if (addressesIn(said).length) wait(say(913, what));
+  const head = headOf(raw, (why, address) => (address ? wait(say(914, what, why)) : stop(say(915, what, why), made)));
   const lines = [];
   const who = (did, p) => {
-    const from = p.github ? 'with the address of GitHub itself' : p.login ? 'with a hidden address of GitHub' : "with a mail address that isn't GitHub's hidden one, not shown here";
+    const from = p.github ? say(916) : p.login ? say(917) : say(918);
     const bare = showsAddress(p);
     if (bare) shows();
-    lines.push(`LOOK  ${what} was ${did} under a name of ${signs(p.name)} signs, ${from}\n       ${bare ? `Don't merge it: the address would stay in our history for all to see. ${HOLD}` : 'The name stays in our history. Anybody can write any name there. Read it in the commit: is it that of the giver?'}\n`);
+    lines.push(say(921, what, did, signs(p.name), from, bare ? say(919, HOLD) : say(920)));
   };
-  who('made', head.author);
-  if (head.other && !(head.committer.github && head.committer.name === 'GitHub')) who('put in', head.committer);
-  if (head.signed) lines.push(`LOOK  ${what} is signed, with ${head.signed} letters that nobody read\n       They stay in our history. This check doesn't prove whose they are, or that they say nothing. GitHub says "Verified" beside a commit if it knows.\n`);
+  who(say(922), head.author);
+  if (head.other && !(head.committer.github && head.committer.name === 'GitHub')) who(say(923), head.committer);
+  if (head.signed) lines.push(say(924, what, head.signed));
   if (head.more) {
-    if (signs(head.more) > MOST_WORDS) stop(`${what} has more than ${MOST_WORDS} signs in its header that Git doesn't need`, made);
+    if (signs(head.more) > MOST_WORDS) stop(say(925, what, MOST_WORDS), made);
     const other = notPlain(head.more);
-    if (other) stop(`${what} has a header that we don't take: it holds the sign ${codeOf(other)}`, made);
-    if (addressesIn(head.more).length) wait(`${what} has a mail address in its header beside those of its makers, or something like one`);
-    lines.push(`LOOK  ${what} holds ${signs(head.more)} signs more in its header than Git needs\n       Nobody sees them on GitHub, and they stay in our history. Some tools write a mark there. Read them in the commit: are there words in it?\n`);
+    if (other) stop(say(926, what, `U+${other.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`), made);
+    if (addressesIn(head.more).length) wait(say(927, what));
+    lines.push(say(928, what, signs(head.more)));
   }
-  lines.push(`LOOK  ${what} has a message of ${signs(said)} signs\n       It stays in our history. Read it in the commit: are these plain words about the gift?\n`);
-  return lines.join('');
+  lines.push(say(929, what, signs(said)));
+  return lines;
 }
 
 /** The raw bytes of a commit, measured before they are read. */
 function rawOf(repo, one) {
-  if (Number(git(repo, ['cat-file', '-s', one]).toString('utf8')) > MOST_HEADER + MOST_WORDS * 4 + 3) stop(`commit ${one.slice(0, 12)} has a header or a message far longer than any we take`, 'Ask for a single commit with a short message, made with Git or on GitHub.');
+  if (Number(git(repo, ['cat-file', '-s', one]).toString('utf8')) > MOST_HEADER + MOST_WORDS * 4 + 3) stop(say(930, one.slice(0, 12)), say(931));
   return git(repo, ['cat-file', 'commit', one]);
 }
 
@@ -103,8 +104,8 @@ function rawOf(repo, one) {
 function ourMain(repo) {
   const ask = (...a) => git(repo, a).toString('utf8').trim();
   const ours = ask('rev-parse', 'HEAD');
-  if (ours !== ask('rev-parse', 'refs/remotes/origin/main')) stop('this is not main as GitHub has it', 'git fetch origin main, then stand on origin/main. The check has to be ours.');
-  if (ask('status', '--porcelain', '--', 'tools')) stop('something in tools/ is changed here', 'Put it away first. The check has to be the one of main.');
+  if (ours !== ask('rev-parse', 'refs/remotes/origin/main')) stop(say(932), say(933));
+  if (ask('status', '--porcelain', '--', 'tools')) stop(say(934), say(935));
   return ours;
 }
 
@@ -122,9 +123,9 @@ function changesOf(repo, parent, one) {
   return all;
 }
 
-const SHOWS = 'shows something like a mail address';
-const LONG = 'is longer than anybody reads here, and a mail address may stand';
-const MORE = 'holds more than is looked through here, and a mail address may stand in entry.json';
+const SHOWS = say(936);
+const LONG = say(937);
+const MORE = say(938);
 
 /**
  * Looks at everything that a gift brings into our history, before anything else, so that no other mistake hides it. `waits` has for each
@@ -143,21 +144,21 @@ async function lookThrough(repo, chain, modules) {
   // Each commit comes before the one it stands on, whatever dates they say.
   for (const [one, parent = NOTHING] of chain) {
     await from(() => {
-      if (size(one) > MOST_READ) { add(one, `${LONG} in its own words`); return; }
+      if (size(one) > MOST_READ) { add(one, say(939, LONG)); return; }
       const raw = git(repo, ['cat-file', 'commit', one]);
-      if (!headerFits(raw)) add(one, `${LONG} in its header`);
-      else if (addressInCommit(raw)) add(one, `${SHOWS} in its own words: its makers, its header or its message`);
+      if (!headerFits(raw)) add(one, say(940, LONG));
+      else if (addressInCommit(raw)) add(one, say(941, SHOWS));
     });
     // A name stays in our history too, also that of a file which a later commit takes away. So does each state of a file.
     await from(() => {
       const changes = changesOf(repo, parent, one);
-      if (changes.some((c) => nameHoldsAddress(c.name))) add(one, `${SHOWS} in the name of a file`);
+      if (changes.some((c) => nameHoldsAddress(c.name))) add(one, say(942, SHOWS));
       for (const { file, link, blob, name } of changes) {
         const last = !names.has(name), base = path.posix.basename(name);
         names.add(name);
         if (/^0+$/.test(blob)) continue;
         // A repo in a repo: nothing of it is here, so nobody can read it. It isn't fetched.
-        if (!file) { if (last) unread.set(name, ['it is no picture, sound or model that we take']); else before.add(blob); continue; }
+        if (!file) { if (last) unread.set(name, [say(943)]); else before.add(blob); continue; }
         // The same bytes are read once, whatever they are called.
         if (base.toLowerCase() === 'entry.json') {
           if (!entries.has(blob) && entries.size < MOST_LOOKS) entries.set(blob, { commits: new Set(), now: null });
@@ -174,22 +175,22 @@ async function lookThrough(repo, chain, modules) {
   for (const [blob, { commits, now }] of entries) {
     await from(() => {
       const long = size(blob);
-      if (long > MOST_READ || long > left) { for (const one of commits) add(one, long > left ? MORE : `${LONG} in entry.json`); return; }
+      if (long > MOST_READ || long > left) { for (const one of commits) add(one, long > left ? MORE : say(944, LONG)); return; }
       left -= long;
       const bytes = read(blob);
-      if (addressInJson(bytes)) for (const one of commits) add(one, `${SHOWS} in entry.json`);
+      if (addressInJson(bytes)) for (const one of commits) add(one, say(944, SHOWS));
       // An earlier one has to be the text of an entry. What is wrong with the last one is said by its own check, if it is text at all.
       if (now === null && !isEntry(bytes)) before.add(blob);
-      if (now !== null && !isWords(bytes)) unread.set(now, ['it is no plain text']);
+      if (now !== null && !isWords(bytes)) unread.set(now, [say(945)]);
     });
   }
   // Each entry.json of the last state is one of the files too.
   let looks = [...entries.values()].filter((e) => e.now !== null && ENTRY.test(e.now)).length;
   for (const [name, blob] of ends) {
     looks += 1;
-    if (looks > MOST_FILES) { unread.set(name, ['there are more files than anybody reads here']); continue; }
+    if (looks > MOST_FILES) { unread.set(name, [say(946)]); continue; }
     await from(async () => {
-      const kinds = size(blob) > MOST_BYTES ? ['it is over 10 MB'] : await besides(path.posix.basename(name), read(blob), modules);
+      const kinds = size(blob) > MOST_BYTES ? [say(947)] : await besides(path.posix.basename(name), read(blob), modules);
       if (kinds.length) unread.set(name, kinds);
     });
   }
@@ -197,119 +198,132 @@ async function lookThrough(repo, chain, modules) {
   return { waits, missing, unread, old: [...before].filter((blob) => !now.has(blob)).length };
 }
 
-/** Checks the one entry that `commit` brings to `repo`. Gives the exit code of the check, or 3 if the gift waits. */
+/**
+ * Checks the one entry that `commit` brings to `repo`. Gives the exit code: 0 if all is well, 1 if something is wrong, 2 if it was not checked
+ * to its end, and 3 if the gift waits. Anything but 0 ends with a line that says not to merge it.
+ */
 export async function checkGift(repo, commit, io = {}) {
-  const write = io.write || ((s) => process.stdout.write(s));
-  if (!/^[0-9a-f]{40}$/.test(commit ?? '')) stop('that is no whole commit', 'Name all 40 signs of its hash, so that nobody can change what is read.');
+  try { return await readGift(repo, commit, io); } catch (e) {
+    print(told(e), io.write);
+    print(say(8), io.write);
+    return 2;
+  }
+}
+
+async function readGift(repo, commit, { write, modules }) {
+  if (!/^[0-9a-f]{40}$/.test(commit ?? '')) stop(say(948), say(949));
   const ours = ourMain(repo);
   // A tag points to a commit and has a hash and words of its own.
-  if (git(repo, ['cat-file', '-t', commit]).toString('utf8').trim() !== 'commit') stop('that is the hash of something else than a commit', 'Name the hash of the commit itself.');
+  if (git(repo, ['cat-file', '-t', commit]).toString('utf8').trim() !== 'commit') stop(say(950), say(951));
   const chain = chainOf(repo, ours, commit);
-  const { waits, missing, unread, old } = await lookThrough(repo, chain, io.modules);
-  if (missing && !waits.size) stop('not all of it is in this clone', 'Fetch it again into a whole clone. Nothing was checked.');
+  const { waits, missing, unread, old } = await lookThrough(repo, chain, modules);
+  if (missing && !waits.size) stop(say(952), say(953));
 
   // Nothing is said before it is clear whether the gift waits: then nobody is told to ask the giver for anything. The second of two
-  // pieces is such advice.
+  // sentences is the one without such advice.
   const said = [];
-  const say = (text, advice = '') => said.push([text, advice]);
-  // The first line of a mistake says what is wrong, and the others what to do about it.
-  const sayError = (e) => {
-    const [what, ...fix] = e instanceof IndexError ? e.message.split('\n') : ['WRONG  something went wrong that this check does not know'];
-    say(what, fix.map((line) => `\n${line}`).join(''));
-  };
+  const tell = (all, bare = all) => said.push([all, bare]);
+  // The first line of a mistake says what is wrong, and the second what to do about it.
+  const tellError = (e) => tell(told(e), e instanceof Stop && e.fix ? say(6, e.what) : told(e));
   // Whatever is met when a commit's words are put before the reader counts as well. So the two can't disagree.
-  const shows = (one) => { if (!waits.has(one)) waits.set(one, new Set([`${SHOWS} in its own words`])); };
+  const shows = (one) => { if (!waits.has(one)) waits.set(one, new Set([say(939, SHOWS)])); };
   let inFile = false, failed = null, end = { code: 1, refused: 0 };
   // Everything else is looked at all the same, as far as it can be.
-  try { end = await checkChain(repo, commit, ours, chain, { say, sayError, address: () => { inFile = true; }, shows, modules: io.modules }); } catch (e) { failed = e; }
+  try { end = await checkChain(repo, commit, ours, chain, { tell, tellError, address: () => { inFile = true; }, shows, modules }); } catch (e) { failed = e; }
 
   const waiting = waits.size > 0 || inFile;
   // Nobody knows what stands in something that nobody reads, so nobody writes to the giver about it.
   const silent = waiting || unread.size > 0 || old > 0;
-  if (silent && failed) sayError(failed);
-  for (const [one, all] of waits) for (const how of all) write(`WRONG  commit ${one.slice(0, 12)} ${how}\n       ${HOLD}\n`);
-  for (const [name, kinds] of [...unread].slice(0, MOST_STATES)) write(`WRONG  "${showPath(name)}" holds something besides what shows or plays it: ${kinds.slice(0, 3).join('; ')}\n       This file carries more than the picture, the sound or the model. Save it again without metadata.\n`);
-  if (silent && missing) write('WRONG  not all of it is in this clone, so more may be wrong in it\n');
-  for (const [text, advice] of said) write(`${text}${silent ? '' : advice}\n`);
+  if (silent && failed) tellError(failed);
+  for (const [one, all] of waits) for (const how of all) print(say(955, one.slice(0, 12), how, HOLD), write);
+  for (const [name, kinds] of [...unread].slice(0, MOST_STATES)) print(say(956, showPath(name), kinds.slice(0, 3).reduce((a, b) => say(3, a, b))), write);
+  if (silent && missing) print(say(957), write);
+  for (const [all, bare] of said) print(silent ? bare : all, write);
   // The last line is the one that people read, so it says what counts most.
   if (waiting) {
     const sure = [...waits.values()].filter((all) => [...all].some((how) => how.startsWith(SHOWS))).length, may = waits.size - sure;
-    const who = sure ? `${sure} of its commits ${sure === 1 ? 'shows' : 'show'}${may ? `, and ${may} more may show,` : ''}` : inFile ? 'one of its files says' : `${may} of its commits may show`;
-    write(`WRONG  Don't merge this gift, however well its files are\n       The gift waits: ${who} something like a mail address. It is not merged, and no commit of ours takes its place.\n`);
+    const who = sure ? say(962, sure, sure === 1 ? say(959) : say(960), may ? say(961, may) : '') : inFile ? say(963) : say(964, may);
+    print(say(965, who), write);
     return 3;
   }
   if (silent) {
-    const why = [unread.size && `${unread.size} of its files ${unread.size === 1 ? 'holds' : 'hold'} something that nobody reads`, old && `${old} ${old === 1 ? 'stands' : 'stand'} only in an earlier commit`].filter(Boolean).join(', and ');
-    write(`WRONG  Don't merge this gift, however well its files are\n       Nobody writes to the giver, no comment and no review: ${why}. A mail address may stand there. No commit of ours takes its place.\n`);
+    const why = [unread.size && say(968, unread.size, unread.size === 1 ? say(966) : say(967)), old && say(971, old, old === 1 ? say(969) : say(970))].filter(Boolean).reduce((a, b) => say(5, a, b));
+    print(say(972, why), write);
     return 3;
   }
   if (failed) throw failed;
-  if (!end.refused) return end.code;
-  write(`WRONG  Don't merge this gift, however well its files are\n       ${end.refused} of its commits can't come into our history, see above. Ask for a single commit, made with Git or on GitHub.\n`);
+  if (end.code === 2) {
+    print(say(8), write);
+    return 2;
+  }
+  if (!end.refused) {
+    if (end.code) print(say(7), write);
+    return end.code;
+  }
+  print(say(973, end.refused), write);
   return end.code || 1;
 }
 
-async function checkChain(repo, commit, ours, chain, { say, sayError, address, shows, modules }) {
+async function checkChain(repo, commit, ours, chain, { tell, tellError, address, shows, modules }) {
   const ask = (...a) => git(repo, a).toString('utf8').trim();
 
   // Every commit of the gift comes into our history, not only the last one, so each has to keep to the one folder. And each stands on
   // exactly one other: a merge can look small beside one of its two and still take away what the other one brought.
-  if (chain.length === 0) stop('there is nothing new in it', 'It is on main already.');
-  if (chain.length > MOST_COMMITS) stop(`it has more than ${MOST_COMMITS} commits`, chain.length > MOST_COMMITS + 1 ? `Read this one by hand. Only ${chain.length} were looked through for a mail address, and there may be more: if one shows it, the gift waits.` : 'Read this one by hand. All of them were looked through for a mail address.');
+  if (chain.length === 0) stop(say(974), say(975));
+  if (chain.length > MOST_COMMITS) stop(say(976, MOST_COMMITS), chain.length > MOST_COMMITS + 1 ? say(977, chain.length) : say(978));
   const ids = new Set();
   const states = new Set();
   // The commits that may not come into our history, whatever their files are like.
   const refused = new Set();
   for (const [one, ...parents] of chain) {
-    if (parents.length !== 1) stop(`${one} is a merge, or stands on nothing`, 'Ask for the work as commits of its own on the newest main, without a merge.');
+    if (parents.length !== 1) stop(say(979, one), say(980));
     for (const { blob, name } of changesOf(repo, parents[0], one)) {
       const m = /^things\/([a-z0-9-]{3,40})\/([^/]+)$/.exec(name);
-      if (!m) stop(`"${showPath(name)}": a gift changes only its own folder in things/, in each of its commits`, 'Read this one by hand. Nothing was checked.');
+      if (!m) stop(say(981, showPath(name)), say(982));
       ids.add(m[1]);
-      if (ids.size > 1) stop('it changes more than one thing, and a gift is one', 'Ask for one pull request for each.');
+      if (ids.size > 1) stop(say(983), say(984));
       if (/^0+$/.test(blob)) continue;
       states.add(`${blob} ${m[2]}`);
-      if (m[2] === 'entry.json' && Number(ask('cat-file', '-s', blob)) > MOST_ENTRY) stop(`entry.json has more than ${MOST_ENTRY / 1024} KB in ${one.slice(0, 12)}, and nobody reads that`, 'Ask for a single commit with the fields of docs/entry.md.');
+      if (m[2] === 'entry.json' && Number(ask('cat-file', '-s', blob)) > MOST_ENTRY) stop(say(985, MOST_ENTRY / 1024, one.slice(0, 12)), say(986));
     }
   }
-  if (ids.size !== 1) stop('it changes nothing', 'Ask for a single commit with the files of docs/entry.md.');
+  if (ids.size !== 1) stop(say(987), say(988));
   const [id] = ids;
-  if (ask('ls-tree', '--name-only', ours, '--', `things/${id}`)) stop(`"things/${id}" is there already`, 'A new thing needs a name of its own. A wanted change of an old one is read by hand.');
+  if (ask('ls-tree', '--name-only', ours, '--', `things/${id}`)) stop(say(989, showPath(id)), say(990));
   const names = [...listEntryFiles(repo, commit, id, git)];
-  if (names.length === 0 || names.length > MOST_FILES) stop(`"things/${id}" has ${names.length} files`, `1 to ${MOST_FILES} are taken, with the preview and entry.json.`);
+  if (names.length === 0 || names.length > MOST_FILES) stop(say(991, showPath(id), names.length), say(992, MOST_FILES));
   for (const name of names) {
-    if (!FILE.test(name)) stop(`"${showPath(name)}": that is not a name we take`, 'Use a to z, digits, - and _, up to 40 signs, then the ending.');
+    if (!FILE.test(name)) stop(say(993, showPath(name)), say(994));
     states.delete(`${ask('rev-parse', `${commit}:things/${id}/${name}`)} ${name}`);
   }
   let bytes = 0;
   for (const name of names) bytes += Number(ask('cat-file', '-s', `${commit}:things/${id}/${name}`));
-  if (!(bytes <= MOST_BYTES)) stop(`"things/${id}" is over 10 MB`, 'Make its files smaller.');
+  if (!(bytes <= MOST_BYTES)) stop(say(995, showPath(id)), say(996));
 
   const place = fs.mkdtempSync(path.join(os.tmpdir(), 'gift-'));
   try {
     const folder = path.join(place, 'things', id);
     fs.mkdirSync(folder, { recursive: true });
     for (const name of names) fs.writeFileSync(path.join(folder, name), git(repo, ['cat-file', 'blob', `${commit}:things/${id}/${name}`]), { flag: 'wx' });
-    say(`"things/${id}" at ${commit}, read by the check of ${ours}`);
-    say('LOOK  a picture or a sound may still show or say a mail address\n       No check sees that. Look at them and listen yourself.');
+    tell(say(997, showPath(id), commit, ours));
+    tell(say(998));
     // A commit's words come into our history with it, and people and agents read them there. So the reader has to do it first.
     for (const [one] of chain) {
       try {
-        say(wordsOf(rawOf(repo, one), `commit ${one.slice(0, 12)}`, () => shows(one)).trimEnd());
+        for (const line of linesOf(rawOf(repo, one), say(9, one.slice(0, 12)), () => shows(one))) tell(line);
       } catch (e) {
-        if (!(e instanceof IndexError)) throw e;
+        if (!(e instanceof Stop)) throw e;
         if (e.waits) shows(one);
         refused.add(one);
-        sayError(e);
+        tellError(e);
       }
     }
     for (const state of [...states].slice(0, MOST_STATES)) {
-      say(`LOOK  "${showPath(state.split(' ').slice(1).join(' '))}": an earlier commit of the gift holds it in another state, which nobody checked\n       It would stay in our history.`, ' Ask for a single commit.');
+      const name = showPath(state.split(' ').slice(1).join(' '));
+      tell(say(1004, name), say(999, name));
     }
-    if (states.size > MOST_STATES) say(`LOOK  and ${states.size - MOST_STATES} more files in another state`, '\n       Ask for a single commit.');
-    let checked = '';
-    const code = await check([`things/${id}`], { cwd: place, write: (s) => { checked += s; }, address, modules });
-    say(checked.trimEnd());
+    if (states.size > MOST_STATES) tell(say(1005, states.size - MOST_STATES), say(1001, states.size - MOST_STATES));
+    const code = await check([`things/${id}`], { cwd: place, write: (text) => tell(text.trimEnd()), address, modules });
     return { code, refused: refused.size };
   } finally {
     fs.rmSync(place, { recursive: true, force: true });
@@ -317,8 +331,5 @@ async function checkChain(repo, commit, ours, chain, { say, sayError, address, s
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  checkGift(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), process.argv[2]).then(
-    (code) => { process.exitCode = code; },
-    (err) => { console.error(err instanceof IndexError ? err.message : 'STOPPED  something went wrong that this check does not know. Nothing was decided.'); process.exitCode = 2; },
-  );
+  run(() => checkGift(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), process.argv[2]), 2);
 }

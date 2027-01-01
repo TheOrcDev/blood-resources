@@ -73,14 +73,15 @@ function whats(result) {
 }
 
 function looksWhat(result) {
-  return result.looks.map((p) => p.what);
+  // How many names it has is said for each of them.
+  return result.looks.map((p) => p.what).filter((what) => !/^it has \d+ names of parts/.test(what));
 }
 
 test('a good file is taken', () => {
   const bytes = triangle();
   const result = look(bytes, 'box.glb', { kind: 'model', role: 'thing' });
   assert.deepEqual(result.problems, []);
-  assert.deepEqual(result.looks, []);
+  assert.deepEqual(result.looks.map((p) => p.what), ['it has 2 names of parts or of the program that made it']);
   assert.equal(result.facts.triangles, 1);
   assert.deepEqual(result.facts.metres, [1, 1, 0]);
   assert.equal(result.facts.pictures, 0);

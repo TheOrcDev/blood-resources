@@ -215,15 +215,16 @@ describe('tools/index.mjs', () => {
     const out = tmp('blood-idx-out-');
     const listed = listedFor(repo, { 'changed-pine': pineRecord(repo) });
     const printed = [];
-    const orig = console.error;
-    console.error = (line) => {
+    const orig = process.stderr.write;
+    process.stderr.write = (line) => {
       printed.push(String(line));
+      return true;
     };
     let leftOut;
     try {
       ({ leftOut } = await indexListed({ listed, repo: repo.root, out, read: stubRead }));
     } finally {
-      console.error = orig;
+      process.stderr.write = orig;
     }
     assert.deepEqual(leftOut, ['swapped-oak', 'unread-moss']);
     const text = printed.join('\n');

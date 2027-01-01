@@ -1,5 +1,6 @@
 // What a commit says about itself before its message: who made it, and whatever else somebody wrote there. All of it comes into our history with a gift.
 import { readings } from './json.mjs';
+import { say } from './say.mjs';
 import { addressesIn, GITHUB, hiddenLogin, notPlain, signs } from './words.mjs';
 
 const MOST_NAME = 100;
@@ -11,12 +12,12 @@ const BEGIN = /^gpgsig(?:-sha256)? -----BEGIN (PGP SIGNATURE|SSH SIGNATURE|SIGNE
 /** One person of a commit. `mail` is for comparing only and never goes into a message. `login` is the account of GitHub's hidden address. */
 function person(line, odd) {
   const m = PERSON.exec(line);
-  if (!m) odd('a line about its maker is not as Git writes it');
+  if (!m) odd(say(800));
   const name = m[1] ?? '';
-  if (notPlain(name)) odd('the name of its maker is no plain text');
-  if (signs(name) > MOST_NAME) odd(`the name of its maker has more than ${MOST_NAME} signs`);
+  if (notPlain(name)) odd(say(801));
+  if (signs(name) > MOST_NAME) odd(say(802, MOST_NAME));
   const found = addressesIn(name);
-  if (found.some((a) => !a.whole)) odd('the name of its maker holds something like a mail address, and nobody can tell where it ends', true);
+  if (found.some((a) => !a.whole)) odd(say(803), true);
   return { name, mail: m[2], github: m[2] === GITHUB, login: hiddenLogin(m[2]), addresses: found };
 }
 
@@ -45,25 +46,25 @@ function signatureAt(lines, at) {
 /** Reads the header in the raw bytes of a commit. `odd(why, address)` has to throw; `address` is true if it is for a mail address. `more` are the lines that Git itself doesn't need, each as it stands there. */
 export function headOf(raw, odd) {
   const gap = raw.subarray(0, MOST_HEADER + 2).indexOf('\n\n');
-  if (gap < 0) odd('it is longer than any that Git or GitHub makes, or has no end');
+  if (gap < 0) odd(say(804));
   let all = '';
-  try { all = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(raw.subarray(0, gap)); } catch { odd('its bytes are no UTF-8'); }
+  try { all = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(raw.subarray(0, gap)); } catch { odd(say(805)); }
   const lines = all.split('\n');
   let i = 0;
   // Each of these is one whole line. One that goes on in the next line, which begins with a space, ends up among the others and is shown.
-  if (!/^tree [0-9a-f]{40}$/.test(lines[i++])) odd('it does not begin as Git begins it');
+  if (!/^tree [0-9a-f]{40}$/.test(lines[i++])) odd(say(806));
   while (/^parent [0-9a-f]{40}$/.test(lines[i] ?? '')) i++;
   const author = person(lines[i++] ?? '', odd);
-  if (!lines[i - 1].startsWith('author ')) odd('it does not say who made it where Git says it');
+  if (!lines[i - 1].startsWith('author ')) odd(say(807));
   const committer = person(lines[i++] ?? '', odd);
-  if (!lines[i - 1].startsWith('committer ')) odd('it does not say who put it in where Git says it');
+  if (!lines[i - 1].startsWith('committer ')) odd(say(808));
   const more = [];
   const signed = {};
   while (i < lines.length) {
     const s = signatureAt(lines, i);
     if (!s) { more.push(lines[i++]); continue; }
     const key = lines[i].split(' ')[0];
-    if (signed[key]) odd('it is signed more than once');
+    if (signed[key]) odd(say(809));
     signed[key] = s.letters;
     more.push(...s.words);
     i = s.end;
