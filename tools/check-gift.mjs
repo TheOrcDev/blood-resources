@@ -25,6 +25,7 @@ const MOST_READ = 1024 * 1024;
 const MOST_IN_ALL = 64 * MOST_READ;
 const MOST_LOOKS = 300; // different ones
 const FILE = /^[a-z0-9_-]{1,40}\.[a-z0-9]{1,5}$/;
+const ENTRY = /^things\/[^/]+\/entry\.json$/; // the whole path, never only how a name ends
 
 /** Git without the network: where something is missing it stops, and fetches nothing. */
 const git = (repo, args) => gitOf(repo, args, { GIT_NO_LAZY_FETCH: '1' });
@@ -159,8 +160,8 @@ async function lookThrough(repo, chain, modules) {
           if (entry) { entry.commits.add(one); if (last) entry.now = name; } else add(one, MORE);
         }
         // Each state of an entry.json is read to its last word. Of any other file only the last state is checked.
-        if (last && base !== 'entry.json') ends.set(name, blob);
-        if (!last && (link || base !== 'entry.json')) before.add(blob);
+        if (last && !ENTRY.test(name)) ends.set(name, blob);
+        if (!last && (link || !ENTRY.test(name))) before.add(blob);
       }
     });
   }

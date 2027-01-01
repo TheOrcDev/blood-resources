@@ -329,7 +329,7 @@ test('what was found is not lost when something is missing in the clone', async 
 test('what stands only in an earlier commit is never merged, but for an entry.json that was mended', async () => {
   const D = 'things/door-bolt/', E = `${D}entry.json`, old = (n = 1) => new RegExp(`no review: ${n} ${n === 1 ? 'stands' : 'stand'} only in an earlier commit`);
   const gone = (files) => run(beside(() => { good('x', { ...one, ...files }); good('y', {}, Object.keys(files)); }));
-  for (const [name, bytes] of [['a.jpg', 'SECRET'], ['b.mp3', Buffer.concat([SOUND, SOUND])], ['notes.txt', 'plain words'], ['xentry.json', '{}'], ['old entry.json', 'SECRET'], ['a entry.json', '{}'], ['.x', 'x']]) silent(await gone({ [`${D}${name}`]: bytes }), old(), name);
+  for (const [name, bytes] of [['a.jpg', 'SECRET'], ['b.mp3', Buffer.concat([SOUND, SOUND])], ['notes.txt', 'plain words'], ['xentry.json', '{}'], ['old entry.json', 'SECRET'], ['a entry.json', '{}'], ['in/entry.json', '{}'], ['in/old entry.json', '{}'], ['Entry.json', '{}'], ['.x', 'x']]) silent(await gone({ [`${D}${name}`]: bytes }), old(), name);
   silent(await gone({ [`${D}b.txt`]: '1', [`${D}c.txt`]: '2' }), old(2));
   silent(await run(beside(() => { good('x', { ...one, [`${D}a.mp3`]: Buffer.concat([SOUND, SOUND]) }); good('y', one); })), old());
   // By the name of entry.json too, if it is no text: a picture, signs that only a program writes, two bytes for each sign, or a link.
