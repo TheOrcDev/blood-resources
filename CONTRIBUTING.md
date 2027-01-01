@@ -24,7 +24,7 @@ The pull request asks four ticks: you may give it, `from` names others, the lice
 
 Every commit shows an address of yours to everybody, for good. To keep your own one private, switch on **Keep my email addresses private** in GitHub under Settings → Emails before you begin. Uploading in the browser then uses GitHub's hidden address by itself. For Git on your computer, copy that hidden address from the same page: you need it below.
 
-**Look before your first commit.** A gift with a commit that shows another mail address waits. We don't merge it and make no commit of our own from it. That goes for an address in a message too, such as in `Signed-off-by`, and in the name of a file.
+**Look before your first commit.** A gift with a commit that shows another mail address waits. We don't merge it and make no commit of our own from it. That goes for an address in a message too, such as in `Signed-off-by`, in `entry.json`, and in the name of a file.
 
 ## In the browser
 

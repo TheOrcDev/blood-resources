@@ -735,3 +735,23 @@ test('--clean refuses a folder over 10 MB before reading files', async () => {
     },
   );
 });
+
+test('a mail address in an entry or in the words of a file is refused and shown nowhere', async () => {
+  const REAL = 'someone@example.com', shown = /[@]|u0040|someone/, quiet = (r) => { assert.equal(r.address, true); assert.ok(exitCode(r) > 0); assert.doesNotMatch(JSON.stringify([r.problems, r.looks, r.files, r.unchecked]), shown); };
+  for (const over of [{ how: `Made at home, ${REAL}` }, { [REAL]: 1 }, { tags: [REAL] }, { files: [REAL] }, { files: ['boulder.glb', `${REAL}.glb`] }, { from: [{ ...goodFrom(), [REAL]: 1 }] }]) await withFolder(modelFiles(over), async (dir) => {
+    quiet(await read(dir, { modules: STUBS })); for (const how of [[dir], [dir, '--json']]) { const { code, out } = await capture(how, '/'); assert.ok(code > 0); assert.doesNotMatch(out, shown); }
+    let told = 0; await main([dir], { cwd: '/', write() {}, address() { told += 1; } }); assert.equal(told, 1);
+  });
+  await withFolder(modelFiles({}, { [REAL]: 'x', [`.${REAL}`]: { dir: true } }), async (dir) => { const r = await read(dir, { modules: STUBS }); assert.doesNotMatch(JSON.stringify(r.problems), shown); assert.ok(hasWhat(r.problems, 'not shown')); assert.doesNotMatch((await capture([dir], '/')).out, shown); });
+  // A model may say whose it is, and its clips have names.
+  const says = (more) => ({ ...STUBS, 'glb.mjs': { look: () => ({ facts: {}, looks: [], problems: [], ...more }) } });
+  for (const more of [{ looks: [{ what: `asset.copyright says "${REAL}"`, fix: 'x' }] }, { problems: [{ what: `it has "${REAL}"`, fix: 'x' }] }, { facts: { clips: [REAL] } }]) await withFolder(modelFiles(), async (dir) => quiet(await read(dir, { modules: says(more) })));
+  await withFolder(modelFiles(), async (dir) => { const r = await read(dir, { modules: says({ looks: [{ what: 'asset.copyright says "1+a@users.noreply.github.com"', fix: 'x' }] }) }); assert.equal(r.address, false); assert.deepEqual(r.problems, []); assert.match(r.looks[0].what, /1\+a\\u\{40\}users/); });
+  await withFolder(modelFiles(), async (dir) => assert.equal((await read(dir, { modules: STUBS })).address, false));
+  // What lies beside the folders in things/.
+  const at = mkdtempSync(join(tmpdir(), 'strays-')); try { mkdirSync(join(at, 'things', 'a-thing'), { recursive: true }); writeFileSync(join(at, 'things', REAL), 'x'); const { code, out } = await capture([], at); assert.equal(code, 1); assert.doesNotMatch(out, shown); } finally { rmSync(at, { recursive: true, force: true }); }
+});
+
+test('long words without an end cost no time when addresses are looked for', async () => {
+  for (const how of ['"@a:b",'.repeat(100_000), `"${'a@'.repeat(300_000)}"`, '"\\'.repeat(300_000), `"${'\\u0040 '.repeat(120_000)}"`, '%'.repeat(600_000), `"${'&amp;'.repeat(150_000)}"`, `"${'\\\\'.repeat(300_000)}"`]) await withFolder({ ...modelFiles(), 'entry.json': how }, async (dir) => { const t0 = Date.now(); const r = await read(dir, { modules: STUBS }); assert.ok(r.problems.length); assert.ok(Date.now() - t0 < 1500, `${how.slice(0, 20)}: ${Date.now() - t0} ms`); });
+});

@@ -70,33 +70,55 @@ export function hiddenLogin(address) {
   return HIDDEN.exec(address)?.[1];
 }
 
+// Other ways to write an @: in a web address, in JSON and in HTML. Each may itself be written that way once more.
+const CODED = /\S(?:%(?:25)*40|\\u0040|&(?:amp;)*(?:#0*64|#x0*40|commat);)\S/i;
+
 /**
  * Whatever in `words` may be somebody's mail address: where it begins and ends, and whether it is `whole`, so that it can be cut out. In
  * doubt it is one. None are GitHub's hidden ones, a few that reach nobody, the `@2x.png` in a picture's name, and an @ before a name or between words.
  */
 export function addressesIn(words) {
-  // No honest name or message is that long, and each @ in it would be looked at.
-  if (words.length > 20_000) return [{ from: 0, end: words.length, whole: false }];
-  // Other ways to write an @: the wide one, the small one, and that of a web address.
+  // The wide @ and the small one are one too.
   const text = words.replace(/[\uff20\ufe6b]/g, '@');
-  const found = [];
-  const coded = /\S%40\S/.exec(text);
-  if (coded) found.push({ from: coded.index, end: coded.index + 5, whole: false });
+  const coded = CODED.exec(text);
+  const found = coded ? [{ from: coded.index, end: coded.index + coded[0].length, whole: false }] : [];
+  // No honest name or message is that long, and each @ in it would be looked at.
+  if (text.length > 20_000 && text.includes('@')) return [{ from: 0, end: words.length, whole: false }];
   for (let i = text.indexOf('@'); i >= 0; i = text.indexOf('@', i + 1)) {
     const before = text.slice(Math.max(0, i - 400), i);
     const after = text.slice(i + 1, i + 401);
-    // The hidden address of a bot has brackets in its name: 1+name[bot]@..
-    const left = /(?:[^\s<>(),;:"'[\]]+\[bot\]|[^\s<>(),;:"'[\]]*)$/i.exec(before)[0];
+    // An apostrophe may stand in a mailbox's name, so it ends nothing. The hidden address of a bot has brackets in its name: 1+name[bot]@..
+    const left = /(?:[^\s<>(),;:"[\]]+\[bot\]|[^\s<>(),;:"[\]]*)$/i.exec(before)[0];
     const right = /^[^\s<>(),;:"'[\]]*/.exec(after)[0].replace(/\.+$/, '');
-    if (hiddenLogin(`${left}@${right}`) || NOBODY.test(`${left}@${right}`)) { i += right.length; continue; }
+    // A harmless one stands alone: what touches it may make a longer one of it, which is somebody's.
+    const alone = /(?:^|[\s<([,;:"])$/.test(before.slice(0, before.length - left.length)) && /^\.*(?:$|[\s>)\],;:"'])/.test(after.slice(right.length));
+    if (alone && (hiddenLogin(`${left}@${right}`) || NOBODY.test(`${left}@${right}`))) { i += right.length; continue; }
     // "@someone", "a door @ home": an address only if something like a domain follows, or if a quoted name or a bracket touches it.
     if ((!left || !right) && !/^\s*\S*[.:]\S/.test(after) && !/["')\]>]$/.test(before)) continue;
     // It can be cut out only if it is clear where it begins and ends: else words beside it would fall away with it.
     const host = /^[\p{L}\p{M}\p{N}.-]*/u.exec(after)[0].replace(/\.+$/, '');
-    const whole = /^[\p{L}\p{M}\p{N}._+-]{1,200}$/u.test(left) && host !== '' && host.length < 300 && /^\.*(?:$|[\s<>(),;:"'\]])/.test(after.slice(host.length));
+    const whole = /^[\p{L}\p{M}\p{N}._+-]{1,200}$/u.test(left) && host !== '' && host.length < 300 && /^\.*(?:$|[\s>),;:"'\]])/.test(after.slice(host.length));
     found.push({ from: i - left.length, end: i + 1 + host.length, whole });
   }
   return found;
+}
+
+/** Whether the name of a file holds something like a mail address. Each folder in it is a name of its own. */
+export function nameHoldsAddress(name) {
+  const all = String(name);
+  // No honest path is that long. In doubt it holds one.
+  if (all.length > 4096) return /[@\uff20\ufe6b]/.test(all) || CODED.test(all);
+  return all.split('/').some((part) => addressesIn(part).length > 0);
+}
+
+/** The name of a file, a field or a tag for a line on the screen, or that it holds something like a mail address. Never an @. */
+export function showPath(name) {
+  return nameHoldsAddress(name) ? '(a name with something like a mail address in it, not shown)' : showShort(name).replaceAll('@', '\\u{40}');
+}
+
+/** The same for words out of a file. */
+export function showWords(text) {
+  return addressesIn(String(text)).length ? '(words with something like a mail address in them, not shown)' : showShort(text).replaceAll('@', '\\u{40}');
 }
 
 /** All of a text like `showWhole`, without any @, so that no address can be read or copied from it. What stands at `found` is left out, and it says so. */
@@ -106,11 +128,6 @@ export function showNoAddress(text, found = []) {
   const part = (s) => showWhole(s).replaceAll('@', '\\u{40}');
   for (const a of found) { out += `${part(text.slice(at, a.from))}\\(a mail address, not shown\\)`; at = a.end; }
   return out + part(text.slice(at));
-}
-
-/** The name of a file for a line on the screen, or that it holds something like a mail address. */
-export function showPath(name) {
-  return addressesIn(String(name)).length ? '(a name with something like a mail address in it, not shown)' : showShort(name).replaceAll('@', '\\u{40}');
 }
 
 /** The same as `show` for a line on the screen: at most `most` signs of it. */

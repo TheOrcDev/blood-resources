@@ -2,7 +2,7 @@ import { lstatSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { clean, exitCode, listThings, read, strays } from './lib/entry.mjs';
-import { show, showShort } from './lib/words.mjs';
+import { show, showPath, showShort, showWords } from './lib/words.mjs';
 
 function isMain() {
   const entry = process.argv[1];
@@ -30,7 +30,7 @@ function printProblem(write, tag, where, what, fix) {
 }
 
 function firstOf(list) {
-  const some = list.slice(0, 20).map((x) => showShort(typeof x === 'string' ? x : `${x.what} (${x.why})`));
+  const some = list.slice(0, 20).map((x) => showWords(typeof x === 'string' ? x : `${x.what} (${x.why})`));
   return some.join(', ') + (list.length > some.length ? ` and ${list.length - some.length} more` : '');
 }
 
@@ -114,7 +114,7 @@ export async function main(argv = process.argv.slice(2), io = {}) {
     // What lies beside the entries is read by people and agents too, so it is no "all well" to pass over it.
     const beside = strays(things);
     if (beside.length) {
-      const problems = beside.slice(0, 50).map((name) => ({ where: `things/${name}`, what: 'it is no folder of an entry', fix: 'Take it out. Right in things/ only README.md stands beside the folders.' }));
+      const problems = beside.slice(0, 50).map((name) => ({ where: `things/${showPath(name)}`, what: 'it is no folder of an entry', fix: 'Take it out. Right in things/ only README.md stands beside the folders.' }));
       results.push({ entry: null, files: [], problems, looks: [], unchecked: [] });
     }
   }
@@ -136,6 +136,8 @@ export async function main(argv = process.argv.slice(2), io = {}) {
     }
     const result = await read(folder, { cwd });
     results.push(result);
+    // The gift check has to know it: such a gift waits.
+    if (result.address) io.address?.();
     nWrong += result.problems.length;
     nUnchecked += result.unchecked.length;
     const one = exitCode(result);

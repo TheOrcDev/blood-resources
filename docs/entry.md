@@ -53,6 +53,7 @@ For every field:
 - No signs that nobody sees, and none that turn the direction of writing. Some emoji have such a sign in them
 - `name` and `as` are letters of any language, digits, spaces and `' . , & ! -`, without an address or a licence's name: they go into the credit line
 - `name` doesn't say `unknown`, `not known`, `unclear`, `not sure`, `todo`, `tbd`, `don't know` or `n/a`: `orc publish` takes a line of credits with such words for an open question
+- No mail address in any field, however it is written. A gift with one waits, see [CONTRIBUTING.md](../CONTRIBUTING.md)
 - A field that isn't in the table is a mistake. Every field has to stand there once, except `as`
 
 Size, triangles, seconds and checksums are worked out from the files. Nobody writes them.

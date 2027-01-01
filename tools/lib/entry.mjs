@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve, sep } from 'node:path';
-import { twice } from './json.mjs';
-import { hasLink, hidden, show, showShort, signs } from './words.mjs';
+import { addressInJson, twice } from './json.mjs';
+import { addressesIn, hasLink, hidden, showPath, showWords, signs } from './words.mjs';
 
 const FIELDS = ['name', 'kind', 'what', 'maker', 'licence', 'ai', 'how', 'tags', 'files', 'from'];
 const OPTIONAL_FIELDS = ['as'];
@@ -58,7 +58,7 @@ function problem(where, what, fix) {
 
 function slash(folder, name) {
   const base = String(folder).replaceAll('\\', '/').replace(/\/$/, '');
-  return name ? `${base}/${name}` : base;
+  return name ? `${base}/${showPath(name)}` : base;
 }
 
 function realRoot(folder, cwd) {
@@ -207,31 +207,31 @@ function listDisk(root, shown) {
     const where = slash(shown, name);
     if (!insideFolder(root, name)) {
       problems.push(
-        problem(where, `"${show(name)}" is not a name we take`, 'Put the file in this folder, with a plain name.'),
+        problem(where, `"${showPath(name)}" is not a name we take`, 'Put the file in this folder, with a plain name.'),
       );
       continue;
     }
     const path = join(root, name);
     const st = loadStat(path);
     if (!st) {
-      problems.push(problem(where, `"${show(name)}" cannot be read`, 'Take it out or put a real file there.'));
+      problems.push(problem(where, `"${showPath(name)}" cannot be read`, 'Take it out or put a real file there.'));
       continue;
     }
     if (st.isSymbolicLink()) {
       problems.push(
-        problem(where, `"${show(name)}" is a symbolic link`, 'Put the real file in the folder.'),
+        problem(where, `"${showPath(name)}" is a symbolic link`, 'Put the real file in the folder.'),
       );
       continue;
     }
     if (st.isDirectory()) {
       problems.push(
-        problem(where, `"${show(name)}" is a folder`, 'An entry holds files only, not folders inside it.'),
+        problem(where, `"${showPath(name)}" is a folder`, 'An entry holds files only, not folders inside it.'),
       );
       continue;
     }
     if (!st.isFile()) {
       problems.push(
-        problem(where, `"${show(name)}" is not a plain file`, 'Take it out of the folder.'),
+        problem(where, `"${showPath(name)}" is not a plain file`, 'Take it out of the folder.'),
       );
       continue;
     }
@@ -246,7 +246,7 @@ function checkId(root, shown, problems) {
     problems.push(
       problem(
         shown,
-        `the folder's name "${show(id)}" is not an id`,
+        `the folder's name "${showPath(id)}" is not an id`,
         'Use a to z, digits and -, 3 to 40 signs.',
       ),
     );
@@ -287,7 +287,7 @@ function checkTextFields(where, entry, problems) {
     problems.push(
       problem(
         where,
-        `"maker" has to be a GitHub name, without @`,
+        `"maker" has to be a GitHub name alone`,
         'Letters, digits and -, up to 39 signs.',
       ),
     );
@@ -345,7 +345,7 @@ function checkTags(where, tags, problems) {
     problems.push(...checkLine(where, field, tag, { min: 2, max: 20 }));
     if (!TAG_RE.test(tag)) {
       problems.push(
-        problem(where, `"${field}" "${show(tag)}" is not a tag`, 'Use a to z, digits and -, 2 to 20 signs.'),
+        problem(where, `"${field}" "${showPath(tag)}" is not a tag`, 'Use a to z, digits and -, 2 to 20 signs.'),
       );
     }
     if (seen.has(tag)) {
@@ -378,7 +378,7 @@ function checkFrom(where, from, problems) {
     for (const key of Object.keys(part)) {
       if (!FROM_FIELDS.includes(key)) {
         problems.push(
-          problem(where, `"${item}" has a field "${show(key)}" that we don't take`, 'Only what, maker, licence and page.'),
+          problem(where, `"${item}" has a field "${showPath(key)}" that we don't take`, 'Only what, maker, licence and page.'),
         );
       }
     }
@@ -440,7 +440,7 @@ function checkFilesField(where, files, kind, problems) {
     problems.push(...checkLine(where, field, name, { min: 1, max: 80 }));
     if (name === 'entry.json' || PREVIEW.has(name)) {
       problems.push(
-        problem(where, `"${field}" "${show(name)}" does not belong in "files"`, 'Leave entry.json and the preview out of "files".'),
+        problem(where, `"${field}" "${showPath(name)}" does not belong in "files"`, 'Leave entry.json and the preview out of "files".'),
       );
       return;
     }
@@ -448,7 +448,7 @@ function checkFilesField(where, files, kind, problems) {
       problems.push(
         problem(
           where,
-          `"${field}" "${show(name)}" is not a name we take`,
+          `"${field}" "${showPath(name)}" is not a name we take`,
           'Use a to z, digits, - and _, up to 40 signs, then the ending.',
         ),
       );
@@ -460,7 +460,7 @@ function checkFilesField(where, files, kind, problems) {
       problems.push(
         problem(
           where,
-          `"${show(name)}" does not fit a ${kind}`,
+          `"${showPath(name)}" does not fit a ${kind}`,
           allowed.size === 1
             ? `Use ${[...allowed][0]} for this kind.`
             : `Use ${[...allowed].join(' or ')} for this kind.`,
@@ -471,13 +471,13 @@ function checkFilesField(where, files, kind, problems) {
       problems.push(
         problem(
           where,
-          `"${show(name)}" is not a file we take`,
+          `"${showPath(name)}" is not a file we take`,
           'No SVG, no archives, no .gltf, .fbx or .blend, no scripts.',
         ),
       );
     }
     if (seen.has(name)) {
-      problems.push(problem(where, `"${field}" "${show(name)}" is written twice`, 'Name each file once.'));
+      problems.push(problem(where, `"${field}" "${showPath(name)}" is written twice`, 'Name each file once.'));
       return;
     }
     seen.add(name);
@@ -501,12 +501,12 @@ function parseEntry(jsonPath, raw, problems) {
   }
   const again = twice(raw);
   if (again !== null) {
-    problems.push(problem(where, `"${show(again)}" stands there twice in one place`, 'Write each field once.'));
+    problems.push(problem(where, `"${showPath(again)}" stands there twice in one place`, 'Write each field once.'));
   }
   for (const key of Object.keys(data)) {
     if (!TAKEN_FIELDS.has(key)) {
       problems.push(
-        problem(where, `"${show(key)}" is not a field we take`, 'Take it out. The fields stand in docs/entry.md.'),
+        problem(where, `"${showPath(key)}" is not a field we take`, 'Take it out. The fields stand in docs/entry.md.'),
       );
     }
   }
@@ -518,14 +518,14 @@ function parseEntry(jsonPath, raw, problems) {
   return data;
 }
 
-async function lookFile(disk, role, kind, opts, filesOut, problems, looks, unchecked) {
+async function lookFile(disk, role, kind, opts, filesOut, problems, looks, unchecked, address) {
   const ext = extname(disk.name);
   const spec = MODULE_FOR[ext];
   if (!spec) {
     problems.push(
       problem(
         disk.where,
-        `"${show(disk.name)}" is not a file we take`,
+        `"${showPath(disk.name)}" is not a file we take`,
         'No SVG, no archives, no .gltf, .fbx or .blend, no scripts.',
       ),
     );
@@ -547,7 +547,7 @@ async function lookFile(disk, role, kind, opts, filesOut, problems, looks, unche
   try {
     bytes = readFileSync(disk.path);
   } catch {
-    problems.push(problem(disk.where, `"${show(disk.name)}" cannot be read`, 'Put a real file there.'));
+    problems.push(problem(disk.where, `"${showPath(disk.name)}" cannot be read`, 'Put a real file there.'));
     return;
   }
   const hash = sha256(bytes);
@@ -572,14 +572,18 @@ async function lookFile(disk, role, kind, opts, filesOut, problems, looks, unche
     return;
   }
   const facts = result.facts && typeof result.facts === 'object' && !Array.isArray(result.facts) ? result.facts : {};
+  // What a file says of itself is shown to people, and a mail address in it isn't.
+  let holds = false;
+  const say = (words) => { if (addressesIn(String(words)).length) holds = true; return showWords(words); };
   for (const [k, v] of Object.entries(facts)) {
     if (k === 'name' || k === 'bytes' || k === 'sha256') continue;
-    rec[k] = v;
+    if (addressInJson(JSON.stringify(v) ?? '')) holds = true;
+    else rec[k] = v;
   }
   // A file can be wrong in a hundred thousand places. The first ones say enough.
   const wrong = result.problems || [];
   for (const p of wrong.slice(0, MOST_PROBLEMS)) {
-    problems.push(problem(disk.where, showShort(p.what), p.fix || 'Fix the file.'));
+    problems.push(problem(disk.where, say(p.what), p.fix || 'Fix the file.'));
   }
   if (wrong.length > MOST_PROBLEMS) {
     problems.push(problem(disk.where, 'and more of that kind', 'Mend these first, then run the check again.'));
@@ -587,10 +591,11 @@ async function lookFile(disk, role, kind, opts, filesOut, problems, looks, unche
   for (const look of (result.looks || []).slice(0, MOST_PROBLEMS)) {
     looks.push({
       where: disk.where,
-      what: showShort(look.what),
+      what: say(look.what),
       fix: look.fix,
     });
   }
+  if (holds) address(disk.where, 'the file says something like a mail address');
   if (role === 'thing') filesOut.push(rec);
 }
 
@@ -598,6 +603,7 @@ async function lookFile(disk, role, kind, opts, filesOut, problems, looks, unche
  * Read one entry folder. `opts.modules` is for tests: a map of module file name
  * to `{ look, clean }`. Production loads `glb.mjs`, `picture.mjs` and `sound.mjs`
  * next to this file, or says NOT CHECKED when a module is not there yet.
+ * `address` in the answer is true if its words hold something like a mail address. None of its texts does.
  */
 export async function read(folder, opts = {}) {
   const result = await readAll(folder, opts);
@@ -613,7 +619,11 @@ async function readAll(folder, opts) {
   const looks = [];
   const unchecked = [];
   const files = [];
-  const result = { entry: null, files, problems, looks, unchecked };
+  const result = { entry: null, files, problems, looks, unchecked, address: false };
+  const address = (where, what) => {
+    result.address = true;
+    problems.push(problem(where, what, 'Take it out. Everybody could read it there, for good.'));
+  };
   const root = realRoot(folder, opts.cwd);
   const shown = String(folder).replaceAll('\\', '/');
 
@@ -655,11 +665,11 @@ async function readAll(folder, opts) {
   for (const f of disk.names) {
     if (f.name.startsWith('.')) {
       problems.push(
-        problem(f.where, `"${show(f.name)}" is not a file we take`, 'Take out everything that begins with a point.'),
+        problem(f.where, `"${showPath(f.name)}" is not a file we take`, 'Take out everything that begins with a point.'),
       );
     } else if (FORBIDDEN_FILE.has(f.name.toLowerCase())) {
       problems.push(
-        problem(f.where, `"${show(f.name)}" is not a file we take`, 'Take it out of the folder.'),
+        problem(f.where, `"${showPath(f.name)}" is not a file we take`, 'Take it out of the folder.'),
       );
     }
   }
@@ -680,6 +690,7 @@ async function readAll(folder, opts) {
       problems.push(problem(jsonWhere, 'entry.json cannot be read', 'Put a JSON file there.'));
       return result;
     }
+    if (addressInJson(raw)) address(jsonWhere, 'entry.json holds something like a mail address, in a field or beside one');
     entry = parseEntry(jsonWhere, raw, problems);
     if (entry) {
       checkTextFields(jsonWhere, entry, problems);
@@ -695,7 +706,7 @@ async function readAll(folder, opts) {
           problems.push(
             problem(
               jsonWhere,
-              `"files" names ${show(name)}, which is missing`,
+              `"files" names ${showPath(name)}, which is missing`,
               'Put the file in the folder, or take it out of "files".',
             ),
           );
@@ -707,7 +718,7 @@ async function readAll(folder, opts) {
           problems.push(
             problem(
               f.where,
-              `"${show(f.name)}" is not in "files"`,
+              `"${showPath(f.name)}" is not in "files"`,
               'Add it to "files", or take it out of the folder.',
             ),
           );
@@ -734,10 +745,10 @@ async function readAll(folder, opts) {
         for (const name of wanted) {
           const f = onDisk.get(name);
           if (!f) continue;
-          await lookFile(f, 'thing', entry.kind, opts, files, problems, looks, unchecked);
+          await lookFile(f, 'thing', entry.kind, opts, files, problems, looks, unchecked, address);
         }
         for (const f of previewDisks) {
-          await lookFile(f, 'preview', entry.kind, opts, files, problems, looks, unchecked);
+          await lookFile(f, 'preview', entry.kind, opts, files, problems, looks, unchecked, address);
         }
       }
 
@@ -787,7 +798,7 @@ async function cleanOne(disk, opts, reports) {
   } catch {
     reports.push({
       where: disk.where,
-      what: `"${show(disk.name)}" cannot be read`,
+      what: `"${showPath(disk.name)}" cannot be read`,
       removed: [],
       left: [],
     });

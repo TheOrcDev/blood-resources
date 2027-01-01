@@ -69,3 +69,21 @@ export function headOf(raw, odd) {
   }
   return { author, committer, other: committer.name !== author.name || committer.mail !== author.mail, more: more.join('\n'), signed: Object.values(signed).reduce((a, b) => a + b, 0) };
 }
+
+/**
+ * Whether anything in the raw bytes of a commit is something like a mail address that isn't GitHub's hidden one. It takes every commit as it
+ * comes, also one that is refused for something else. Its makers have to show a hidden address, so any other one counts, whatever it is.
+ */
+export function addressInCommit(raw) {
+  const all = raw.toString('utf8').replaceAll('\0', '');
+  const end = all.indexOf('\n\n');
+  const lines = (end < 0 ? all : all.slice(0, end)).split('\n', 100_000);
+  const rest = [end < 0 ? '' : all.slice(end)];
+  for (const line of lines) {
+    const m = /^(?:author|committer) ([^<>]*)<([^<>]*)>[^<>]*$/.exec(line);
+    if (!m) { rest.push(line); continue; }
+    if (m[2] !== GITHUB && !hiddenLogin(m[2])) return true;
+    rest.push(m[1]);
+  }
+  return rest.some((words) => addressesIn(words).length > 0);
+}
