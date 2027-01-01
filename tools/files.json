@@ -4,6 +4,16 @@
     "licence": "MIT OR Apache-2.0",
     "note": "the logo of ORC BLOOD"
   },
+  "page/look/icon.svg": {
+    "from": "made here",
+    "licence": "MIT OR Apache-2.0",
+    "note": "the head of the same logo, for the tab of a browser"
+  },
+  "page/look/icon.ico": {
+    "from": "made here",
+    "licence": "MIT OR Apache-2.0",
+    "note": "the same for older browsers"
+  },
   "page/look/blood-wide.webp": {
     "from": "made here",
     "licence": "MIT OR Apache-2.0",

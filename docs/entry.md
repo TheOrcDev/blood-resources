@@ -19,7 +19,7 @@ things/mossy-boulder/
   "maker": "your-github-name",
   "licence": "CC0-1.0",
   "ai": "none",
-  "how": "Sculpted and painted by hand in Blender.",
+  "how": "Sculpted and painted by hand.",
   "tags": ["stone", "forest"],
   "files": ["boulder.glb"],
   "from": []
@@ -68,7 +68,7 @@ Names of files: `a` to `z`, digits, `-` and `_`, up to 40 signs, then the ending
 | picture | `.png`, `.jpg` | 4 MB, 4096 a side |
 | sound | `.wav` (16 bit, 8000 to 96000 samples a second), `.mp3` | 6 MB, 30 seconds |
 | music | `.mp3` | 6 MB, 6 minutes |
-| preview | `preview.jpg` or `.png`, four wide to three high, 640 to 1280 wide | 300 KB |
+| preview | `preview.jpg` or `.png`, four wide to three high, 640 to 1280 wide. [How to make one](preview.md) | 300 KB |
 
 One entry has at most 12 files and 10 MB. Nothing else is taken: no SVG, no archives, no `.gltf`, `.fbx` or `.blend`, no scripts.
 
@@ -78,7 +78,7 @@ Files hold only what is needed to show or play them: no camera data, no place wh
 
 - Metres, +y is up, and a thing that stands has its foot at 0
 - The preview shows what is in the file. If the engine that drew it adds something, `how` says so. ORC BLOOD adds a fine grain to rough materials without pictures, and lays stone, wood, metal and the like over those whose name says it, such as `limestone`, `wood` or `brass`
-- The front looks to -z, as ORC BLOOD wants it. In Blender, turn the front to +Y and export with "+Y Up"
+- The front looks to -z, as ORC BLOOD wants it. Up is +y
 - Extensions of glTF: `KHR_materials_specular`, `KHR_texture_transform`, `KHR_mesh_quantization`. No others, and no sparse accessors
 - Numbers only in the kinds that exporters usually write, and any other is refused:
   - 32-bit floats for points, normals, tangents, places on a picture, colours, weights, bones and clips
