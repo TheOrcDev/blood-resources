@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve, sep } from 'node:path';
-import { twice } from './json.mjs';
-import { hasLink, hidden, show, showShort, signs } from './words.mjs';
+import { addressInJson, twice } from './json.mjs';
+import { say, showPath, told } from './say.mjs';
+import { addressesIn, bytesHoldAddress, hasLink, hidden, signs } from './words.mjs';
 
 const FIELDS = ['name', 'kind', 'what', 'maker', 'licence', 'ai', 'how', 'tags', 'files', 'from'];
 const OPTIONAL_FIELDS = ['as'];
@@ -14,7 +15,7 @@ const FROM_FIELDS = ['what', 'maker', 'licence', 'page'];
 const KINDS = new Set(['model', 'picture', 'sound', 'music']);
 const LICENCES = new Set(['CC0-1.0', 'CC-BY-4.0']);
 const AIS = new Set(['none', 'part', 'all']);
-const PREVIEW = new Set(['preview.jpg', 'preview.png', 'preview.webp']);
+const PREVIEW = new Set(['preview.jpg', 'preview.png']);
 const FORBIDDEN_FILE = new Set(['agents.md', 'claude.md', 'gemini.md']);
 const NAME_REFUSED = [
   'unknown',
@@ -34,12 +35,11 @@ const KIND_ENDINGS = {
   music: new Set(['.mp3']),
 };
 const MODULE_FOR = {
-  '.glb': { file: 'glb.mjs', what: 'models' },
-  '.png': { file: 'picture.mjs', what: 'pictures' },
-  '.jpg': { file: 'picture.mjs', what: 'pictures' },
-  '.webp': { file: 'picture.mjs', what: 'pictures' },
-  '.wav': { file: 'sound.mjs', what: 'sounds' },
-  '.mp3': { file: 'sound.mjs', what: 'sounds' },
+  '.glb': { file: 'glb.mjs', what: say(100) },
+  '.png': { file: 'picture.mjs', what: say(101) },
+  '.jpg': { file: 'picture.mjs', what: say(101) },
+  '.wav': { file: 'sound.mjs', what: say(102) },
+  '.mp3': { file: 'sound.mjs', what: say(102) },
 };
 const ID_RE = /^[a-z0-9-]{3,40}$/;
 const STEM_RE = /^[a-z0-9_-]{1,40}$/;
@@ -57,8 +57,12 @@ function problem(where, what, fix) {
 }
 
 function slash(folder, name) {
-  const base = String(folder).replaceAll('\\', '/').replace(/\/$/, '');
-  return name ? `${base}/${name}` : base;
+  return name ? showPath(folder, name) : folder;
+}
+
+/** A folder as it is shown. The real one is only for the disk. */
+function showFolder(folder) {
+  return showPath(...String(folder).replaceAll('\\', '/').replace(/(?<=.)\/$/, '').split('/'));
 }
 
 function realRoot(folder, cwd) {
@@ -81,15 +85,15 @@ function refusedName(name) {
 function checkLine(where, field, value, { min, max, allowLink = false }) {
   const out = [];
   if (typeof value !== 'string') {
-    out.push(problem(where, `"${field}" has to be words`, 'Write it as a line of words.'));
+    out.push(problem(where, say(103, field), say(104)));
     return out;
   }
   if (max != null && value.length > max * 2) {
     out.push(
       problem(
         where,
-        `"${field}" is over ${max} signs, and ${max} is the limit`,
-        'Say it shorter.',
+        say(105, field, max, max),
+        say(106),
       ),
     );
     return out;
@@ -99,8 +103,8 @@ function checkLine(where, field, value, { min, max, allowLink = false }) {
     out.push(
       problem(
         where,
-        `"${field}" has ${n} signs, and ${min} is the least`,
-        'Say more.',
+        say(107, field, n, min),
+        say(108),
       ),
     );
   }
@@ -108,25 +112,25 @@ function checkLine(where, field, value, { min, max, allowLink = false }) {
     out.push(
       problem(
         where,
-        `"${field}" has ${n} signs, and ${max} is the limit`,
-        'Say it shorter.',
+        say(109, field, n, max),
+        say(106),
       ),
     );
     return out;
   }
   if (value.includes('\n') || value.includes('\r')) {
-    out.push(problem(where, `"${field}" has more than one line`, 'Keep it to one line.'));
+    out.push(problem(where, say(110, field), say(111)));
   } else if (hidden(value).length) {
     out.push(
-      problem(where, `"${field}" has signs that nobody sees`, 'Take them out.'),
+      problem(where, say(112, field), say(113)),
     );
   }
   if (!allowLink && hasLink(value)) {
     out.push(
       problem(
         where,
-        `"${field}" has a link`,
-        'Take the address out. Only "page" may hold one.',
+        say(114, field),
+        say(115),
       ),
     );
   }
@@ -137,10 +141,10 @@ function checkLine(where, field, value, { min, max, allowLink = false }) {
 function checkCreditWords(where, field, value) {
   if (typeof value !== 'string' || value.length > 80) return [];
   if (!CREDIT_WORDS.test(value)) {
-    return [problem(where, `"${field}" has signs that a name doesn't need`, "Use letters, digits, spaces and ' . , & ! -")];
+    return [problem(where, say(116, field), say(117))];
   }
   if (CREDIT_TAKEN.test(value.normalize('NFKC'))) {
-    return [problem(where, `"${field}" names a licence or an address`, 'The credit line says both by itself.')];
+    return [problem(where, say(118, field), say(119))];
   }
   return [];
 }
@@ -198,7 +202,7 @@ function listDisk(root, shown) {
   try {
     listed = readdirSync(root);
   } catch {
-    problems.push(problem(shown, 'the folder cannot be read', 'Give a folder that holds an entry.'));
+    problems.push(problem(shown, say(120), say(121)));
     return { names, problems, listedNames };
   }
   listed.sort();
@@ -207,31 +211,31 @@ function listDisk(root, shown) {
     const where = slash(shown, name);
     if (!insideFolder(root, name)) {
       problems.push(
-        problem(where, `"${show(name)}" is not a name we take`, 'Put the file in this folder, with a plain name.'),
+        problem(where, say(122, showPath(name)), say(123)),
       );
       continue;
     }
     const path = join(root, name);
     const st = loadStat(path);
     if (!st) {
-      problems.push(problem(where, `"${show(name)}" cannot be read`, 'Take it out or put a real file there.'));
+      problems.push(problem(where, say(124, showPath(name)), say(125)));
       continue;
     }
     if (st.isSymbolicLink()) {
       problems.push(
-        problem(where, `"${show(name)}" is a symbolic link`, 'Put the real file in the folder.'),
+        problem(where, say(126, showPath(name)), say(127)),
       );
       continue;
     }
     if (st.isDirectory()) {
       problems.push(
-        problem(where, `"${show(name)}" is a folder`, 'An entry holds files only, not folders inside it.'),
+        problem(where, say(128, showPath(name)), say(129)),
       );
       continue;
     }
     if (!st.isFile()) {
       problems.push(
-        problem(where, `"${show(name)}" is not a plain file`, 'Take it out of the folder.'),
+        problem(where, say(130, showPath(name)), say(131)),
       );
       continue;
     }
@@ -246,8 +250,8 @@ function checkId(root, shown, problems) {
     problems.push(
       problem(
         shown,
-        `the folder's name "${show(id)}" is not an id`,
-        'Use a to z, digits and -, 3 to 40 signs.',
+        say(132, showPath(id)),
+        say(133),
       ),
     );
   }
@@ -261,8 +265,8 @@ function checkTextFields(where, entry, problems) {
       problems.push(
         problem(
           where,
-          `"name" says "${bad}", which we don't take`,
-          'Give it a real name.',
+          say(134, bad),
+          say(135),
         ),
       );
     }
@@ -274,8 +278,8 @@ function checkTextFields(where, entry, problems) {
     problems.push(
       problem(
         where,
-        `"kind" has to be model, picture, sound or music`,
-        'Pick one of those four.',
+        say(136),
+        say(137),
       ),
     );
   }
@@ -287,8 +291,8 @@ function checkTextFields(where, entry, problems) {
     problems.push(
       problem(
         where,
-        `"maker" has to be a GitHub name, without @`,
-        'Letters, digits and -, up to 39 signs.',
+        say(138),
+        say(139),
       ),
     );
   }
@@ -302,8 +306,8 @@ function checkTextFields(where, entry, problems) {
     problems.push(
       problem(
         where,
-        `"licence" has to be CC0-1.0 or CC-BY-4.0`,
-        'Pick one of those two.',
+        say(140),
+        say(141),
       ),
     );
   }
@@ -312,8 +316,8 @@ function checkTextFields(where, entry, problems) {
     problems.push(
       problem(
         where,
-        `"ai" has to be none, part or all`,
-        'Pick one of those three.',
+        say(142),
+        say(143),
       ),
     );
   }
@@ -323,15 +327,15 @@ function checkTextFields(where, entry, problems) {
 
 function checkTags(where, tags, problems) {
   if (!Array.isArray(tags)) {
-    problems.push(problem(where, `"tags" has to be a list`, 'Write 1 to 6 words, each a to z, digits and -.'));
+    problems.push(problem(where, say(144), say(145)));
     return;
   }
   if (tags.length < 1 || tags.length > 6) {
     problems.push(
       problem(
         where,
-        `"tags" has ${tags.length} words, and the limit is 1 to 6`,
-        'Keep 1 to 6 tags.',
+        say(146, tags.length),
+        say(147),
       ),
     );
   }
@@ -339,17 +343,17 @@ function checkTags(where, tags, problems) {
   tags.slice(0, 6).forEach((tag, i) => {
     const field = `tags[${i + 1}]`;
     if (typeof tag !== 'string') {
-      problems.push(problem(where, `"${field}" has to be a word`, 'Use a to z, digits and -.'));
+      problems.push(problem(where, say(148, field), say(149)));
       return;
     }
     problems.push(...checkLine(where, field, tag, { min: 2, max: 20 }));
     if (!TAG_RE.test(tag)) {
       problems.push(
-        problem(where, `"${field}" "${show(tag)}" is not a tag`, 'Use a to z, digits and -, 2 to 20 signs.'),
+        problem(where, say(150, field), say(151)),
       );
     }
     if (seen.has(tag)) {
-      problems.push(problem(where, `"${field}" is written twice`, 'Write each tag once.'));
+      problems.push(problem(where, say(152, field), say(153)));
     }
     seen.add(tag);
   });
@@ -357,34 +361,29 @@ function checkTags(where, tags, problems) {
 
 function checkFrom(where, from, problems) {
   if (!Array.isArray(from)) {
-    problems.push(problem(where, `"from" has to be a list`, 'Write [] if nobody else has a part in it.'));
+    problems.push(problem(where, say(154), say(155)));
     return;
   }
   if (from.length > 5) {
     problems.push(
       problem(
         where,
-        `"from" has ${from.length} parts, and 5 is the limit`,
-        'Name at most 5.',
+        say(156, from.length),
+        say(157),
       ),
     );
   }
   from.slice(0, 5).forEach((part, i) => {
     const item = `from[${i + 1}]`;
     if (part == null || typeof part !== 'object' || Array.isArray(part)) {
-      problems.push(problem(where, `"${item}" has to be a set of fields`, 'Give what, maker, licence and page.'));
+      problems.push(problem(where, say(158, item), say(159)));
       return;
     }
-    for (const key of Object.keys(part)) {
-      if (!FROM_FIELDS.includes(key)) {
-        problems.push(
-          problem(where, `"${item}" has a field "${show(key)}" that we don't take`, 'Only what, maker, licence and page.'),
-        );
-      }
-    }
+    const other = Object.keys(part).filter((key) => !FROM_FIELDS.includes(key)).length;
+    if (other) problems.push(problem(where, say(162, item, other === 1 ? say(160) : say(161, other)), say(163)));
     for (const key of FROM_FIELDS) {
       if (!Object.prototype.hasOwnProperty.call(part, key)) {
-        problems.push(problem(where, `"${item}" is missing "${key}"`, 'Give what, maker, licence and page.'));
+        problems.push(problem(where, say(164, item, key), say(159)));
       }
     }
     problems.push(...checkLine(where, `${item}.what`, part.what, { min: 1, max: 80 }));
@@ -393,8 +392,8 @@ function checkFrom(where, from, problems) {
       problems.push(
         problem(
           where,
-          `"${item}" "licence" has to be CC0-1.0`,
-          'Parts by others are only taken if they are CC0.',
+          say(165, item),
+          say(166),
         ),
       );
     }
@@ -403,8 +402,8 @@ function checkFrom(where, from, problems) {
       problems.push(
         problem(
           where,
-          `"${item}" "page" has to begin with https://`,
-          'Put the address of the page that says it is CC0.',
+          say(167, item),
+          say(168),
         ),
       );
     }
@@ -413,20 +412,20 @@ function checkFrom(where, from, problems) {
 
 function checkFilesField(where, files, kind, problems) {
   if (!Array.isArray(files)) {
-    problems.push(problem(where, `"files" has to be a list`, 'Name the files in the order they should be shown.'));
+    problems.push(problem(where, say(169), say(170)));
     return [];
   }
   if (files.length > MAX_FILES) {
     problems.push(
       problem(
         where,
-        `"files" has ${files.length} files, and ${MAX_FILES} is the limit`,
-        'Take some out.',
+        say(171, files.length, MAX_FILES),
+        say(172),
       ),
     );
   }
   if (files.length < 1) {
-    problems.push(problem(where, `"files" is empty`, 'Name the file of the thing.'));
+    problems.push(problem(where, say(173), say(174)));
   }
   const seen = new Set();
   const wanted = [];
@@ -434,13 +433,13 @@ function checkFilesField(where, files, kind, problems) {
   files.slice(0, MAX_FILES).forEach((name, i) => {
     const field = `files[${i + 1}]`;
     if (typeof name !== 'string') {
-      problems.push(problem(where, `"${field}" has to be a file name`, 'Use a to z, digits, - and _, then the ending.'));
+      problems.push(problem(where, say(175, field), say(176)));
       return;
     }
     problems.push(...checkLine(where, field, name, { min: 1, max: 80 }));
     if (name === 'entry.json' || PREVIEW.has(name)) {
       problems.push(
-        problem(where, `"${field}" "${show(name)}" does not belong in "files"`, 'Leave entry.json and the preview out of "files".'),
+        problem(where, say(177, field, showPath(name)), say(178)),
       );
       return;
     }
@@ -448,8 +447,8 @@ function checkFilesField(where, files, kind, problems) {
       problems.push(
         problem(
           where,
-          `"${field}" "${show(name)}" is not a name we take`,
-          'Use a to z, digits, - and _, up to 40 signs, then the ending.',
+          say(122, field),
+          say(179),
         ),
       );
       return;
@@ -460,10 +459,8 @@ function checkFilesField(where, files, kind, problems) {
       problems.push(
         problem(
           where,
-          `"${show(name)}" does not fit a ${kind}`,
-          allowed.size === 1
-            ? `Use ${[...allowed][0]} for this kind.`
-            : `Use ${[...allowed].join(' or ')} for this kind.`,
+          say(180, showPath(name), kind),
+          allowed.size === 1 ? say(181, [...allowed][0]) : say(181, [...allowed].reduce((a, b) => say(236, a, b))),
         ),
       );
     }
@@ -471,13 +468,13 @@ function checkFilesField(where, files, kind, problems) {
       problems.push(
         problem(
           where,
-          `"${show(name)}" is not a file we take`,
-          'No SVG, no archives, no .gltf, .fbx or .blend, no scripts.',
+          say(182, showPath(name)),
+          say(183),
         ),
       );
     }
     if (seen.has(name)) {
-      problems.push(problem(where, `"${field}" "${show(name)}" is written twice`, 'Name each file once.'));
+      problems.push(problem(where, say(184, field, showPath(name)), say(185)));
       return;
     }
     seen.add(name);
@@ -492,41 +489,49 @@ function parseEntry(jsonPath, raw, problems) {
   try {
     data = JSON.parse(raw);
   } catch {
-    problems.push(problem(where, 'entry.json is not JSON', 'Write a JSON object with the fields in docs/entry.md.'));
+    problems.push(problem(where, say(186), say(187)));
     return null;
   }
   if (data == null || typeof data !== 'object' || Array.isArray(data)) {
-    problems.push(problem(where, 'entry.json has to be a set of fields', 'Write a JSON object with the fields in docs/entry.md.'));
+    problems.push(problem(where, say(188), say(187)));
     return null;
   }
   const again = twice(raw);
   if (again !== null) {
-    problems.push(problem(where, `"${show(again)}" stands there twice in one place`, 'Write each field once.'));
+    problems.push(problem(where, say(190, TAKEN_FIELDS.has(again) || FROM_FIELDS.includes(again) ? say(189, again) : say(160)), say(191)));
   }
-  for (const key of Object.keys(data)) {
-    if (!TAKEN_FIELDS.has(key)) {
-      problems.push(
-        problem(where, `"${show(key)}" is not a field we take`, 'Take it out. The fields stand in docs/entry.md.'),
-      );
-    }
-  }
+  // What a field is called is a word of the giver too, so it is only counted.
+  const other = Object.keys(data).filter((key) => !TAKEN_FIELDS.has(key)).length;
+  if (other) problems.push(problem(where, say(192, other === 1 ? say(160) : say(161, other)), say(193)));
   for (const key of FIELDS) {
     if (!Object.prototype.hasOwnProperty.call(data, key)) {
-      problems.push(problem(where, `"${key}" is missing`, 'Add every field in the table in docs/entry.md.'));
+      problems.push(problem(where, say(194, key), say(195)));
     }
   }
   return data;
 }
 
-async function lookFile(disk, role, kind, opts, filesOut, problems, looks, unchecked) {
+/**
+ * What stands in a file besides the parts that show or play it, as the kinds of these parts: [] if every part of it was read. Any file by
+ * itself, whatever else is wrong around it. Nobody reads what stands there, so nobody knows whether it holds a mail address.
+ */
+export async function besides(name, bytes, modules) {
+  const spec = MODULE_FOR[extname(name).toLowerCase()], mod = spec && (await loadModule(spec.file, modules));
+  if (!mod) return [say(196)];
+  try {
+    return mod.look(bytes, name, { kind: 'model', role: PREVIEW.has(name) ? 'preview' : 'thing' }).problems.filter((p) => !p.limit).map((p) => told(p.what));
+  } catch { return [say(197)]; }
+}
+
+async function lookFile(disk, role, kind, opts, filesOut, problems, looks, unchecked, address) {
   const ext = extname(disk.name);
   const spec = MODULE_FOR[ext];
   if (!spec) {
     problems.push(
       problem(
         disk.where,
-        `"${show(disk.name)}" is not a file we take`,
-        'No SVG, no archives, no .gltf, .fbx or .blend, no scripts.',
+        say(182, showPath(disk.name)),
+        say(183),
       ),
     );
     return;
@@ -536,8 +541,8 @@ async function lookFile(disk, role, kind, opts, filesOut, problems, looks, unche
     problems.push(
       problem(
         disk.where,
-        `it is ${mb(disk.bytes)} MB, and 10 MB is the limit`,
-        'Make the file smaller.',
+        say(198, mb(disk.bytes)),
+        say(199),
       ),
     );
     if (role === 'thing') filesOut.push({ name: disk.name, bytes: disk.bytes });
@@ -547,14 +552,15 @@ async function lookFile(disk, role, kind, opts, filesOut, problems, looks, unche
   try {
     bytes = readFileSync(disk.path);
   } catch {
-    problems.push(problem(disk.where, `"${show(disk.name)}" cannot be read`, 'Put a real file there.'));
+    problems.push(problem(disk.where, say(124, showPath(disk.name)), say(200)));
     return;
   }
+  if (bytesHoldAddress(bytes)) address(disk.where, say(237));
   const hash = sha256(bytes);
   const rec = { name: disk.name, bytes: disk.bytes, sha256: hash };
   const mod = await loadModule(spec.file, opts.modules);
   if (!mod || typeof mod.look !== 'function') {
-    unchecked.push({ name: disk.name, what: `no check for ${spec.what} yet` });
+    unchecked.push({ name: disk.name, what: say(201, spec.what) });
     if (role === 'thing') filesOut.push(rec);
     return;
   }
@@ -562,35 +568,40 @@ async function lookFile(disk, role, kind, opts, filesOut, problems, looks, unche
   try {
     result = mod.look(bytes, disk.name, { kind, role });
   } catch {
-    unchecked.push({ name: disk.name, what: `the check for ${spec.what} failed` });
+    unchecked.push({ name: disk.name, what: say(202, spec.what) });
     if (role === 'thing') filesOut.push(rec);
     return;
   }
   if (!result || typeof result !== 'object') {
-    unchecked.push({ name: disk.name, what: `no check for ${spec.what} yet` });
+    unchecked.push({ name: disk.name, what: say(201, spec.what) });
     if (role === 'thing') filesOut.push(rec);
     return;
   }
   const facts = result.facts && typeof result.facts === 'object' && !Array.isArray(result.facts) ? result.facts : {};
+  // What a file says of itself is shown to people, and a mail address in it isn't.
+  let holds = false;
+  const heard = (words) => { if (addressesIn(String(words)).length) holds = true; return told(words); };
   for (const [k, v] of Object.entries(facts)) {
     if (k === 'name' || k === 'bytes' || k === 'sha256') continue;
-    rec[k] = v;
+    if (addressInJson(JSON.stringify(v) ?? '')) holds = true;
+    else rec[k] = v;
   }
   // A file can be wrong in a hundred thousand places. The first ones say enough.
   const wrong = result.problems || [];
   for (const p of wrong.slice(0, MOST_PROBLEMS)) {
-    problems.push(problem(disk.where, showShort(p.what), p.fix || 'Fix the file.'));
+    problems.push(problem(disk.where, heard(p.what), p.fix ? told(p.fix) : say(203)));
   }
   if (wrong.length > MOST_PROBLEMS) {
-    problems.push(problem(disk.where, 'and more of that kind', 'Mend these first, then run the check again.'));
+    problems.push(problem(disk.where, say(204), say(205)));
   }
   for (const look of (result.looks || []).slice(0, MOST_PROBLEMS)) {
     looks.push({
       where: disk.where,
-      what: showShort(look.what),
-      fix: look.fix,
+      what: heard(look.what),
+      fix: told(look.fix),
     });
   }
+  if (holds) address(disk.where, say(206));
   if (role === 'thing') filesOut.push(rec);
 }
 
@@ -598,12 +609,13 @@ async function lookFile(disk, role, kind, opts, filesOut, problems, looks, unche
  * Read one entry folder. `opts.modules` is for tests: a map of module file name
  * to `{ look, clean }`. Production loads `glb.mjs`, `picture.mjs` and `sound.mjs`
  * next to this file, or says NOT CHECKED when a module is not there yet.
+ * `address` in the answer is true if its words hold something like a mail address. None of its texts does.
  */
 export async function read(folder, opts = {}) {
   const result = await readAll(folder, opts);
   if (result.problems.length > 4 * MOST_PROBLEMS) {
     result.problems.length = 4 * MOST_PROBLEMS;
-    result.problems.push(problem(String(folder), 'and more', 'Mend these first, then run the check again.'));
+    result.problems.push(problem(showFolder(folder), say(207), say(205)));
   }
   return result;
 }
@@ -613,21 +625,25 @@ async function readAll(folder, opts) {
   const looks = [];
   const unchecked = [];
   const files = [];
-  const result = { entry: null, files, problems, looks, unchecked };
+  const result = { entry: null, files, problems, looks, unchecked, address: false };
+  const address = (where, what) => {
+    result.address = true;
+    problems.push(problem(where, what, say(208)));
+  };
   const root = realRoot(folder, opts.cwd);
-  const shown = String(folder).replaceAll('\\', '/');
+  const shown = showFolder(folder);
 
   const st = loadStat(root);
   if (!st) {
-    problems.push(problem(shown, 'the folder is not there', 'Give a folder that holds an entry.'));
+    problems.push(problem(shown, say(209), say(121)));
     return result;
   }
   if (st.isSymbolicLink()) {
-    problems.push(problem(shown, 'the folder is a symbolic link', 'Give the real folder.'));
+    problems.push(problem(shown, say(210), say(211)));
     return result;
   }
   if (!st.isDirectory()) {
-    problems.push(problem(shown, 'that path is not a folder', 'Give a folder that holds an entry.'));
+    problems.push(problem(shown, say(212), say(121)));
     return result;
   }
 
@@ -646,8 +662,8 @@ async function readAll(folder, opts) {
     problems.push(
       problem(
         shown,
-        `the folder is ${mb(total)} MB, and 10 MB is the limit`,
-        'Make the files smaller.',
+        say(213, mb(total)),
+        say(214),
       ),
     );
   }
@@ -655,11 +671,11 @@ async function readAll(folder, opts) {
   for (const f of disk.names) {
     if (f.name.startsWith('.')) {
       problems.push(
-        problem(f.where, `"${show(f.name)}" is not a file we take`, 'Take out everything that begins with a point.'),
+        problem(f.where, say(182, showPath(f.name)), say(215)),
       );
     } else if (FORBIDDEN_FILE.has(f.name.toLowerCase())) {
       problems.push(
-        problem(f.where, `"${show(f.name)}" is not a file we take`, 'Take it out of the folder.'),
+        problem(f.where, say(182, showPath(f.name)), say(131)),
       );
     }
   }
@@ -667,19 +683,22 @@ async function readAll(folder, opts) {
   let entry = null;
   const jsonWhere = jsonDisk ? jsonDisk.where : slash(shown, jsonName);
   if (!jsonDisk) {
-    problems.push(problem(jsonWhere, 'entry.json is missing', 'Add entry.json to the folder.'));
+    problems.push(problem(jsonWhere, say(216), say(217)));
   } else if (jsonDisk.bytes > MAX_JSON) {
     problems.push(
-      problem(jsonWhere, 'entry.json is too large to read', 'Keep the fields short, as in docs/entry.md.'),
+      problem(jsonWhere, say(218), say(219)),
     );
   } else {
+    let bytes;
     let raw;
     try {
-      raw = readFileSync(jsonDisk.path, 'utf8').replace(/^\uFEFF/, '');
+      bytes = readFileSync(jsonDisk.path);
+      raw = bytes.toString('utf8').replace(/^\uFEFF/, '');
     } catch {
-      problems.push(problem(jsonWhere, 'entry.json cannot be read', 'Put a JSON file there.'));
+      problems.push(problem(jsonWhere, say(220), say(221)));
       return result;
     }
+    if (addressInJson(bytes)) address(jsonWhere, say(222));
     entry = parseEntry(jsonWhere, raw, problems);
     if (entry) {
       checkTextFields(jsonWhere, entry, problems);
@@ -695,8 +714,8 @@ async function readAll(folder, opts) {
           problems.push(
             problem(
               jsonWhere,
-              `"files" names ${show(name)}, which is missing`,
-              'Put the file in the folder, or take it out of "files".',
+              say(223, showPath(name)),
+              say(224),
             ),
           );
         }
@@ -707,8 +726,8 @@ async function readAll(folder, opts) {
           problems.push(
             problem(
               f.where,
-              `"${show(f.name)}" is not in "files"`,
-              'Add it to "files", or take it out of the folder.',
+              say(225, showPath(f.name)),
+              say(226),
             ),
           );
         }
@@ -719,14 +738,14 @@ async function readAll(folder, opts) {
         problems.push(
           problem(
             shown,
-            `this ${kind} has no preview`,
-            'Add preview.jpg, preview.png or preview.webp.',
+            say(227, kind),
+            say(228),
           ),
         );
       }
       if (previewDisks.length > 1) {
         problems.push(
-          problem(shown, 'the folder has more than one preview', 'Keep one of preview.jpg, preview.png or preview.webp.'),
+          problem(shown, say(229), say(230)),
         );
       }
 
@@ -734,10 +753,10 @@ async function readAll(folder, opts) {
         for (const name of wanted) {
           const f = onDisk.get(name);
           if (!f) continue;
-          await lookFile(f, 'thing', entry.kind, opts, files, problems, looks, unchecked);
+          await lookFile(f, 'thing', entry.kind, opts, files, problems, looks, unchecked, address);
         }
         for (const f of previewDisks) {
-          await lookFile(f, 'preview', entry.kind, opts, files, problems, looks, unchecked);
+          await lookFile(f, 'preview', entry.kind, opts, files, problems, looks, unchecked, address);
         }
       }
 
@@ -755,7 +774,7 @@ async function cleanOne(disk, opts, reports) {
     reports.push({
       where: disk.where,
       unchecked: true,
-      what: `no check for this ending yet`,
+      what: say(231),
       removed: [],
       left: [],
     });
@@ -764,9 +783,9 @@ async function cleanOne(disk, opts, reports) {
   if (disk.bytes > MAX_BYTES) {
     reports.push({
       where: disk.where,
-      what: `it is ${mb(disk.bytes)} MB, and 10 MB is the limit`,
+      what: say(198, mb(disk.bytes)),
       removed: [],
-      left: ['the whole file, because it is over the size we read'],
+      left: [say(232)],
     });
     return;
   }
@@ -775,7 +794,7 @@ async function cleanOne(disk, opts, reports) {
     reports.push({
       where: disk.where,
       unchecked: true,
-      what: `no check for ${spec.what} yet`,
+      what: say(201, spec.what),
       removed: [],
       left: [],
     });
@@ -787,7 +806,7 @@ async function cleanOne(disk, opts, reports) {
   } catch {
     reports.push({
       where: disk.where,
-      what: `"${show(disk.name)}" cannot be read`,
+      what: say(124, showPath(disk.name)),
       removed: [],
       left: [],
     });
@@ -800,7 +819,7 @@ async function cleanOne(disk, opts, reports) {
     reports.push({
       where: disk.where,
       unchecked: true,
-      what: `the clean for ${spec.what} failed`,
+      what: say(233, spec.what),
       removed: [],
       left: [],
     });
@@ -813,7 +832,15 @@ async function cleanOne(disk, opts, reports) {
     Buffer.isBuffer(next) && Buffer.isBuffer(bytes)
       ? next.equals(bytes)
       : Buffer.from(next).equals(Buffer.from(bytes));
-  if (!same) writeFileSync(disk.path, next);
+  if (!same) {
+    try {
+      writeFileSync(disk.path, next);
+    } catch {
+      // What the system says about it holds the whole path, so it isn't handed on.
+      reports.push({ where: disk.where, unchecked: true, failed: say(234), removed: [], left: [] });
+      return;
+    }
+  }
   reports.push({ where: disk.where, removed, left, wrote: !same });
 }
 
@@ -821,12 +848,12 @@ async function cleanOne(disk, opts, reports) {
 export async function clean(folder, opts = {}) {
   const reports = [];
   const root = realRoot(folder, opts.cwd);
-  const shown = String(folder).replaceAll('\\', '/');
+  const shown = showFolder(folder);
   const st = loadStat(root);
   if (!st || !st.isDirectory() || st.isSymbolicLink()) {
     reports.push({
       where: shown,
-      what: 'the folder is not there',
+      what: say(209),
       removed: [],
       left: [],
     });
@@ -837,9 +864,9 @@ export async function clean(folder, opts = {}) {
   if (total > MAX_BYTES) {
     reports.push({
       where: shown,
-      what: `the folder is ${mb(total)} MB, and 10 MB is the limit`,
+      what: say(213, mb(total)),
       removed: [],
-      left: ['the whole folder, because it is over the size we read'],
+      left: [say(235)],
     });
     return reports;
   }

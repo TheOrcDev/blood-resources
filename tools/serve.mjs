@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { print, run, say, showPath, started, Stop } from "./lib/say.mjs";
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -25,9 +25,8 @@ const TYPES = {
   ".ico": "image/x-icon",
 };
 
-function fail(message) {
-  console.error(message);
-  process.exit(1);
+function fail(text) {
+  throw new Stop(text);
 }
 
 function typeOf(file) {
@@ -140,7 +139,7 @@ export function createServer(dir) {
 export function listen(dir, opts = {}) {
   const root = path.resolve(dir);
   if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
-    fail("Can't serve " + root + ": no such folder. Run node tools/page.mjs --index samples/index.json --out out/ first.");
+    fail(say(1400, showPath(root)));
   }
   const host = opts.host || "127.0.0.1";
   const port = opts.port ?? 4173;
@@ -148,18 +147,14 @@ export function listen(dir, opts = {}) {
   return new Promise((resolve, reject) => {
     server.on("error", (err) => {
       if (err.code === "EADDRINUSE") {
-        fail(
-          "Port " +
-            port +
-            " is already in use. Stop the other program, or pick another port with --port NUMBER."
-        );
+        reject(new Stop(say(1401, port)));
+        return;
       }
       reject(err);
     });
     server.listen(port, host, () => {
       const addr = server.address();
-      const shown = "http://" + host + ":" + addr.port + "/";
-      console.log(shown);
+      print(say(1410, showPath(host), addr.port));
       resolve(server);
     });
   });
@@ -173,13 +168,13 @@ function parseArgs(argv) {
       const v = argv[++i];
       const n = Number(v);
       if (!Number.isInteger(n) || n < 0 || n > 65535) {
-        fail("Need a port number after --port, from 0 to 65535.");
+        fail(say(1402));
       }
       got.port = n;
     } else if (a.startsWith("-")) {
-      fail("Unknown flag " + a + ". Use: node tools/serve.mjs out/");
+      fail(say(1403, showPath(a)));
     } else if (got.dir) {
-      fail("Give one folder to serve, not " + got.dir + " and " + a + ".");
+      fail(say(1404, showPath(got.dir), showPath(a)));
     } else {
       got.dir = a;
     }
@@ -190,11 +185,9 @@ function parseArgs(argv) {
 async function main() {
   const got = parseArgs(process.argv.slice(2));
   if (!got.dir) {
-    fail("Need a folder to serve. Example: node tools/serve.mjs out/");
+    fail(say(1405));
   }
   await listen(got.dir, { port: got.port });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  main();
-}
+if (started(import.meta.url)) run(main, 1);

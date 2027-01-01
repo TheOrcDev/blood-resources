@@ -73,14 +73,15 @@ function whats(result) {
 }
 
 function looksWhat(result) {
-  return result.looks.map((p) => p.what);
+  // How many names it has is said for each of them.
+  return result.looks.map((p) => p.what).filter((what) => !/^it has \d+ names of parts/.test(what));
 }
 
 test('a good file is taken', () => {
   const bytes = triangle();
   const result = look(bytes, 'box.glb', { kind: 'model', role: 'thing' });
   assert.deepEqual(result.problems, []);
-  assert.deepEqual(result.looks, []);
+  assert.deepEqual(result.looks.map((p) => p.what), ['it has 2 names of parts or of the program that made it']);
   assert.equal(result.facts.triangles, 1);
   assert.deepEqual(result.facts.metres, [1, 1, 0]);
   assert.equal(result.facts.pictures, 0);
@@ -139,6 +140,10 @@ test('the look at normals is a hint: more of them than it reads, in parts that n
   const f = () => ({ ...far }), more = 'have no length or a wrong one. It has more, which were not looked at';
   // No part of the file behind them: all are zero, and each counts.
   assert.deepEqual(says(zeros(3)), ['3 of its 3 normals have no length or a wrong one']);
+  // Good ones all, and still it says that it has not seen them all.
+  const fine = Buffer.alloc(4); fine.writeFloatLE(1); fine.copy(bin, 36);
+  assert.deepEqual(says(f(), f(), f()), []); assert.deepEqual(says(f(), f(), f(), zeros(100_001)), ['only 900000 of its normals were looked at, and it has more']);
+  bin.writeFloatLE(0, 36);
   assert.deepEqual(says(f(), f(), f()), ['3 of its 900000 normals have no length or a wrong one']);
   assert.deepEqual(says(f(), f(), f(), f()), [`3 of the 900000 normals looked at ${more}`]);
   assert.deepEqual(says(f(), f(), f(), zeros(100_000)), ['100003 of its 1000000 normals have no length or a wrong one']);
@@ -154,7 +159,7 @@ test('it refuses anything that is not glTF 2, a length that does not fit, bytes 
   assert.match(whats(look(v1, 'v1.glb')).join('\n'), /glTF 1/);
 
   const oldAsset = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], { asset: { version: '1.0' } });
-  assert.match(whats(look(oldAsset, 'old.glb')).join('\n'), /glTF 1\.0/);
+  assert.match(whats(look(oldAsset, 'old.glb')).join('\n'), /not glTF 2\.0 inside/);
 
   const cut = Buffer.from(good);
   cut.writeUInt32LE(cut.length + 80, 8);
@@ -204,7 +209,7 @@ test('it refuses every extension that docs/entry.md does not name', () => {
   assert.deepEqual(look(allowed, 'ok.glb').problems, []);
 });
 
-test('it refuses extras, and looks at every word: 64 signs at most, none that nobody sees', () => {
+test('it refuses extras, and looks at every word: 64 signs at most, and only plain ones', () => {
   const extras = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
     nodes: [{ mesh: 0, name: 'box', extras: { note: 'hidden' } }],
   });
@@ -213,24 +218,35 @@ test('it refuses extras, and looks at every word: 64 signs at most, none that no
   const oddKey = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
     meshes: [{ primitives: [{ attributes: { POSITION: 0 }, mode: 4 }], name: 'mesh', foo: 1 }],
   });
-  assert.match(whats(look(oddKey, 'foo.glb')).join('\n'), /"foo"/);
+  assert.match(whats(look(oddKey, 'foo.glb')).join('\n'), /meshes\[0\] has a field that nobody here knows/);
 
   const long = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
     asset: { version: '2.0', generator: 'g'.repeat(80), copyright: 'c'.repeat(70) },
   });
   const words = whats(look(long, 'long.glb')).join('\n');
   assert.match(words, /asset\.generator has 80 signs/);
-  assert.match(words, /asset\.copyright has 70 signs/);
+  assert.match(words, /it has a copyright line/);
 
   const hidden = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
     nodes: [{ mesh: 0, name: `box\u200b` }],
   });
-  assert.match(whats(look(hidden, 'zw.glb')).join('\n'), /nobody sees/);
+  assert.match(whats(look(hidden, 'zw.glb')).join('\n'), /signs we don't take/);
 
   const turned = triangle([[0, 0, 0], [1, 0, 0], [0, 1, 0]], {
     meshes: [{ primitives: [{ attributes: { POSITION: 0 }, mode: 4 }], name: `mesh\u202e` }],
   });
-  assert.match(whats(look(turned, 'rtl.glb')).join('\n'), /nobody sees/);
+  assert.match(whats(look(turned, 'rtl.glb')).join('\n'), /signs we don't take/);
+
+  // No message repeats a word of the file, and clean takes out the names that we don't take.
+  for (const name of ['a@b', 'a/b', 'a: b', 'caf\u00e9', 'a\nb']) {
+    const r = look(triangle(undefined, { nodes: [{ mesh: 0, name }] }), 'n.glb'); assert.deepEqual(whats(r), ["nodes[0].name has signs we don't take"]);
+    const out = clean(triangle(undefined, { nodes: [{ mesh: 0, name }] })); assert.deepEqual(out.removed, ['the name of nodes[0]']); assert.deepEqual(whats(look(out.bytes, 'n.glb')), []);
+  }
+  for (const generator of ['ORC BLOOD starters/art', 'bloodshot', 'glTF-Transform v4.1.0']) assert.deepEqual(whats(look(triangle(undefined, { asset: { version: '2.0', generator } }), 'g.glb')), []);
+  for (const generator of ['https://example.com', 'a@b']) assert.deepEqual(whats(look(triangle(undefined, { asset: { version: '2.0', generator } }), 'g.glb')), ["asset.generator has signs we don't take"]);
+  const odd = look(triangle(undefined, { SECRET: 1, extensionsUsed: ['SECRET'], asset: { version: 'SECRET' } }), 'o.glb'); assert.ok(odd.problems.length >= 3); assert.doesNotMatch(JSON.stringify(odd), /SECRET/);
+  // Numbers that no mesh, clip or skin uses are bytes that nobody sees.
+  const free = modelJson(); assert.match(whats(look(buildGlb({ ...free, accessors: [free.accessors[0], free.accessors[0]] }, positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]])), 'f.glb')).join('\n'), /nothing uses accessors\[1\]/);
 });
 
 test('it refuses unused bytes, a description over 1 MB, and one nested deeper than 32', () => {
@@ -308,7 +324,7 @@ test('it refuses more than 200,000 triangles, and gives each picture inside to p
   assert.equal(calls.length, 1);
   assert.equal(calls[0].role, 'inside');
   assert.equal(calls[0].kind, 'model');
-  assert.equal(calls[0].name, 'skin');
+  assert.equal(calls[0].name, 'image 0');
   assert.equal(calls[0].bytes, PNG.length);
   assert.deepEqual(stubbed.problems.filter((p) => p.what.includes('NOT CHECKED')), []);
 
@@ -519,4 +535,144 @@ test('parts of meshes that give no point and no triangle have a limit too', () =
   assert.equal(found.length, 1);
   const fine = triangle(undefined, { nodes: nodes.slice(0, 100), scenes: [{ nodes: nodes.slice(0, 100).map((_, i) => i) }] });
   assert.deepEqual(look(fine, 'fine.glb').problems, []);
+});
+
+test('each list in a model has as many numbers as its place asks for', () => {
+  const COUNT = /has another count of numbers than it needs/, see = (over, extra) => whats(look(triangle(undefined, over, extra), 'a.glb', {})), n = (long) => Array(long).fill(1), node = (more) => ({ nodes: [{ mesh: 0, ...more }] }), mat = (m) => ({ materials: [m] });
+  const places = { 'nodes[0].translation': [3, (v) => node({ translation: v })], 'nodes[0].scale': [3, (v) => node({ scale: v })], 'nodes[0].rotation': [4, (v) => node({ rotation: v })], 'nodes[0].matrix': [16, (v) => node({ matrix: v })], 'materials[0].emissiveFactor': [3, (v) => mat({ emissiveFactor: v })], 'materials[0].pbrMetallicRoughness.baseColorFactor': [4, (v) => mat({ pbrMetallicRoughness: { baseColorFactor: v } })], 'materials[0].extensions.KHR_materials_specular.specularColorFactor': [3, (v) => mat({ extensions: { KHR_materials_specular: { specularColorFactor: v } } })], ...Object.fromEntries(['min', 'max'].map((k) => [`accessors[0].${k}`, [3, (v) => ({ accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', [k]: v }] })]])) };
+  for (const [where, [long, over]] of Object.entries(places)) {
+    assert.ok(!see(over(n(long))).some((w) => COUNT.test(w)), where);
+    for (const wrong of [n(long - 1), n(long + 1), n(24), [], [...n(long - 1), [1]], [...n(long - 1), null]]) assert.ok(see(over(wrong)).some((w) => COUNT.test(w) && w.startsWith(where)), `${where}: ${JSON.stringify(wrong)}`);
+  }
+  // As many weights as there are shapes to go to, and the same number of shapes in each part.
+  const target = { POSITION: 0 }, mesh = (weights, ...targets) => ({ meshes: [{ weights, primitives: targets.map((t) => ({ attributes: { POSITION: 0 }, targets: Array(t).fill(target) })) }] });
+  assert.deepEqual(see(mesh([0, 1], 2)), []); assert.deepEqual(see({ ...mesh([0, 1], 2), ...node({ weights: [1, 0] }) }), []);
+  for (const over of [mesh(n(24), 2), mesh([1], 2), mesh([0, 1], 2, 1), { ...mesh(undefined, 2), ...node({ weights: n(24) }) }, node({ weights: n(24) })]) assert.ok(see(over).some((w) => COUNT.test(w)));
+  // The same name asks for something else at another place: of a texture, `scale` and `rotation` are one number.
+  const textured = (more) => whats(look(triangle(undefined, mat({ normalTexture: { index: 0, ...more } })), 'a.glb', {})).filter((w) => /normalTexture/.test(w)), moved = (m) => ({ extensions: { KHR_texture_transform: m } });
+  for (const good of [{}, { scale: 1 }, moved({ offset: [0, 1], rotation: 1, scale: [2, 2] })]) assert.ok(!textured(good).some((w) => COUNT.test(w) || /another kind/.test(w)), JSON.stringify(textured(good)));
+  for (const wrong of [{ scale: [1, 1, 1] }, moved({ rotation: [0, 0, 0, 1] }), moved({ scale: [1, 1, 1] }), moved({ offset: [1] })]) assert.ok(textured(wrong).some((w) => COUNT.test(w)), JSON.stringify(wrong));
+  // One number stays one, and a joint is named once.
+  for (const over of [mat({ alphaCutoff: n(24) }), mat({ doubleSided: n(24) }), mat({ pbrMetallicRoughness: { metallicFactor: [1] } }), { skins: [{ joints: n(24).map(() => 0) }] }]) assert.ok(see(over).some((w) => COUNT.test(w)), JSON.stringify(over));
+});
+
+test('the description of a model is filled up with at most three spaces', () => {
+  const json = modelJson(), bin = positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]]); let text = JSON.stringify(json); while (text.length % 4) text = text.replace('{', '{ ');
+  const see = (behind) => whats(look(buildGlb(json, bin, { jsonData: Buffer.from(text + behind) }), 'a.glb', {}));
+  assert.deepEqual(see(''), []); for (const behind of ['    ', ' '.repeat(400), '\t\n\t\n', '   ']) assert.ok(see(behind).includes('its JSON part is filled up with more than it needs'), JSON.stringify(behind));
+  // Of one to three signs each is a space, and nothing stands in front either.
+  const raw = (whole) => whats(look(buildGlb(json, bin, { jsonData: Buffer.from(whole) }), 'a.glb', {})), short = text.replace(/ /g, '');
+  let base = short; while (base.length % 4 !== 1) base = base.replace('{', '{ ');
+  assert.deepEqual(raw(`${base}   `), []); for (const end of ['\t  ', '  \n', ' \r ']) assert.ok(raw(base + end).includes('its JSON part is filled up with more than it needs'), JSON.stringify(end)); assert.ok(raw(`   ${base}`).includes('its JSON part is filled up with more than it needs'));
+});
+
+test('each byte of a view belongs to a number, and each number to its own view', () => {
+  const at = positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), A = { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' };
+  const see = (bin, views, accessors, more = {}) => whats(look(buildGlb(modelJson({ buffers: [{ byteLength: bin.length }], bufferViews: views.map((v) => ({ buffer: 0, ...v })), accessors, ...more }), bin), 'a.glb', {})), LEFT = /bufferViews\[0\] holds bytes that nothing uses/;
+  const words = Buffer.from('mail me, someone');
+  assert.deepEqual(see(at, [{ byteLength: 36 }], [A]), []);
+  assert.ok(see(Buffer.concat([at, words]), [{ byteLength: 52 }], [A]).some((w) => LEFT.test(w)));
+  // Between the numbers of a view with gaps stands 0, or another accessor.
+  const wide = (fill) => { const b = Buffer.alloc(48); for (let i = 0; i < 3; i++) { at.copy(b, i * 16, i * 12, i * 12 + 12); b.write(fill, i * 16 + 12, 'latin1'); } return b; }, V = [{ byteLength: 48, byteStride: 16 }];
+  assert.deepEqual(see(wide('\0'), V, [A]), []); assert.ok(see(wide('word'), V, [A]).some((w) => LEFT.test(w)));
+  const C = { bufferView: 0, byteOffset: 12, componentType: 5121, normalized: true, count: 3, type: 'VEC4' }; assert.deepEqual(see(wide('word'), V, [A, C], { meshes: [{ primitives: [{ attributes: { POSITION: 0, COLOR_0: 1 } }] }] }), []);
+  // An accessor that reads on into the next view.
+  assert.ok(see(Buffer.concat([at, at]), [{ byteLength: 24 }, { byteOffset: 24, byteLength: 48 }], [A, { ...A, bufferView: 1, count: 4 }], { meshes: [{ primitives: [{ attributes: { POSITION: 0 } }, { attributes: { POSITION: 1 } }] }] }).some((w) => /accessors\[0\]/.test(w)));
+  // Very many that read the same bytes are stopped, not read.
+  const big = Buffer.alloc(3_000_000), t0 = performance.now(), many = Array.from({ length: 5000 }, (_, i) => ({ bufferView: 0, componentType: 5121, count: 2_990_000 - i, type: 'SCALAR' }));
+  assert.ok(see(big, [{ byteLength: big.length }], many).length); assert.ok(performance.now() - t0 < 5000, `${performance.now() - t0} ms`);
+  const views = Array.from({ length: 5000 }, () => ({ byteLength: big.length })), t1 = performance.now(); assert.ok(see(big, views, [A]).length); assert.ok(performance.now() - t1 < 8000, `${performance.now() - t1} ms`);
+});
+
+test('each value in a model is of the kind that its place asks for', () => {
+  const KIND = /is of another kind than its place asks for/, see = (over) => whats(look(triangle(undefined, over), 'a.glb', {})), mat = (m) => ({ materials: [m] });
+  assert.deepEqual(see({}), []);
+  const A = { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }, V = { buffer: 0, byteLength: 36 }, P = { attributes: { POSITION: 0 } };
+  for (const over of [mat({ doubleSided: 7 }), mat({ alphaCutoff: true }), mat({ alphaCutoff: {} }), mat({ alphaCutoff: null }), mat({ pbrMetallicRoughness: 5 }), mat({ pbrMetallicRoughness: { metallicFactor: { a: 1 } } }), mat({ normalTexture: { index: 0.5 } }), mat({ extensions: { KHR_materials_specular: { specularTexture: { index: 0, mail: 1 } } } }), mat({ name: 5 }), { scene: -1 }, { accessors: [{ ...A, normalized: 1 }] }, { accessors: [{ ...A, byteOffset: -4 }] }, { accessors: [{ ...A, byteOffset: null }] }, { bufferViews: [{ ...V, byteOffset: -4 }] }, { bufferViews: [{ ...V, byteStride: 12.5 }] }, { meshes: [{ primitives: [{ ...P, mode: 'x' }] }] }, { meshes: [{ primitives: [{ attributes: [0] }] }] }, { extensionsUsed: [7] }]) assert.ok(see(over).some((w) => KIND.test(w)), `${JSON.stringify(over)}: ${see(over)}`);
+});
+
+test('each number that points somewhere stays inside what it points into, one too small and one too big', () => {
+  // A model with every kind of them: points, an index list, a shape to go to, weights and joints, two bones, a clip, and a picture on each place.
+  const at = positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), floats = (...all) => { const b = Buffer.alloc(all.length * 4); all.forEach((x, i) => b.writeFloatLE(x, i * 4)); return b; }, one = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const pieces = [at, Buffer.concat([at]), Buffer.from([0, 1, 2, 0]), Buffer.alloc(12), floats(...Array(3).fill([1, 0, 0, 0]).flat()), floats(...one, ...one), floats(0, 1), floats(0, 0, 0, 1, 0, 0), Buffer.concat([PNG, Buffer.alloc((4 - PNG.length % 4) % 4)])], lengths = pieces.map((p, i) => (i === 2 ? 3 : i === 8 ? PNG.length : p.length));
+  let from = 0; const bufferViews = pieces.map((p, i) => { const v = { buffer: 0, byteOffset: from, byteLength: lengths[i] }; from += p.length; return v; }), bin = Buffer.concat(pieces);
+  const A = (bufferView, componentType, count, type) => ({ bufferView, byteOffset: 0, componentType, count, type }), tex = { index: 0, texCoord: 0 };
+  const full = () => structuredClone({
+    asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0, 1] }], nodes: [{ mesh: 0, skin: 0 }, { children: [2] }, {}],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0, JOINTS_0: 3, WEIGHTS_0: 4 }, indices: 2, material: 0, targets: [{ POSITION: 1 }] }] }],
+    accessors: [A(0, 5126, 3, 'VEC3'), A(1, 5126, 3, 'VEC3'), A(2, 5121, 3, 'SCALAR'), A(3, 5121, 3, 'VEC4'), A(4, 5126, 3, 'VEC4'), A(5, 5126, 2, 'MAT4'), A(6, 5126, 2, 'SCALAR'), A(7, 5126, 2, 'VEC3')],
+    bufferViews, buffers: [{ byteLength: bin.length }], skins: [{ joints: [1, 2], skeleton: 1, inverseBindMatrices: 5 }], animations: [{ channels: [{ sampler: 0, target: { node: 1, path: 'translation' } }], samplers: [{ input: 6, output: 7 }] }],
+    images: [{ bufferView: 8, mimeType: 'image/png' }], samplers: [{}], textures: [{ source: 0, sampler: 0 }], extensionsUsed: ['KHR_materials_specular'],
+    materials: [{ normalTexture: tex, occlusionTexture: tex, emissiveTexture: tex, pbrMetallicRoughness: { baseColorTexture: tex, metallicRoughnessTexture: tex }, extensions: { KHR_materials_specular: { specularTexture: tex, specularColorTexture: tex } } }],
+  });
+  const see = (json) => look(buildGlb(json, bin), 'a.glb', {}).problems; assert.deepEqual(see(full()).map((p) => p.what), []);
+  // Each of them, found by going through the whole model, so a new place can't be forgotten: these are the only whole numbers that don't point.
+  const no = /^(?:componentType|texCoord)$/, size = /^(?:count|byteLength)$/, places = [], go = (v, way) => { for (const [k, x] of Object.entries(v)) { if (Number.isInteger(x) && !no.test(k)) places.push([...way, k]); else if (x && typeof x === 'object') go(x, [...way, k]); } }; go(full(), []);
+  assert.ok(places.length > 60, places.length);
+  for (const way of places) for (const wrong of [-1, -36, (x) => x + 1, 1000, 2 ** 31, 2 ** 53, 0.5]) {
+    const json = full(), last = way.at(-1); let o = json; for (const k of way.slice(0, -1)) o = o[k]; const was = o[last], list = { bufferView: 'bufferViews', buffer: 'buffers' }[last];
+    // One more than the last is too big for an index, and one byte or number more for a length. A view may reach up to the end of the binary part.
+    const next = typeof wrong !== 'function' ? wrong : way[0] === 'bufferViews' && last !== 'buffer' ? bin.length - o[last === 'byteLength' ? 'byteOffset' : 'byteLength'] + 1 : size.test(last) || last === 'byteOffset' ? was + 1 : list ? json[list].length : 1000; if (next === was) continue;
+    // The rule for places has to say it by itself, without the one for kinds of values.
+    o[last] = next; assert.ok(see(json).some((p) => !/is of another kind than/.test(p.what)), `${way.join('.')}: ${was} to ${next}`);
+  }
+});
+
+test('an accessor reads nothing before or behind its own view', () => {
+  const at = positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), A = { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }, two = (second, bin = Buffer.concat([at, at])) => whats(look(buildGlb(modelJson({ buffers: [{ byteLength: 72 }], bufferViews: [{ buffer: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: 36 }], accessors: [A, { ...A, bufferView: 1, ...second }], meshes: [{ primitives: [0, 1].map((POSITION) => ({ attributes: { POSITION } })) }] }), bin), 'a.glb', {}));
+  assert.deepEqual(two({}), []); const empty = Buffer.concat([at, Buffer.alloc(36)]);
+  // A view lies in a buffer that is there.
+  for (const over of [{ buffers: [] }, { bufferViews: [{ byteLength: 36 }] }, { bufferViews: [{ buffer: 1, byteLength: 36 }] }]) assert.ok(whats(look(triangle(undefined, over), 'a.glb', {})).some((w) => /bufferViews\[0\]\.buffer/.test(w)), JSON.stringify(over));
+  for (const byteOffset of [-36, -12, -1, 1, 12, 36]) { const r = two({ byteOffset }, empty); assert.ok(r.some((w) => /accessors\[1\]/.test(w)), `${byteOffset}: ${r}`); }
+});
+
+test('what is only too much of a model is told apart from what nobody reads', () => {
+  const see = (over) => look(triangle(undefined, over), 'a.glb', {}).problems.map((p) => Boolean(p.limit));
+  assert.deepEqual(see({ nodes: [{ mesh: 0, name: 'a'.repeat(65) }] }), [true]);
+  assert.deepEqual(see({ nodes: [{ mesh: 0, name: 'a b, c' }] }), [false]);
+});
+
+test('the binary part is exactly its one buffer, filled up to four bytes', () => {
+  const at = positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), A = { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }, WHOLE = 'its binary part is not exactly its one buffer', see = (binData, over = {}) => whats(look(buildGlb(modelJson({ accessors: [A], ...over }), at, { binData }), 'a.glb', {}));
+  assert.deepEqual(see(at), []); for (const more of [1, 4, 8, 400]) assert.ok(see(Buffer.concat([at, Buffer.alloc(more)])).includes(WHOLE), `${more}`);
+  // 37 bytes: three more fill it up, and they are 0.
+  const list = (fill, long = 37) => see(Buffer.concat([at, Buffer.from([0]), Buffer.from(fill)]), { accessors: [A, { bufferView: 1, componentType: 5121, count: 1, type: 'SCALAR' }], bufferViews: [{ buffer: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: 1 }], buffers: [{ byteLength: long }], meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }] });
+  assert.deepEqual(list([0, 0, 0]), []); for (const fill of [[], [0], [0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0], [0, 97, 0]]) assert.ok(list(fill).length, `${fill}`);
+  assert.ok(see(at, { buffers: [{ byteLength: 36 }, { byteLength: 36 }] }).includes(WHOLE)); assert.ok(see(at, { buffers: [{ byteLength: 32 }] }).length);
+});
+
+test('a matrix of two or three columns is not taken', () => {
+  const at = positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]]);
+  for (const [type, componentType, long] of [['MAT2', 5121, 12], ['MAT2', 5121, 24], ['MAT3', 5121, 27], ['MAT3', 5123, 54], ['MAT2', 5126, 48]]) { const bin = Buffer.concat([at, Buffer.alloc(Math.ceil(long / 4) * 4)]); const r = whats(look(buildGlb(modelJson({ accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }, { bufferView: 1, componentType, count: 3, type }], bufferViews: [{ buffer: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: long }], buffers: [{ byteLength: 36 + long }], meshes: [{ primitives: [{ attributes: { POSITION: 0, COLOR_0: 1 } }] }] }), bin), 'a.glb', {})); assert.ok(r.some((w) => /accessors\[1\]/.test(w)), `${type} ${long}: ${r}`); }
+});
+
+test('a view is no longer than its numbers need', () => {
+  const at = positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), A = { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }, LEFT = /bufferViews\[0\] holds bytes that nothing uses/;
+  const see = (bin, view, more = {}) => whats(look(buildGlb(modelJson({ accessors: [{ ...A, ...more }], bufferViews: [{ buffer: 0, byteLength: bin.length, ...view }], buffers: [{ byteLength: bin.length }] }), bin), 'a.glb', {}));
+  // Zeros too: three may fill it up, a fourth is too many, and in front of the first number as well.
+  for (const [more, good] of [[0, true], [3, true], [4, false], [40, false], [4000, false]]) { const r = see(Buffer.concat([at, Buffer.alloc(more)]), {}); assert.equal(!r.some((w) => LEFT.test(w)), good, `${more}: ${r}`); }
+  assert.ok(see(Buffer.concat([Buffer.alloc(12), at]), {}, { byteOffset: 12 }).some((w) => LEFT.test(w)));
+  // With a step there are gaps of any size up to the end of the last one, and not one step more.
+  const wide = (steps) => { const b = Buffer.alloc(steps * 40); for (let i = 0; i < 3; i++) at.copy(b, i * 40, i * 12, i * 12 + 12); return b; };
+  assert.deepEqual(see(wide(3), { byteStride: 40 }), []); assert.ok(see(wide(4), { byteStride: 40 }).some((w) => LEFT.test(w)));
+  const far = Buffer.alloc(3 * 256); assert.ok(see(far, { byteStride: 256 }).some((w) => /accessors\[0\]/.test(w)));
+});
+
+test('numbers are taken only in the usual kinds for their purpose', () => {
+  const SIZE = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 }, WIDE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }, KIND = /^accessors\[1\] has a kind of numbers that we do not take for its purpose$/;
+  // Two points of zeros for each purpose in turn, packed or with a step, next to a good triangle.
+  const see = (use, type, componentType, normalized, byteStride) => {
+    const size = SIZE[componentType] * WIDE[type], long = (byteStride ?? size) * 2, at = Buffer.concat([positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), Buffer.alloc(Math.ceil(long / 4) * 4)]), prim = { attributes: { POSITION: 0 } }, clip = (path) => ({ animations: [{ channels: path ? [{ sampler: 0, target: { node: 0, path } }] : [], samplers: [{ input: path === 'times' ? 1 : 2, output: 1 }] }] });
+    const over = { indices: () => { prim.indices = 1; }, 'a target': () => { prim.targets = [{ POSITION: 1 }]; }, 'a tangent of a target': () => { prim.targets = [{ TANGENT: 1 }]; }, bind: () => ({ skins: [{ joints: [0], inverseBindMatrices: 1 }] }), times: () => ({ animations: [{ channels: [{ sampler: 0, target: { node: 0, path: 'weights' } }], samplers: [{ input: 1, output: 2 }] }] }), 'no channel': () => clip() }[use]?.() ?? (/^(?:translation|rotation|scale|weights)$/.test(use) ? clip(use) : (() => { if (!/target|indices/.test(use)) prim.attributes[use] = 1; return {}; })());
+    const accessors = [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }, { bufferView: 1, componentType, count: 2, type, ...(normalized && { normalized }) }]; if (over.animations) accessors.push({ componentType: 5126, count: 2, type: 'SCALAR' });
+    return whats(look(buildGlb(modelJson({ meshes: [{ primitives: [prim] }], accessors, bufferViews: [{ buffer: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: long, ...(byteStride && { byteStride }) }], buffers: [{ byteLength: 36 + long }], ...over }), at), 'a.glb', {})).some((w) => KIND.test(w));
+  };
+  const good = { NORMAL: ['VEC3 5126', 'VEC3 5122 n 8', 'VEC3 5120 n 4'], TANGENT: ['VEC4 5126'], TEXCOORD_0: ['VEC2 5126', 'VEC2 5123 n', 'VEC2 5122 n'], COLOR_0: ['VEC3 5126', 'VEC4 5126', 'VEC4 5121 n', 'VEC4 5123 n'], JOINTS_0: ['VEC4 5121', 'VEC4 5123'], WEIGHTS_0: ['VEC4 5126', 'VEC4 5121 n', 'VEC4 5123 n'], indices: ['SCALAR 5121', 'SCALAR 5123', 'SCALAR 5125'], 'a target': ['VEC3 5126'], 'a tangent of a target': [], bind: ['MAT4 5126'], times: ['SCALAR 5126'], translation: ['VEC3 5126'], scale: ['VEC3 5126'], rotation: ['VEC4 5126'], weights: ['SCALAR 5126'], 'no channel': [] };
+  let refused = 0;
+  for (const [use, kinds] of Object.entries(good)) for (const type of Object.keys(WIDE)) for (const number of Object.keys(SIZE)) for (const n of [false, true]) {
+    const found = kinds.find((k) => k.startsWith(`${type} ${number}`) && k.includes(' n') === n), step = Number(found?.match(/ n (\d)$/)?.[1]) || undefined; assert.equal(see(use, type, number * 1, n, step), !found, `${use}: ${type} ${number} ${n}`); refused += !found;
+  }
+  assert.ok(refused > 800, refused);
+  // Points that would begin between two steps of four bytes, and a step where none belongs.
+  for (const [use, type, number, n, step] of [['NORMAL', 'VEC3', 5120, true], ['NORMAL', 'VEC3', 5122, true], ['NORMAL', 'VEC3', 5122, true, 6], ['TANGENT', 'VEC4', 5126, false, 18], ['indices', 'SCALAR', 5123, false, 4], ['rotation', 'VEC4', 5126, false, 20], ['bind', 'MAT4', 5126, false, 68]]) assert.ok(see(use, type, number, n, step), `${use} ${step}`);
 });

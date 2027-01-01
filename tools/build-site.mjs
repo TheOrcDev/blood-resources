@@ -9,19 +9,14 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 import { indexListed, IndexError } from './index.mjs';
-import { show } from './lib/words.mjs';
+import { run, say, showPath, started } from './lib/say.mjs';
 import { build as buildPage } from './page.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
-
-function fail(message) {
-  console.error(message);
-  process.exit(1);
-}
 
 function copyDir(from, to) {
   let rootStat;
@@ -31,19 +26,19 @@ function copyDir(from, to) {
     return;
   }
   if (rootStat.isSymbolicLink()) {
-    throw new IndexError(`WRONG  ${show(from)}: symbolic links are not copied.`);
+    throw new IndexError(say(1200, showPath(from)));
   }
   if (!rootStat.isDirectory()) return;
   fs.mkdirSync(to, { recursive: true });
   for (const name of fs.readdirSync(from)) {
     if (name.startsWith('.')) {
-      throw new IndexError(`WRONG  ${show(name)}: hidden files are not copied.`);
+      throw new IndexError(say(1201, showPath(name)));
     }
     const src = path.join(from, name);
     const dest = path.join(to, name);
     const st = fs.lstatSync(src);
     if (st.isSymbolicLink()) {
-      throw new IndexError(`WRONG  ${show(src)}: symbolic links are not copied.`);
+      throw new IndexError(say(1200, showPath(src)));
     }
     if (st.isDirectory()) copyDir(src, dest);
     else if (st.isFile()) {
@@ -64,8 +59,8 @@ function freshFolder(outDir, ours) {
   }
   const st = fs.lstatSync(outDir, { throwIfNoEntry: false });
   if (!st) return;
-  if (!st.isDirectory()) throw new IndexError(`WRONG  ${show(outDir)}: it is no folder, or a link to one. Name a new folder.`);
-  if (fs.readdirSync(outDir).length) throw new IndexError(`WRONG  ${show(outDir)}: it isn't empty. Name a new folder, or empty this one.`);
+  if (!st.isDirectory()) throw new IndexError(say(1202, showPath(outDir)));
+  if (fs.readdirSync(outDir).length) throw new IndexError(say(1203, showPath(outDir)));
 }
 
 export async function buildSite({ listed, out, repo, read } = {}) {
@@ -89,19 +84,4 @@ export async function buildSite({ listed, out, repo, read } = {}) {
   return outDir;
 }
 
-function calledAsMain() {
-  const entry = process.argv[1];
-  if (!entry) return false;
-  try {
-    return import.meta.url === pathToFileURL(path.resolve(entry)).href;
-  } catch {
-    return false;
-  }
-}
-
-if (calledAsMain()) {
-  buildSite().catch((err) => {
-    const text = err instanceof IndexError ? err.message : show(err?.message || String(err));
-    fail(text);
-  });
-}
+if (started(import.meta.url)) run(() => buildSite().then(() => 0), 1);

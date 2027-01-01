@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { hidden, show } from "./lib/words.mjs";
+import { fileURLToPath } from "node:url";
+import { run, say, showPath, started, Stop } from "./lib/say.mjs";
+import { hidden } from "./lib/words.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");
@@ -51,9 +52,8 @@ export function copyLine(id, thing) {
   );
 }
 
-function fail(message) {
-  console.error(message);
-  process.exit(1);
+function fail(text) {
+  throw new Stop(text);
 }
 
 function text(value) {
@@ -445,19 +445,19 @@ function copyDir(from, to) {
     return;
   }
   if (rootStat.isSymbolicLink()) {
-    fail("Refusing symbolic link: " + show(from));
+    fail(say(1300, showPath(from)));
   }
   if (!rootStat.isDirectory()) return;
   fs.mkdirSync(to, { recursive: true });
   for (const name of fs.readdirSync(from)) {
     if (name.startsWith(".")) {
-      fail("Refusing hidden entry: " + show(name));
+      fail(say(1301, showPath(name)));
     }
     const src = path.join(from, name);
     const dest = path.join(to, name);
     const st = fs.lstatSync(src);
     if (st.isSymbolicLink()) {
-      fail("Refusing symbolic link: " + show(src));
+      fail(say(1300, showPath(src)));
     }
     if (st.isDirectory()) copyDir(src, dest);
     else if (st.isFile()) copyFile(src, dest);
@@ -466,38 +466,38 @@ function copyDir(from, to) {
 
 export function build({ index, out, src }) {
   if (!index) {
-    fail("Need --index PATH. It is the list, for example samples/index.json.");
+    fail(say(1302));
   }
   if (!out) {
-    fail("Need --out DIR. The finished page is written there, for example out/.");
+    fail(say(1303));
   }
   const indexPath = path.resolve(index);
   const outDir = path.resolve(out);
   const srcDir = path.resolve(src || path.join(root, "page"));
   if (!fs.existsSync(indexPath)) {
-    fail("Can't read " + indexPath + ": no such file. Give a list that is there.");
+    fail(say(1304, showPath(indexPath)));
   }
   let data;
   try {
     data = JSON.parse(fs.readFileSync(indexPath, "utf8"));
   } catch (err) {
-    fail("Can't parse " + indexPath + ": " + err.message + ". Fix the JSON and run it again.");
+    fail(say(1305, showPath(indexPath)));
   }
   if (!data || typeof data !== "object" || !Array.isArray(data.things)) {
-    fail(indexPath + " has no things list. It needs a \"things\" array, as in samples/index.json.");
+    fail(say(1306, showPath(indexPath)));
   }
   const framePath = path.join(srcDir, "page.html");
   if (!fs.existsSync(framePath)) {
-    fail("Can't read " + framePath + ": the frame of the page is missing.");
+    fail(say(1307, showPath(framePath)));
   }
   const cssPath = path.join(srcDir, "page.css");
   const jsPath = path.join(srcDir, "copy.js");
   const kindJsPath = path.join(srcDir, "kind.js");
   const lookPath = path.join(srcDir, "look");
-  if (!fs.existsSync(cssPath)) fail("Can't read " + cssPath + ": the page's letters and layout are missing.");
-  if (!fs.existsSync(jsPath)) fail("Can't read " + jsPath + ": copy.js is missing.");
-  if (!fs.existsSync(kindJsPath)) fail("Can't read " + kindJsPath + ": kind.js is missing.");
-  if (!fs.existsSync(lookPath)) fail("Can't read " + lookPath + ": the look of the site is missing.");
+  if (!fs.existsSync(cssPath)) fail(say(1308, showPath(cssPath)));
+  if (!fs.existsSync(jsPath)) fail(say(1309, showPath(jsPath)));
+  if (!fs.existsSync(kindJsPath)) fail(say(1310, showPath(kindJsPath)));
+  if (!fs.existsSync(lookPath)) fail(say(1311, showPath(lookPath)));
 
   const audioDir = path.join(path.dirname(indexPath), "a");
   const localAudio = listLocalAudio(audioDir);
@@ -516,7 +516,7 @@ export function build({ index, out, src }) {
 
   let page = fs.readFileSync(framePath, "utf8");
   if (!page.includes("<!--things-->") || !page.includes("<!--kinds-->")) {
-    fail(framePath + " is missing <!--things--> or <!--kinds-->. Put those markers back so the list can go in.");
+    fail(say(1312, showPath(framePath)));
   }
   page = page.replace("<!--extra-css-->", () => extraTags(srcDir, "css"));
   page = page.replace("<!--extra-js-->", () => extraTags(srcDir, "js"));
@@ -548,14 +548,14 @@ function parseArgs(argv) {
     const a = argv[i];
     if (a === "--index") {
       const v = argv[++i];
-      if (!v) fail("Need a path after --index. Example: --index samples/index.json");
+      if (!v) fail(say(1313));
       got.index = v;
     } else if (a === "--out") {
       const v = argv[++i];
-      if (!v) fail("Need a folder after --out. Example: --out out/");
+      if (!v) fail(say(1314));
       got.out = v;
     } else {
-      fail("Unknown flag " + a + ". Use --index PATH --out DIR.");
+      fail(say(1315, showPath(a)));
     }
   }
   return got;
@@ -566,6 +566,4 @@ function main() {
   build(got);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main();
-}
+if (started(import.meta.url)) run(main, 1);

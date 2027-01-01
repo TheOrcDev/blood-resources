@@ -15,6 +15,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { formatResult, main } from '../check.mjs';
+import { say } from '../lib/say.mjs';
 import { clean, exitCode, listThings, read } from '../lib/entry.mjs';
 import { hidden } from '../lib/words.mjs';
 
@@ -328,7 +329,7 @@ test('from: pass and fail, piece by piece', async () => {
     }),
     async (dir) => {
       const r = await read(dir, { modules: STUBS });
-      assert.ok(hasWhat(r.problems, 'extra'));
+      assert.ok(hasWhat(r.problems, 'has a field that we don\'t take'));
     },
   );
 });
@@ -336,7 +337,7 @@ test('from: pass and fail, piece by piece', async () => {
 test('refuses unknown fields and missing fields', async () => {
   await withFolder(modelFiles({ extra: 'nope' }), async (dir) => {
     const r = await read(dir, { modules: STUBS });
-    assert.ok(hasWhat(r.problems, '"extra" is not a field we take'));
+    assert.ok(hasWhat(r.problems, 'it has a field that we don\'t take'));
   });
   await withFolder(
     {
@@ -499,7 +500,7 @@ test('LOOK lines do not change the exit code', async () => {
     look() {
       return {
         facts: { triangles: 1 },
-        looks: [{ what: 'the foot is not at 0', fix: 'Put the foot at 0 if it stands.' }],
+        looks: [{ what: say(435, 2), fix: say(436) }],
         problems: [],
       };
     },
@@ -515,7 +516,7 @@ test('LOOK lines do not change the exit code', async () => {
     assert.equal(r.looks.length, 1);
     const printed = formatResult(r);
     assert.match(printed, /^LOOK  /m);
-    assert.match(printed, /the foot is not at 0/);
+    assert.match(printed, /its foot is at 2 m, not 0/);
     assert.doesNotMatch(printed, /^WRONG/m);
   });
 });
@@ -525,7 +526,7 @@ test('LOOK is printed with LOOK and exit 0 when stubs say all is well', async ()
     look() {
       return {
         facts: {},
-        looks: [{ what: 'the foot is not at 0', fix: 'Put the foot at 0 if it stands.' }],
+        looks: [{ what: say(435, 2), fix: say(436) }],
         problems: [],
       };
     },
@@ -536,7 +537,7 @@ test('LOOK is printed with LOOK and exit 0 when stubs say all is well', async ()
   await withFolder(modelFiles(), async (dir) => {
     const r = await read(dir, { modules: { ...STUBS, 'glb.mjs': glb } });
     assert.equal(exitCode(r), 0);
-    assert.equal(r.looks[0].what, 'the foot is not at 0');
+    assert.equal(r.looks[0].what, 'its foot is at 2 m, not 0');
   });
 });
 
@@ -553,7 +554,7 @@ test('only folders in things/ are entries; README.md is passed over', async () =
     const { out, code } = await capture([], repo);
     assert.equal(code, 1);
     assert.match(out, /1 entry/);
-    assert.match(out, /things\/notes\.txt: it is no folder/);
+    assert.match(out, /"things\/notes\.txt": it is no folder/);
     assert.doesNotMatch(out, /things\/README/);
   } finally {
     rmSync(repo, { recursive: true, force: true });
@@ -602,18 +603,6 @@ test('read returns entry, files with name bytes sha256 and facts, and problems',
   });
 });
 
-test('--json prints the same shape as read', async () => {
-  await withFolder(modelFiles(), async (dir) => {
-    const { code, out } = await capture([dir, '--json'], '/');
-    const body = JSON.parse(out);
-    // The model in it is a made-up one, so the entry is refused and not handed on.
-    assert.equal(body.entry, null);
-    assert.ok(Array.isArray(body.files));
-    assert.ok(Array.isArray(body.problems));
-    assert.equal(typeof code, 'number');
-  });
-});
-
 test('exit code 0, 1 and 2', async () => {
   await withFolder(modelFiles(), async (dir) => {
     const r = await read(dir, { modules: STUBS });
@@ -641,7 +630,7 @@ test('CLI on the sample says boulder.glb and the preview are missing', () => {
   assert.match(ran.stdout, /boulder\.glb/);
   assert.match(ran.stdout, /missing/);
   assert.match(ran.stdout, /preview/);
-  assert.match(ran.stdout, /^WRONG  samples\/mossy-boulder\/entry\.json:/m);
+  assert.match(ran.stdout, /^WRONG  "samples\/mossy-boulder\/entry\.json":/m);
   assert.doesNotMatch(ran.stdout, /\/workspace\//);
 });
 
@@ -734,4 +723,37 @@ test('--clean refuses a folder over 10 MB before reading files', async () => {
       assert.ok(reports.some((r) => /10 MB is the limit/.test(r.what || '')));
     },
   );
+});
+
+test('a mail address in an entry or in the words of a file is refused and shown nowhere', async () => {
+  const REAL = 'someone@example.com', shown = /[@]|u0040|someone/, quiet = (r) => { assert.equal(r.address, true); assert.ok(exitCode(r) > 0); assert.doesNotMatch(JSON.stringify([r.problems, r.looks, r.files, r.unchecked]), shown); };
+  for (const over of [{ how: `Made at home, ${REAL}` }, { [REAL]: 1 }, { tags: [REAL] }, { files: [REAL] }, { files: ['boulder.glb', `${REAL}.glb`] }, { from: [{ ...goodFrom(), [REAL]: 1 }] }]) await withFolder(modelFiles(over), async (dir) => {
+    quiet(await read(dir, { modules: STUBS })); for (const how of [[dir]]) { const { code, out } = await capture(how, '/'); assert.ok(code > 0); assert.doesNotMatch(out, shown); }
+    let told = 0; await main([dir], { cwd: '/', write() {}, address() { told += 1; } }); assert.equal(told, 1);
+  });
+  await withFolder(modelFiles({}, { [REAL]: 'x', [`.${REAL}`]: { dir: true } }), async (dir) => { const r = await read(dir, { modules: STUBS }); assert.doesNotMatch(JSON.stringify(r.problems), shown); assert.ok(hasWhat(r.problems, 'not shown')); assert.doesNotMatch((await capture([dir], '/')).out, shown); });
+  // A model may say whose it is, and its clips have names.
+  const says = (more) => ({ ...STUBS, 'glb.mjs': { look: () => ({ facts: {}, looks: [], problems: [], ...more }) } });
+  for (const more of [{ looks: [{ what: `asset.copyright says "${REAL}"`, fix: 'x' }] }, { problems: [{ what: `it has "${REAL}"`, fix: 'x' }] }, { facts: { clips: [REAL] } }]) await withFolder(modelFiles(), async (dir) => quiet(await read(dir, { modules: says(more) })));
+  await withFolder(modelFiles(), async (dir) => { const r = await read(dir, { modules: says({ looks: [{ what: 'asset.copyright says "1+a@users.noreply.github.com"', fix: 'x' }] }) }); assert.equal(r.address, false); assert.deepEqual(r.problems, []); assert.equal(r.looks[0].what, 'something that this check has no sentence for'); });
+  await withFolder(modelFiles(), async (dir) => assert.equal((await read(dir, { modules: STUBS })).address, false));
+  // In a file that is refused, words may stand anywhere.
+  for (const bytes of [Buffer.from(`\0\x01tEXtAuthor\0${REAL}\xff`, 'latin1'), Buffer.concat([Buffer.from([0, 1]), Buffer.from(REAL, 'utf16le')])]) await withFolder(modelFiles({}, { 'boulder.glb': bytes }), async (dir) => { const r = await read(dir, { modules: says({ problems: [{ what: 'it has words in it', fix: 'x' }] }) }); assert.ok(exitCode(r) > 0); assert.doesNotMatch(JSON.stringify(r), shown); });
+  // The name of the folder itself.
+  for (const id of [REAL, `a-${REAL}`]) { const at = mkdtempSync(join(tmpdir(), 'named-')); try { const dir = join(at, 'things', id); mkdirSync(dir, { recursive: true }); for (const [name, content] of Object.entries(modelFiles({ name: 'x'.repeat(50) }))) writeFileSync(join(dir, name), content); for (let i = 0; i < 210; i++) writeFileSync(join(dir, `.x${i}`), ''); assert.ok(hasWhat((await read(dir)).problems, 'and more')); for (const how of [[dir], [], ['--clean'], [`${dir}-none`], [`${dir}-none`, '--clean']]) { const { code, out } = await capture(how, at); assert.ok(code > 0); assert.doesNotMatch(out, shown, how.join(' ')); } } finally { rmSync(at, { recursive: true, force: true }); } }
+  assert.doesNotMatch((await capture([`--${REAL}`], '/')).out, shown);
+  // A cleaned file that can't be written: the system names its whole path, and we don't.
+  { const at = mkdtempSync(join(tmpdir(), 'unwritten-')); try {
+    const dir = join(at, 'things', REAL); mkdirSync(dir, { recursive: true }); for (const [name, content] of Object.entries(modelFiles())) writeFileSync(join(dir, name), content);
+    const glb = { ...okModule(), clean() { rmSync(join(dir, 'boulder.glb')); mkdirSync(join(dir, 'boulder.glb')); return { bytes: Buffer.from('new'), removed: [], left: [] }; } };
+    let out = ''; const code = await main([dir, '--clean'], { cwd: '/', write: (s) => { out += s; }, modules: { ...STUBS, 'glb.mjs': glb } }); assert.equal(code, 2); assert.match(out, /could not be written/); assert.doesNotMatch(out, shown);
+  } finally { rmSync(at, { recursive: true, force: true }); } }
+  // Files that nobody names, beside an entry that can't be read.
+  for (const [files, name = 'other.glb'] of [[{ 'entry.json': '{' }], [{}], [{ 'entry.json': JSON.stringify(goodEntry()) }], [{ 'entry.json': JSON.stringify(goodEntry({ files: ['Other One.glb'] })) }, 'Other One.glb'], [{}, 'preview.jpg']]) await withFolder({ ...files, [name]: Buffer.concat([Buffer.from([0, 255]), Buffer.from(REAL)]) }, async (dir) => { const r = await read(dir, { modules: STUBS }); assert.ok(exitCode(r) > 0); assert.doesNotMatch(JSON.stringify([r.problems, r.looks, r.files, r.unchecked]), shown); });
+  // What lies beside the folders in things/.
+  const at = mkdtempSync(join(tmpdir(), 'strays-')); try { mkdirSync(join(at, 'things', 'a-thing'), { recursive: true }); writeFileSync(join(at, 'things', REAL), 'x'); const { code, out } = await capture([], at); assert.equal(code, 1); assert.doesNotMatch(out, shown); } finally { rmSync(at, { recursive: true, force: true }); }
+});
+
+test('long words without an end cost no time when addresses are looked for', async () => {
+  for (const how of ['"@a:b",'.repeat(100_000), `"${'a@'.repeat(300_000)}"`, '"\\'.repeat(300_000), `"${'\\u0040 '.repeat(120_000)}"`, '%'.repeat(600_000), `"${'&amp;'.repeat(150_000)}"`, `"${'\\\\'.repeat(300_000)}"`]) await withFolder({ ...modelFiles(), 'entry.json': how }, async (dir) => { const t0 = Date.now(); const r = await read(dir, { modules: STUBS }); assert.ok(r.problems.length); assert.ok(Date.now() - t0 < 1500, `${how.slice(0, 20)}: ${Date.now() - t0} ms`); });
 });

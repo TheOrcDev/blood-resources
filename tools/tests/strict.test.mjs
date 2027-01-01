@@ -1,7 +1,7 @@
 // What a stranger's file may not do to the check, to the list and to the page.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { crc32 } from 'node:zlib';
+import { crc32, deflateSync } from 'node:zlib';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -109,7 +109,20 @@ test('names of clips are short plain words, and every name in a model is a word'
   says(clips(...Array(65).fill('walk')), /64 is the limit/);
   assert.deepEqual(clips('walk', undefined).facts.clips, ['walk', 'clip 1']);
   says(lookGlb(glb(model({ nodes: [{ mesh: 0, name: { words: 1 } }] })), 'a.glb'), /is no word/);
-  says(lookGlb(glb(model({ nodes: [{ mesh: 0, translation: { 'a\u200b': 1 } }] })), 'a.glb'), /nobody sees/);
+  // The name of a field is a word too, at any depth, and nobody repeats it.
+  const deep = { SECRET: 1 }, r = (more) => { const got = lookGlb(glb(model(more)), 'a.glb'); says(got, /has a field that nobody here knows/); assert.doesNotMatch(JSON.stringify(got), /SECRET/); };
+  for (const more of [{ nodes: [{ mesh: 0, translation: deep }] }, { nodes: [{ mesh: 0, children: [deep] }] }, { nodes: [{ mesh: 0, weights: [[deep]] }] }, { samplers: [{ magFilter: deep }] }, { scene: deep }, { materials: [{ doubleSided: deep, name: 'a' }] }, { accessors: [{ ...POINTS, min: deep }] }, { asset: { version: '2.0', minVersion: deep } }, { meshes: [{ primitives: [{ attributes: { POSITION: 0, SECRET: 0 } }] }] }, { extensions: deep }, deep]) r(more);
+});
+
+test('words stand in a model only where the format has words, and no message repeats what stands elsewhere', () => {
+  const S = '0. SECRET words. See 1', P = { attributes: { POSITION: 0 } }, prim = (more) => ({ meshes: [{ primitives: [{ ...P, ...more }] }] });
+  const clip = (more, target = {}) => ({ animations: [{ name: 'Walk', samplers: [{ input: 0, output: 0, ...more }], channels: [{ sampler: 0, target: { node: 0, path: 'scale', ...target } }] }] });
+  const places = [{ nodes: [{ mesh: S }] }, { nodes: [{ mesh: 0, skin: S }] }, { nodes: [{ mesh: 0, children: [S] }] }, { scene: S }, { scenes: [{ nodes: [S] }] }, prim({ attributes: { POSITION: S } }), prim({ indices: S }), prim({ material: S }), prim({ mode: S }), prim({ targets: [{ POSITION: S }] }), { bufferViews: [{ buffer: S, byteLength: 36 }] }, { bufferViews: [{ buffer: 0, byteLength: S }] }, { buffers: [{ byteLength: S }] }, { accessors: [{ ...POINTS, count: S }] }, { accessors: [{ ...POINTS, type: S }] }, { images: [{ bufferView: S }] }, { images: [{ bufferView: 0, mimeType: S }] }, { images: [{ uri: S }] },
+    { materials: [{ normalTexture: { index: S } }] }, { materials: [{ alphaMode: S }] }, { textures: [{ source: S }] }, { textures: [{ sampler: S }] }, { skins: [{ joints: [S] }] }, { skins: [{ joints: [0], skeleton: S }] }, { skins: [{ joints: [0], inverseBindMatrices: S }] }, clip({ input: S }), clip({ output: S }), clip({ interpolation: S }), clip({}, { node: S }), clip({}, { path: S }), { extensionsUsed: [S] }, { extensionsUsed: S }, { asset: { version: S } }, { asset: { version: '2.0', minVersion: S } }, { materials: [{ doubleSided: { generator: 'tool/name' } }] }];
+  for (const more of places) { const r = lookGlb(glb(model(more)), 'a.glb'); assert.ok(r.problems.length, JSON.stringify(more)); assert.doesNotMatch(JSON.stringify(r), /SECRET/, JSON.stringify(more)); }
+  // The same words as the name of a field, and with a number behind them that leads nowhere.
+  for (const more of [prim({ attributes: { POSITION: 0, [S]: 999 } }), prim({ targets: [{ [S]: 999 }] }), { [S]: 999 }, { extensionsUsed: ['KHR_SECRET_words'] }, { nodes: [{ mesh: 0, extensions: { KHR_SECRET_words: {} } }] }]) { const r = lookGlb(glb(model(more)), 'a.glb'); assert.ok(r.problems.length); assert.doesNotMatch(JSON.stringify(r), /SECRET/, JSON.stringify(more)); }
+  assert.deepEqual(lookGlb(glb(model(clip({ interpolation: 'LINEAR' }))), 'a.glb').problems.filter((p) => /words/.test(p.what)), []);
 });
 
 test('without a path, everything in things/ is looked at or named', async () => {
@@ -119,7 +132,7 @@ test('without a path, everything in things/ is looked at or named', async () => 
   fs.writeFileSync(path.join(base, 'things/AGENTS.md'), 'Kind words.\n'); fs.writeFileSync(path.join(base, 'things/.gitattributes'), '* -text\n'); fs.symlinkSync(at, path.join(base, 'things/other-place'));
   const r = await run([], base);
   assert.equal(r.code, 1); assert.match(r.out, /1 entry, 3 things wrong/);
-  for (const name of ['AGENTS.md', '.gitattributes', 'other-place']) assert.ok(r.out.includes(`things/${name}: `), name);
+  for (const name of ['AGENTS.md', '.gitattributes', 'other-place']) assert.ok(r.out.includes(`"things/${name}": `), name);
   const link = place(); fs.symlinkSync(path.join(base, 'things'), path.join(link, 'things'));
   for (const argv of [[], ['things/door-bolt']]) { const s = await run(argv, link); assert.equal(s.code, 2); assert.match(s.out, /is a link/); }
   for (const where of [place(), (() => { const d = place(); fs.mkdirSync(path.join(d, 'things')); return d; })()]) { const s = await run([], where); assert.equal(s.code, 2); assert.match(s.out, /Nothing was checked/); }
@@ -132,9 +145,9 @@ test('a field stands only once in an entry and in a model, also when it is writt
   says(lookGlb(glb(JSON.stringify(model()).replace('{"asset"', '{"asset":{"version":"2.0"},"asset"')), 'a.glb'), /"asset" stands twice/);
 });
 
-test('a copyright line in a model is shown', () => {
-  const r = lookGlb(glb(model({ asset: { version: '2.0', copyright: '(c) A Studio' } })), 'a.glb');
-  assert.ok(r.looks.some((l) => l.what.includes('(c) A Studio')));
+test('a copyright line in a model is refused, and nobody repeats it', () => {
+  says(lookGlb(glb(model({ copyright: 'words' })), 'a.glb'), /it has a copyright line/); says(lookGlb(glb(model({ nodes: [{ mesh: 0, copyright: 'words' }] })), 'a.glb'), /it has a copyright line/);
+  for (const copyright of ['(c) SECRET', '', ['SECRET'], { SECRET: 1 }, 7]) { const r = lookGlb(glb(model({ asset: { version: '2.0', copyright } })), 'a.glb'); says(r, /it has a copyright line/); assert.doesNotMatch(JSON.stringify(r), /SECRET/); }
 });
 
 test('signs that nobody sees are found, all of them', async () => {
@@ -162,11 +175,11 @@ test('numbers in a model stay inside it', () => {
 
 test('pictures: no side of 0, not a thousand rounds, no words in the parts for numbers', () => {
   const seg = (m, d) => { const h = Buffer.from([0xff, m, 0, 0]); h.writeUInt16BE(d.length + 2, 2); return Buffer.concat([h, d]); };
-  const jpg = (w, h, scans) => { const s = Buffer.from([8, 0, 0, 0, 0, 1, 1, 0x11, 0]); s.writeUInt16BE(h, 1); s.writeUInt16BE(w, 3); const one = Buffer.concat([seg(0xda, Buffer.from([1, 1, 0, 0, 0, 0])), Buffer.alloc(2, 1)]); return Buffer.concat([Buffer.from([0xff, 0xd8]), seg(0xc0, s), ...Array(scans).fill(one), Buffer.from([0xff, 0xd9])]); };
+  const jpg = (w, h, scans) => { const s = Buffer.from([8, 0, 0, 0, 0, 1, 1, 0x11, 0]); s.writeUInt16BE(h, 1); s.writeUInt16BE(w, 3); const one = Buffer.concat([seg(0xda, Buffer.from([1, 1, 0, 0, 63, 0])), Buffer.alloc(Math.ceil((w * h) / 256))]), tables = [seg(0xdb, Buffer.alloc(65, 1).fill(0, 0, 1)), ...[0, 16].map((id) => seg(0xc4, Buffer.from([id, 1, ...Array(16).fill(0)])))]; return Buffer.concat([Buffer.from([0xff, 0xd8]), seg(0xc0, s), ...tables, ...Array(scans).fill(one), Buffer.from([0xff, 0xd9])]); };
   const part = (t, d) => { const h = Buffer.alloc(4), c = Buffer.alloc(4), x = Buffer.concat([Buffer.from(t), d]); h.writeUInt32BE(d.length); c.writeUInt32BE(crc32(x)); return Buffer.concat([h, x, c]); };
-  const png = (more, end = Buffer.alloc(0)) => { const i = Buffer.alloc(13); i.writeUInt32BE(960, 0); i.writeUInt32BE(720, 4); i[8] = 8; return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', i), ...more.map((m) => part(...m)), part('IDAT', Buffer.from([1])), part('IEND', end)]); };
+  const png = (more, end = Buffer.alloc(0)) => { const i = Buffer.alloc(13); i.writeUInt32BE(960, 0); i.writeUInt32BE(720, 4); i[8] = 8; return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', i), ...more.map((m) => part(...m)), part('IDAT', deflateSync(Buffer.alloc(720 * 961))), part('IEND', end)]); };
   const role = { role: 'preview' };
-  well(lookPicture(jpg(960, 720, 1), 'preview.jpg', role)); well(lookPicture(png([['gAMA', Buffer.alloc(4)]]), 'preview.png', role));
+  well(lookPicture(jpg(960, 720, 1), 'preview.jpg', role)); well(lookPicture(png([['gAMA', Buffer.from([0, 0, 177, 143])]]), 'preview.png', role));
   says(lookPicture(jpg(65535, 0, 1), 'preview.jpg', role), /no size/); says(lookPicture(jpg(0, 65535, 1), 'preview.jpg', role), /no size/);
   says(lookPicture(jpg(960, 720, 101), 'preview.jpg', role), /100 is the limit/);
   for (const more of [[['gAMA', words(9)]], [['pHYs', words(9)]], [['gAMA', Buffer.alloc(4)], ['gAMA', Buffer.alloc(4)]]]) says(lookPicture(png(more), 'preview.png', role), /wrong length/);
@@ -186,21 +199,18 @@ test('a kind that every object knows is still no kind', async () => {
   for (const kind of ['constructor', '__proto__', 'toString']) says(await read(thing(entry({ kind })).dir), /"kind" has to be/);
 });
 
-test('--json hands on an entry only if it is well, and stays short', async () => {
-  const good = await run(['--json', 'things/door-bolt'], thing(entry()).base);
-  assert.equal(JSON.parse(good.out).entry.name, 'Door bolt');
-  const deep = '['.repeat(1000) + '1,'.repeat(20000) + '1' + ']'.repeat(1000);
-  const bad = await run(['--json', 'things/door-bolt'], thing(JSON.stringify(entry()).replace(/}$/, `,"more":${deep}}`)).base);
-  assert.equal(JSON.parse(bad.out).entry, null); assert.ok(bad.out.length < 60_000, `${bad.out.length} signs`);
-});
-
 test('of tags and parts by others only the first ones are walked', async () => {
   const many = await read(thing(entry({ tags: Array(300).fill('a b'), from: Array(300).fill({}) })).dir);
   says(many, /1 to 6/); says(many, /5 is the limit/); assert.ok(many.problems.length < 100, `${many.problems.length}`);
 });
 
-test('what a model says about its copyright and its clips is put before the reader', () => {
-  for (const copyright of [['(c) A Studio'], { '(c) A Studio': 1 }, 7]) says(lookGlb(glb(model({ asset: { version: '2.0', copyright } })), 'a.glb'), /copyright is no words/);
+test('what a model says about its clips is put before the reader', () => {
   const clips = lookGlb(glb(model({ animations: [{ name: 'Walk', channels: [], samplers: [] }] })), 'a.glb'); well(clips);
-  assert.ok(clips.looks.some((l) => /called: Walk/.test(l.what)));
+  assert.ok(clips.looks.some((l) => /^it has 1 clip with names of their own$/.test(l.what)));
+});
+
+test('an entry with a very deep field is refused in few words', async () => {
+  const deep = '['.repeat(1000) + '1,'.repeat(20000) + '1' + ']'.repeat(1000);
+  const bad = await run(['things/door-bolt'], thing(JSON.stringify(entry()).replace(/}$/, `,"more":${deep}}`)).base);
+  assert.equal(bad.code, 1); assert.ok(bad.out.length < 3000, `${bad.out.length} signs`);
 });

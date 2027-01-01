@@ -1,6 +1,9 @@
 // Check a sound or a piece of music. Called by tools/check.mjs (#1).
 // facts.wave is what the page (#5) draws for a .wav.
 
+import { emptyGaps, readFrames } from './mp3.mjs';
+import { say } from './say.mjs';
+
 const LIMIT_BYTES = 6_000_000;
 const SOUND_SECONDS = 30;
 const MUSIC_SECONDS = 6 * 60;
@@ -14,6 +17,7 @@ const MPEG1_HZ = [44100, 48000, 32000];
 const MPEG2_HZ = [22050, 24000, 16000];
 const MPEG25_HZ = [11025, 12000, 8000];
 
+const AGAIN = say(700);
 export function look(bytes, name, opts = {}) {
   const u8 = asU8(bytes);
   const kind = opts.kind;
@@ -23,12 +27,14 @@ export function look(bytes, name, opts = {}) {
 
   if (u8.length > LIMIT_BYTES) {
     problems.push({
-      what: `it is ${mb(u8.length)}, and 6 MB is the limit`,
-      fix: 'Make it smaller',
+      what: say(701, mb(u8.length)),
+      fix: say(702),
+      limit: true,
     });
   }
 
-  const type = typeFromName(name) || typeFromBytes(u8);
+  const named = typeFromName(name), type = typeFromBytes(u8) || named;
+  if (named && named !== type) problems.push({ what: say(705, type === 'wav' ? say(703) : say(704)), fix: say(708, type === 'wav' ? say(706) : say(707)), limit: true });
   if (type === 'wav') {
     const wav = readWav(u8);
     if (wav.fatal) problems.push(wav.fatal);
@@ -38,8 +44,9 @@ export function look(bytes, name, opts = {}) {
       problems.push(...wav.problems);
       if (wav.facts.loudest === 0) {
         problems.push({
-          what: 'it is silent all through',
-          fix: 'Give a sound that can be heard',
+          what: say(709),
+          fix: say(710),
+          limit: true,
         });
       }
     }
@@ -53,18 +60,19 @@ export function look(bytes, name, opts = {}) {
     }
   } else {
     problems.push({
-      what: 'it is not a WAV or an MP3',
-      fix: 'Give a .wav (16-bit) or a .mp3',
+      what: say(711),
+      fix: say(712),
     });
   }
 
   if (typeof facts.seconds === 'number') {
     const limit = kind === 'music' ? MUSIC_SECONDS : SOUND_SECONDS;
-    const label = kind === 'music' ? 'music' : 'a sound';
+    const label = kind === 'music' ? say(713) : say(714);
     if (facts.seconds > limit) {
       problems.push({
-        what: `it is ${tenth(facts.seconds)} seconds, and ${limit} is the limit for ${label}`,
-        fix: 'Make it shorter',
+        what: say(715, tenth(facts.seconds), limit, label),
+        fix: say(716),
+        limit: true,
       });
     }
     facts.seconds = tenth(facts.seconds);
@@ -81,7 +89,7 @@ export function clean(bytes) {
   return {
     bytes: u8,
     removed: [],
-    left: [{ what: "I can't tell what it is", why: 'Give a .wav or a .mp3' }],
+    left: [{ what: say(717), why: say(718) }],
   };
 }
 
@@ -115,19 +123,21 @@ function readWav(u8) {
   const looks = [];
   const problems = [];
   if (!isWavHead(u8)) {
-    return { fatal: { what: 'it is not a WAV file', fix: 'Give a 16-bit PCM .wav' } };
+    return { fatal: { what: say(719), fix: say(720) } };
   }
 
   const declared = u32(u8, 4);
   // Size in the head is often 0 or a lie, so walk the real bytes.
   if (declared === 0) {
     looks.push({
-      what: 'the size in its head is 0, so I read the whole file',
-      fix: 'Export it again so the size is right',
+      what: say(721),
+      fix: say(722),
     });
   }
 
   const chunks = [];
+  // The size in the head is that of the file, or none if the sound was written in one go.
+  let loose = ![0, 0xffffffff, u8.length - 8].includes(declared);
   let i = 12;
   while (i + 8 <= u8.length) {
     const id = four(u8, i);
@@ -137,8 +147,8 @@ function readWav(u8) {
       if (id === 'fmt ' || id === 'data') {
         return {
           fatal: {
-            what: `its ${id.trim()} part is cut off`,
-            fix: 'Export the file again',
+            what: say(723, id.trim()),
+            fix: say(724),
           },
         };
       }
@@ -146,15 +156,16 @@ function readWav(u8) {
     }
     chunks.push({ id, size, start: i, dataStart });
     i = dataStart + size;
-    if (size % 2 === 1) {
-      if (i < u8.length) i += 1;
+    if (size % 2 === 1 && i < u8.length) {
+      if (u8[i] !== 0) loose = true;
+      i += 1;
     }
   }
   const leftover = u8.length - i;
   if (leftover > 0) {
     problems.push({
-      what: `it has ${leftover} bytes after the end`,
-      fix: 'Cut them off',
+      what: say(725, leftover),
+      fix: AGAIN,
     });
   }
 
@@ -163,27 +174,27 @@ function readWav(u8) {
   for (const c of chunks) {
     if (c.id !== 'fmt ' && c.id !== 'data') {
       problems.push({
-        what: `it has a ${labelPart(c.id)} part, and a WAV may hold only fmt and data`,
-        fix: 'Take it out with --clean',
+        what: say(726, labelPart(c.id)),
+        fix: AGAIN,
       });
     }
   }
   if (fmtChunks.length === 0) {
-    return { fatal: { what: 'it has no fmt part', fix: 'Export it as 16-bit PCM' } };
+    return { fatal: { what: say(727), fix: say(728) } };
   }
   if (dataChunks.length === 0) {
-    return { fatal: { what: 'it has no data part', fix: 'Export the file again' } };
+    return { fatal: { what: say(729), fix: say(724) } };
   }
   if (fmtChunks.length > 1) {
     problems.push({
-      what: 'it has more than one fmt part, and a WAV may hold only one',
-      fix: 'Export the file again',
+      what: say(730),
+      fix: say(724),
     });
   }
   if (dataChunks.length > 1) {
     problems.push({
-      what: 'it has more than one data part, and a WAV may hold only one',
-      fix: 'Export the file again',
+      what: say(731),
+      fix: say(724),
     });
   }
 
@@ -191,6 +202,7 @@ function readWav(u8) {
   if (fmt.error) return { fatal: fmt.error };
 
   const data = dataChunks[0];
+  if (loose || data.size % (fmt.sides * 2)) problems.push({ what: say(756), fix: say(724) });
   const measured = measurePcm(u8, data.dataStart, data.size, fmt.sides);
   const seconds = fmt.rate ? measured.frames / fmt.rate : 0;
 
@@ -209,7 +221,7 @@ function readWav(u8) {
 
 function parseFmt(u8, chunk) {
   if (chunk.size < 16) {
-    return { error: { what: 'its fmt part is too short', fix: 'Export it as 16-bit PCM' } };
+    return { error: { what: say(732), fix: say(728) } };
   }
   const format = u16(u8, chunk.dataStart);
   const sides = u16(u8, chunk.dataStart + 2);
@@ -218,42 +230,42 @@ function parseFmt(u8, chunk) {
   const align = u16(u8, chunk.dataStart + 12);
   const bits = u16(u8, chunk.dataStart + 14);
   if (format !== PCM) {
-    return { error: { what: 'it is not PCM, and a WAV has to be 16-bit PCM', fix: 'Export it as 16-bit PCM' } };
+    return { error: { what: say(733), fix: say(728) } };
   }
   if (bits !== BITS) {
     return {
       error: {
-        what: `it has ${bits} bits, and a WAV has to have 16`,
-        fix: 'Export it as 16-bit PCM',
+        what: say(734, bits),
+        fix: say(728),
       },
     };
   }
   if (sides !== 1 && sides !== 2) {
     return {
       error: {
-        what: `it has ${sides} sides, and a sound may have 1 or 2`,
-        fix: 'Export it as mono or stereo',
+        what: say(735, sides),
+        fix: say(736),
       },
     };
   }
   if (!rate) {
-    return { error: { what: 'its sample rate is 0', fix: 'Export the file again' } };
+    return { error: { what: say(737), fix: say(724) } };
   }
   if (rate < 8000 || rate > 96000) {
-    return { error: { what: `it has ${rate} samples a second, and 8000 to 96000 are taken`, fix: 'Export it at 44100 or 48000' } };
+    return { error: { what: say(738, rate), fix: say(739) } };
   }
   // Some programs write two more bytes, both 0. Anything else in there is no part of a sound.
   const more = u8.subarray(chunk.dataStart + 16, chunk.dataStart + chunk.size);
   if (more.length !== 0 && !(more.length === 2 && more[0] === 0 && more[1] === 0)) {
-    return { error: { what: 'its fmt part is too long', fix: 'Export it as plain 16-bit PCM' } };
+    return { error: { what: say(740), fix: say(741) } };
   }
   const wantAlign = sides * (BITS / 8);
   const wantByteRate = rate * wantAlign;
   if (align !== wantAlign || byteRate !== wantByteRate) {
     return {
       error: {
-        what: "its fmt part doesn't add up",
-        fix: 'Export it as 16-bit PCM',
+        what: say(742),
+        fix: say(728),
       },
     };
   }
@@ -290,7 +302,7 @@ function cleanWav(u8) {
     return {
       bytes: u8,
       removed: [],
-      left: [{ what: 'it is not a WAV file', why: 'Give a 16-bit PCM .wav' }],
+      left: [{ what: say(719), why: say(720) }],
     };
   }
   const removed = [];
@@ -305,7 +317,7 @@ function cleanWav(u8) {
         return {
           bytes: u8,
           removed,
-          left: [{ what: `its ${id.trim()} part is cut off`, why: 'Export the file again' }],
+          left: [{ what: say(723, id.trim()), why: say(724) }],
         };
       }
       break;
@@ -313,11 +325,11 @@ function cleanWav(u8) {
     let next = dataStart + size;
     if (size % 2 === 1 && next < u8.length) next += 1;
     if (id === 'fmt ' || id === 'data') kept.push(u8.subarray(i, next));
-    else removed.push(`${labelPart(id)} part`);
+    else removed.push(say(743, labelPart(id)));
     i = next;
   }
   const leftover = u8.length - i;
-  if (leftover > 0) removed.push(`${leftover} bytes after the end`);
+  if (leftover > 0) removed.push(say(744, leftover));
   if (removed.length === 0) return { bytes: u8, removed: [], left: [] };
 
   let body = 4;
@@ -340,26 +352,31 @@ function readMp3(u8) {
   const problems = [];
   for (const tag of scan.tags) {
     problems.push({
-      what: `it has ${tag.what}, and an MP3 may hold only its frames`,
-      fix: 'Take it out with --clean',
+      what: say(745, tag.what),
+      fix: AGAIN,
     });
   }
   if (scan.leftover > 0) {
     problems.push({
-      what: `it has ${scan.leftover} bytes after the end`,
-      fix: 'Cut them off',
+      what: say(725, scan.leftover),
+      fix: AGAIN,
     });
   }
   if (scan.frames.length === 0) {
-    return { fatal: { what: 'it has no MP3 frames', fix: 'Give an MP3 made of frames' } };
+    return { fatal: { what: say(746), fix: say(747) } };
+  }
+  if (!scan.fatal) {
+    const inside = readFrames(u8, scan.frames);
+    if (inside.broken) problems.push({ what: say(753), fix: say(724) });
+    if (!inside.info || inside.gaps.length) problems.push({ what: say(754), fix: AGAIN });
   }
   const first = scan.frames[0];
   let samples = 0;
   for (const f of scan.frames) samples += f.samples;
   if (scan.frames.some((f) => f.rate !== first.rate || f.sides !== first.sides)) {
     problems.push({
-      what: 'its frames differ in samples a second or in sides',
-      fix: 'Export it again in one piece',
+      what: say(748),
+      fix: say(749),
     });
   }
   const seconds = first.rate ? samples / first.rate : 0;
@@ -385,21 +402,25 @@ function cleanMp3(u8) {
   }
   const removed = [];
   for (const tag of scan.tags) removed.push(tag.what);
-  if (scan.leftover > 0) removed.push(`${scan.leftover} bytes after the end`);
+  if (scan.leftover > 0) removed.push(say(744, scan.leftover));
+  const inside = scan.frames.length ? readFrames(u8, scan.frames) : null, filled = inside && !inside.broken && (!inside.info || inside.gaps.length > 0);
+  if (filled) removed.push(say(755));
   if (removed.length === 0) return { bytes: u8, removed: [], left: [] };
   if (scan.frames.length === 0) {
     return {
       bytes: u8,
       removed,
-      left: [{ what: 'it has no MP3 frames', why: 'Give an MP3 made of frames' }],
+      left: [{ what: say(746), why: say(747) }],
     };
   }
+  const from = filled ? emptyGaps(u8, inside) : u8;
+  if (filled && !inside.info) scan.frames.shift();
   let total = 0;
   for (const f of scan.frames) total += f.size;
   const out = new Uint8Array(total);
   let o = 0;
   for (const f of scan.frames) {
-    out.set(u8.subarray(f.start, f.start + f.size), o);
+    out.set(from.subarray(f.start, f.start + f.size), o);
     o += f.size;
   }
   return { bytes: out, removed, left: [] };
@@ -411,12 +432,12 @@ function scanMp3(u8) {
 
   const id3 = id3v2At(u8, 0);
   if (id3) {
-    tags.push({ kind: 'ID3', start: 0, end: id3.end, what: 'an ID3 tag' });
+    tags.push({ kind: 'ID3', start: 0, end: id3.end, what: say(750) });
     i = id3.end;
   }
   const apeStart = apeHeaderAt(u8, i);
   if (apeStart) {
-    tags.push({ kind: 'APE', start: apeStart.start, end: apeStart.end, what: 'an APE tag' });
+    tags.push({ kind: 'APE', start: apeStart.start, end: apeStart.end, what: say(751) });
     i = apeStart.end;
   }
 
@@ -426,7 +447,7 @@ function scanMp3(u8) {
     if (!frame) break;
     if (i + frame.size > u8.length) {
       return {
-        fatal: { what: 'its last MP3 frame is cut off', fix: 'Export the file again' },
+        fatal: { what: say(752), fix: say(724) },
       };
     }
     frames.push({ start: i, ...frame });
@@ -435,17 +456,17 @@ function scanMp3(u8) {
 
   let end = u8.length;
   if (end - 128 >= i && isId3v1(u8, end - 128)) {
-    tags.push({ kind: 'ID3', start: end - 128, end, what: 'an ID3 tag' });
+    tags.push({ kind: 'ID3', start: end - 128, end, what: say(750) });
     end -= 128;
   }
   const apeFoot = apeFooterEndingAt(u8, end);
   if (apeFoot && apeFoot.start >= i) {
-    tags.push({ kind: 'APE', start: apeFoot.start, end: apeFoot.end, what: 'an APE tag' });
+    tags.push({ kind: 'APE', start: apeFoot.start, end: apeFoot.end, what: say(751) });
     end = apeFoot.start;
   } else {
     const apeMid = apeHeaderAt(u8, i);
     if (apeMid && apeMid.end <= end) {
-      tags.push({ kind: 'APE', start: apeMid.start, end: apeMid.end, what: 'an APE tag' });
+      tags.push({ kind: 'APE', start: apeMid.start, end: apeMid.end, what: say(751) });
       end = apeMid.start;
     }
   }
@@ -527,7 +548,7 @@ function frameAt(u8, i) {
   if (size < 4) return null;
   const samples = mpeg1 ? 1152 : 576;
   const sides = channel === 3 ? 1 : 2;
-  return { size, rate, sides, samples };
+  return { size, rate, sides, samples, crc: !(u8[i + 1] & 1) };
 }
 
 function four(u8, i) {
@@ -562,7 +583,8 @@ function mb(n) {
   return `${r} MB`;
 }
 
+const KNOWN = new Set(['LIST', 'JUNK', 'PAD ', 'bext', 'cue ', 'fact', 'iXML', 'id3 ', 'ID3 ', 'inst', 'smpl', 'acid', 'PEAK', 'XMP ']);
 function labelPart(id) {
-  const t = id.replace(/\0/g, '').trim();
-  return t || 'unknown';
+  // Any other name is a stranger's word, so nobody repeats it.
+  return KNOWN.has(id) ? id.trim() : 'unknown';
 }

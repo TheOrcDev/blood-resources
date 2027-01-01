@@ -310,3 +310,58 @@ test('a WAV whose head size is 0 is still read', () => {
   assert.equal(got.facts.seconds, 0.1);
   assert.ok(got.looks.some((l) => /size in its head is 0/.test(l.what)));
 });
+
+/** One grey frame of 96 bytes at 48000 a second: `long` bits of sound that begin `back` bytes before it, and `fill` in all that is left. */
+function frame({ long = 0, back = 0, fill = 0, text = '', at = 0, side = 0, crc = false } = {}) {
+  const b = Buffer.alloc(96, fill), head = crc ? 6 : 4; b.set([0xff, crc ? 0xfa : 0xfb, 0x14, 0xc0]); b.fill(0, 4, head + 17);
+  let bit = head * 8; const put = (n, size) => { for (let i = size - 1; i >= 0; i--, bit++) if ((n >> i) & 1) b[bit >> 3] |= 0x80 >> (bit & 7); };
+  put(back, 9); put(side, 9); put(long, 12);
+  if (text) b.write(text, head + 17 + at, 'latin1');
+  if (crc) { let c = 0xffff; for (const x of [...b.subarray(2, 4), ...b.subarray(6, 23)]) { c ^= x << 8; for (let k = 0; k < 8; k++) c = c & 0x8000 ? ((c << 1) ^ 0x8005) & 0xffff : c << 1; } b.writeUInt16BE(c, 4); }
+  return b;
+}
+const DATA = 96 - 21, sees = (...frames) => look(Buffer.concat(frames), 'a.mp3', { kind: 'sound' }).problems.map((p) => p.what), FILL = ['between its sounds stands more than the fill that an encoder writes'], BROKEN = /its frames do not fit to each other/;
+
+test('between the sounds of an MP3 stands only the fill that encoders write', () => {
+  for (const fill of [0, 0xff, 0x55, 0xaa]) assert.deepEqual(sees(frame({ fill }), frame({ fill }), frame({ fill })), [], `${fill}`);
+  for (const name of ['LAME', 'LAME3.100', 'LAME3.99', 'LAM']) assert.deepEqual(sees(frame({ fill: 0x55, text: name.slice(0, 9) }), frame({ fill: 0xaa })), [], name);
+  // Behind a sound of a few bits the name begins in the middle of a byte, and what a sound holds is its own.
+  assert.deepEqual(sees(frame({ long: DATA * 8, text: 'SECRET' }), frame()), []);
+  for (const how of [{ text: 'SECRET' }, { text: 'mail me', at: 40 }, { text: 'LAMEmail me' }, { text: 'x', at: DATA - 1 }, { long: 400, text: 'SECRET', at: 50 }]) {
+    const bytes = Buffer.concat([frame(), frame(how), frame()]); assert.deepEqual(sees(bytes), FILL, JSON.stringify(how));
+    const out = clean(bytes); assert.deepEqual(out.removed, ['what stood between its sounds']); assert.deepEqual(sees(Buffer.from(out.bytes)), []); assert.equal(out.bytes.length, bytes.length); assert.doesNotMatch(Buffer.from(out.bytes).toString('latin1'), /SECRET|mail/);
+  }
+  // Behind the last sound too.
+  for (const last of [frame({ text: 'SECRET' }), frame({ long: 80, text: 'SECRET', at: 30 })]) assert.deepEqual(sees(frame(), last), FILL);
+  // A sound can begin in the frame before. Then that stretch belongs to it, and the rest still doesn't.
+  assert.deepEqual(sees(frame({ text: 'SECRET', at: DATA - 6 }), frame({ back: 6, long: 48 })), []); assert.deepEqual(sees(frame({ text: 'SECRET', at: DATA - 7 }), frame({ back: 6, long: 48 })), FILL);
+  // Cut out of a longer one, it can begin before the file. More bits than there are, or a place that is taken, don't fit.
+  assert.deepEqual(sees(frame({ back: 9, long: 72 }), frame()), []);
+  for (const all of [[frame({ long: DATA * 8 + 1 })], [frame({ long: DATA * 8 }), frame({ back: 3, long: 8 })]]) assert.match(sees(...all).join(), BROKEN);
+  const summed = frame({ crc: true, long: 80 }); assert.deepEqual(sees(summed, summed), []); const wrong = Buffer.from(summed); wrong.write('ab', 4); assert.match(sees(summed, wrong).join(), BROKEN);
+});
+
+test('the first frame of an MP3 that holds no sound says only what is so', () => {
+  const sum = (b, to) => { let c = 0; for (let i = 0; i < to; i++) { c ^= b[i]; for (let k = 0; k < 8; k++) c = c & 1 ? (c >> 1) ^ 0xa001 : c >> 1; } return c; };
+  const info = (change = () => {}, who = 'LAME3.100') => { const b = Buffer.alloc(288); b.set([0xff, 0xfb, 0x74, 0xc0]); b.write('Info', 21); b.writeUInt32BE(15, 25); b.writeUInt32BE(3, 29); b.writeUInt32BE(288 * 4, 33); for (let k = 0; k < 100; k++) b[37 + k] = k * 2; b.writeUInt32BE(50, 137); b.write(who, 141, 'latin1'); change(b); const at = 175; if (who) b.writeUInt16BE(sum(b, at), at); return b; };
+  const plain = Buffer.alloc(288); plain.set([0xff, 0xfb, 0x74, 0xc0]); const see = (first) => look(Buffer.concat([first, plain, plain, plain]), 'a.mp3', { kind: 'sound' }).problems.map((p) => p.what);
+  for (const who of ['LAME3.100', 'LAME3.99r', 'Lavc61.19', 'Lavf', 'Lavf lame', '']) assert.deepEqual(see(info(undefined, who)), [], who);
+  for (const [what, first] of Object.entries({ 'another program': info(undefined, 'mail me x'), 'other numbers': info((b) => b.writeUInt32BE(77, 29)), 'another length': info((b) => b.writeUInt32BE(1, 33)), 'words for places': info((b) => b.write('mail someone', 60)), 'a quality of words': info((b) => b.write('mail', 137)), 'unknown flags': info((b) => b.writeUInt32BE(31, 25)), 'words behind it': info((b) => b.write('SECRET', 200)), 'words in its side': info((b) => b.write('SECRET', 6)), 'a wrong sum': (() => { const b = info(); b.write('ab', 175); return b; })() })) {
+    assert.deepEqual(see(first), FILL, what); const out = clean(Buffer.concat([first, plain, plain, plain])); assert.equal(out.bytes.length, 288 * 3, what); assert.deepEqual(look(out.bytes, 'a.mp3', { kind: 'sound' }).problems, []);
+  }
+});
+
+test('the sizes in a WAV are those of what it holds', () => {
+  const see = (bytes) => look(bytes, 'a.wav', { kind: 'sound' }).problems.map((p) => p.what), good = makeWav({ samples: tone(100) }), SIZES = ['its sizes do not fit to what it holds'];
+  for (const size of [undefined, 0, 0xffffffff]) assert.deepEqual(see(makeWav({ samples: tone(100), riffSize: size })), []);
+  for (const size of [1, good.length, Buffer.from('mail').readUInt32LE()]) assert.deepEqual(see(makeWav({ samples: tone(100), riffSize: size })), SIZES, `${size}`);
+  // Half a sample, half of two sides, and a byte behind an odd part that isn't 0.
+  const odd = (long, pad, sides = 1) => { const b = makeWav({ samples: tone(100), sides }); b.writeUInt32LE(long, 40); const all = Buffer.concat([b.subarray(0, 44 + long), Buffer.from(pad)]); all.writeUInt32LE(all.length - 8, 4); return all; };
+  assert.deepEqual(see(odd(101, [0])), SIZES); assert.deepEqual(see(odd(102, [], 2)), SIZES); assert.deepEqual(see(odd(104, [], 2)), []); assert.deepEqual(see(odd(101, [65])), SIZES);
+});
+
+test('the check sum of the first MP3 frame counts too, when it holds no sound', () => {
+  // The numbers are Astra's: 96 bytes, one side, a head with a check sum that can't be 0.
+  const first = (right) => { const b = Buffer.alloc(96); b.set([0xff, 0xfa, 0x15, 0xc0]); b.write('Info', 23); if (right) { let c = 0xffff; for (const x of [0x15, 0xc0, ...Array(17).fill(0)]) { c ^= x << 8; for (let k = 0; k < 8; k++) c = c & 0x8000 ? ((c << 1) ^ 0x8005) & 0xffff : c << 1; } b.writeUInt16BE(c, 4); } return b; };
+  assert.notEqual(first(true).readUInt16BE(4), 0); assert.deepEqual(sees(first(true), frame(), frame()), []); assert.match(sees(first(false), frame(), frame()).join(), BROKEN);
+});
