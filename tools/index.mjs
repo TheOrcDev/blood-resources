@@ -76,8 +76,8 @@ export async function indexListed(opts) {
     const listedIds = new Set([...Object.keys(listed.things), ...listed.gone]);
     const leftOut = unreadIds(repo, listedIds);
     for (const id of leftOut) {
-      print(say(1103, showPath(id)), toErrors);
-      print(say(1104), toErrors);
+      print(say(1103, showPath(id)), opts.write ?? toErrors);
+      print(say(1104), opts.write ?? toErrors);
     }
 
     writeOut(path.resolve(outDir), things);

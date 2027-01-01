@@ -30,7 +30,7 @@ test('nothing in the tools prints but say.mjs', () => {
   for (const bad of ['console.log(1)', "process.stdout.write('a')", 'const { stdout } = process;', "process['stdout']", 'fs.writeSync(1, x)', 'process.exit(1)', 'write(x)', 'io.write(x)', 'x = err.message', 'e.stack', '`${err}`', "fs.appendFileSync('/dev/stdout', x)", "stdio: 'inherit'", 'process.emitWarning(x)']) assert.match(bad, OTHER, bad);
   // In say.mjs itself: one place for each of the two ways, and no error's words but those of a Stop, which are ours.
   const own = source(path.join('lib', 'say.mjs'));
-  assert.equal(own.match(/process\.std(?:out|err)\.write\(text\)/g).length, 2); assert.equal(own.match(/\bstdout\b|\bstderr\b|\bconsole\b/g).length, 2); assert.deepEqual(own.match(/\w+\.(?:message|stack)\b/g), ['it.message']);
+  assert.equal(own.match(/\bwriteSync\(into, bytes, at\)/g).length, 1); assert.equal(own.match(/\bwriteSync\b/g).length, 2); assert.deepEqual(own.match(/\bwriter\(\w+\)/g), ['writer(1)', 'writer(2)']); assert.doesNotMatch(own, /\bstdout\b|\bstderr\b|\bconsole\b/); assert.deepEqual(own.match(/\w+\.(?:message|stack)\b/g), ['it.message']);
 });
 
 /** The values of a call that begins at `at`, split at the commas that stand in no bracket and no text. */
