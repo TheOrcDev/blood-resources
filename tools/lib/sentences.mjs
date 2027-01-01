@@ -245,8 +245,6 @@ export const SENTENCES = {
   389: 'Light can fall wrongly there. Let your program work the normals out again and export the model anew.',
   390: 'only {} of its normals were looked at, and it has more',
   391: 'Look at the model in a program, or make its mesh simpler.',
-  392: 'some of its normals are not written as three numbers each',
-  393: 'A program may not read them, or read them wrongly. Let yours work the normals out again and export the model anew.',
   394: 'NOT CHECKED {}: no check for pictures yet',
   395: 'Wait until the picture check is there.',
   396: '{} has no bytes inside the file',
@@ -303,6 +301,9 @@ export const SENTENCES = {
   447: 'bufferViews[{}] holds bytes that nothing uses',
   448: 'its JSON part is filled up with more than it needs',
   449: '{} is of another kind than its place asks for',
+  450: 'its binary part is not exactly its one buffer',
+  451: 'accessors[{}] has a kind of numbers that we do not take for its purpose',
+  452: 'Export it again with the usual kinds. docs/entry.md names them.',
 
   // Pictures: lib/picture.mjs
   500: 'a {} part',

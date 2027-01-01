@@ -144,10 +144,6 @@ test('the look at normals is a hint: more of them than it reads, in parts that n
   const fine = Buffer.alloc(4); fine.writeFloatLE(1); fine.copy(bin, 36);
   assert.deepEqual(says(f(), f(), f()), []); assert.deepEqual(says(f(), f(), f(), zeros(100_001)), ['only 900000 of its normals were looked at, and it has more']);
   bin.writeFloatLE(0, 36);
-  const pairs = { ...far, type: 'VEC2', min: undefined, max: undefined };
-  assert.deepEqual(says(pairs), ['some of its normals are not written as three numbers each']);
-  assert.deepEqual(says(f(), f(), f(), f(), pairs, zeros(1)), ['3 of the 900000 normals looked at have no length or a wrong one. It has more, which were not looked at', 'some of its normals are not written as three numbers each']);
-  assert.deepEqual(says(zeros(3), pairs), ['3 of its 3 normals have no length or a wrong one', 'some of its normals are not written as three numbers each']);
   assert.deepEqual(says(f(), f(), f()), ['3 of its 900000 normals have no length or a wrong one']);
   assert.deepEqual(says(f(), f(), f(), f()), [`3 of the 900000 normals looked at ${more}`]);
   assert.deepEqual(says(f(), f(), f(), zeros(100_000)), ['100003 of its 1000000 normals have no length or a wrong one']);
@@ -634,4 +630,49 @@ test('what is only too much of a model is told apart from what nobody reads', ()
   const see = (over) => look(triangle(undefined, over), 'a.glb', {}).problems.map((p) => Boolean(p.limit));
   assert.deepEqual(see({ nodes: [{ mesh: 0, name: 'a'.repeat(65) }] }), [true]);
   assert.deepEqual(see({ nodes: [{ mesh: 0, name: 'a b, c' }] }), [false]);
+});
+
+test('the binary part is exactly its one buffer, filled up to four bytes', () => {
+  const at = positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), A = { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }, WHOLE = 'its binary part is not exactly its one buffer', see = (binData, over = {}) => whats(look(buildGlb(modelJson({ accessors: [A], ...over }), at, { binData }), 'a.glb', {}));
+  assert.deepEqual(see(at), []); for (const more of [1, 4, 8, 400]) assert.ok(see(Buffer.concat([at, Buffer.alloc(more)])).includes(WHOLE), `${more}`);
+  // 37 bytes: three more fill it up, and they are 0.
+  const list = (fill, long = 37) => see(Buffer.concat([at, Buffer.from([0]), Buffer.from(fill)]), { accessors: [A, { bufferView: 1, componentType: 5121, count: 1, type: 'SCALAR' }], bufferViews: [{ buffer: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: 1 }], buffers: [{ byteLength: long }], meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }] });
+  assert.deepEqual(list([0, 0, 0]), []); for (const fill of [[], [0], [0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0], [0, 97, 0]]) assert.ok(list(fill).length, `${fill}`);
+  assert.ok(see(at, { buffers: [{ byteLength: 36 }, { byteLength: 36 }] }).includes(WHOLE)); assert.ok(see(at, { buffers: [{ byteLength: 32 }] }).length);
+});
+
+test('a matrix of two or three columns is not taken', () => {
+  const at = positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]]);
+  for (const [type, componentType, long] of [['MAT2', 5121, 12], ['MAT2', 5121, 24], ['MAT3', 5121, 27], ['MAT3', 5123, 54], ['MAT2', 5126, 48]]) { const bin = Buffer.concat([at, Buffer.alloc(Math.ceil(long / 4) * 4)]); const r = whats(look(buildGlb(modelJson({ accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }, { bufferView: 1, componentType, count: 3, type }], bufferViews: [{ buffer: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: long }], buffers: [{ byteLength: 36 + long }], meshes: [{ primitives: [{ attributes: { POSITION: 0, COLOR_0: 1 } }] }] }), bin), 'a.glb', {})); assert.ok(r.some((w) => /accessors\[1\]/.test(w)), `${type} ${long}: ${r}`); }
+});
+
+test('a view is no longer than its numbers need', () => {
+  const at = positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), A = { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }, LEFT = /bufferViews\[0\] holds bytes that nothing uses/;
+  const see = (bin, view, more = {}) => whats(look(buildGlb(modelJson({ accessors: [{ ...A, ...more }], bufferViews: [{ buffer: 0, byteLength: bin.length, ...view }], buffers: [{ byteLength: bin.length }] }), bin), 'a.glb', {}));
+  // Zeros too: three may fill it up, a fourth is too many, and in front of the first number as well.
+  for (const [more, good] of [[0, true], [3, true], [4, false], [40, false], [4000, false]]) { const r = see(Buffer.concat([at, Buffer.alloc(more)]), {}); assert.equal(!r.some((w) => LEFT.test(w)), good, `${more}: ${r}`); }
+  assert.ok(see(Buffer.concat([Buffer.alloc(12), at]), {}, { byteOffset: 12 }).some((w) => LEFT.test(w)));
+  // With a step there are gaps of any size up to the end of the last one, and not one step more.
+  const wide = (steps) => { const b = Buffer.alloc(steps * 40); for (let i = 0; i < 3; i++) at.copy(b, i * 40, i * 12, i * 12 + 12); return b; };
+  assert.deepEqual(see(wide(3), { byteStride: 40 }), []); assert.ok(see(wide(4), { byteStride: 40 }).some((w) => LEFT.test(w)));
+  const far = Buffer.alloc(3 * 256); assert.ok(see(far, { byteStride: 256 }).some((w) => /accessors\[0\]/.test(w)));
+});
+
+test('numbers are taken only in the usual kinds for their purpose', () => {
+  const SIZE = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 }, WIDE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }, KIND = /^accessors\[1\] has a kind of numbers that we do not take for its purpose$/;
+  // Two points of zeros for each purpose in turn, packed or with a step, next to a good triangle.
+  const see = (use, type, componentType, normalized, byteStride) => {
+    const size = SIZE[componentType] * WIDE[type], long = (byteStride ?? size) * 2, at = Buffer.concat([positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), Buffer.alloc(Math.ceil(long / 4) * 4)]), prim = { attributes: { POSITION: 0 } }, clip = (path) => ({ animations: [{ channels: path ? [{ sampler: 0, target: { node: 0, path } }] : [], samplers: [{ input: path === 'times' ? 1 : 2, output: 1 }] }] });
+    const over = { indices: () => { prim.indices = 1; }, 'a target': () => { prim.targets = [{ POSITION: 1 }]; }, 'a tangent of a target': () => { prim.targets = [{ TANGENT: 1 }]; }, bind: () => ({ skins: [{ joints: [0], inverseBindMatrices: 1 }] }), times: () => ({ animations: [{ channels: [{ sampler: 0, target: { node: 0, path: 'weights' } }], samplers: [{ input: 1, output: 2 }] }] }), 'no channel': () => clip() }[use]?.() ?? (/^(?:translation|rotation|scale|weights)$/.test(use) ? clip(use) : (() => { if (!/target|indices/.test(use)) prim.attributes[use] = 1; return {}; })());
+    const accessors = [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }, { bufferView: 1, componentType, count: 2, type, ...(normalized && { normalized }) }]; if (over.animations) accessors.push({ componentType: 5126, count: 2, type: 'SCALAR' });
+    return whats(look(buildGlb(modelJson({ meshes: [{ primitives: [prim] }], accessors, bufferViews: [{ buffer: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: long, ...(byteStride && { byteStride }) }], buffers: [{ byteLength: 36 + long }], ...over }), at), 'a.glb', {})).some((w) => KIND.test(w));
+  };
+  const good = { NORMAL: ['VEC3 5126', 'VEC3 5122 n 8', 'VEC3 5120 n 4'], TANGENT: ['VEC4 5126'], TEXCOORD_0: ['VEC2 5126', 'VEC2 5123 n', 'VEC2 5122 n'], COLOR_0: ['VEC3 5126', 'VEC4 5126', 'VEC4 5121 n', 'VEC4 5123 n'], JOINTS_0: ['VEC4 5121', 'VEC4 5123'], WEIGHTS_0: ['VEC4 5126', 'VEC4 5121 n', 'VEC4 5123 n'], indices: ['SCALAR 5121', 'SCALAR 5123', 'SCALAR 5125'], 'a target': ['VEC3 5126'], 'a tangent of a target': [], bind: ['MAT4 5126'], times: ['SCALAR 5126'], translation: ['VEC3 5126'], scale: ['VEC3 5126'], rotation: ['VEC4 5126'], weights: ['SCALAR 5126'], 'no channel': [] };
+  let refused = 0;
+  for (const [use, kinds] of Object.entries(good)) for (const type of Object.keys(WIDE)) for (const number of Object.keys(SIZE)) for (const n of [false, true]) {
+    const found = kinds.find((k) => k.startsWith(`${type} ${number}`) && k.includes(' n') === n), step = Number(found?.match(/ n (\d)$/)?.[1]) || undefined; assert.equal(see(use, type, number * 1, n, step), !found, `${use}: ${type} ${number} ${n}`); refused += !found;
+  }
+  assert.ok(refused > 800, refused);
+  // Points that would begin between two steps of four bytes, and a step where none belongs.
+  for (const [use, type, number, n, step] of [['NORMAL', 'VEC3', 5120, true], ['NORMAL', 'VEC3', 5122, true], ['NORMAL', 'VEC3', 5122, true, 6], ['TANGENT', 'VEC4', 5126, false, 18], ['indices', 'SCALAR', 5123, false, 4], ['rotation', 'VEC4', 5126, false, 20], ['bind', 'MAT4', 5126, false, 68]]) assert.ok(see(use, type, number, n, step), `${use} ${step}`);
 });

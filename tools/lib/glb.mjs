@@ -39,7 +39,8 @@ const KINDS = {
   5125: [4, 'getUint32', 1],
   5126: [4, 'getFloat32', 1],
 };
-const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
+// No smaller matrices: nothing in a model uses them, and their columns have gaps when their numbers are small.
+const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
 const ATTR = /^(POSITION|NORMAL|TANGENT|TEXCOORD_\d+|COLOR_\d+|JOINTS_\d+|WEIGHTS_\d+)$/;
 const KEYS = {
   root: ['asset', 'scene', 'scenes', 'nodes', 'meshes', 'accessors', 'bufferViews', 'buffers', 'materials', 'textures', 'images', 'samplers', 'animations', 'skins', 'extensionsUsed', 'extensionsRequired', 'extensions'],
@@ -88,7 +89,7 @@ const KNOWN = new Set([...Object.values(KEYS).flat(), ...ALLOWED_EXTENSIONS, 'ex
   ...['draco_mesh_compression', 'lights_punctual', 'materials_clearcoat', 'materials_emissive_strength', 'materials_ior', 'materials_sheen', 'materials_transmission', 'materials_unlit', 'materials_variants', 'materials_volume', 'texture_basisu'].map((x) => `KHR_${x}`), 'EXT_meshopt_compression', 'EXT_texture_webp', 'EXT_mesh_gpu_instancing']);
 const field = (k) => (KNOWN.has(k) || ATTR.test(k) ? k : 'unknown');
 // Where the format has words, and which. Anywhere else they don't belong.
-const WORDS = { name: NAME, generator: TOOL, version: /^2\.0$/, minVersion: /^2\.0$/, mimeType: /^image\/(?:png|jpeg)$/, type: /^(?:SCALAR|VEC[234]|MAT[234])$/, alphaMode: /^(?:OPAQUE|MASK|BLEND)$/, interpolation: /^(?:LINEAR|STEP|CUBICSPLINE)$/, path: /^(?:translation|rotation|scale|weights)$/ };
+const WORDS = { name: NAME, generator: TOOL, version: /^2\.0$/, minVersion: /^2\.0$/, mimeType: /^image\/(?:png|jpeg)$/, type: /^(?:SCALAR|VEC[234]|MAT4)$/, alphaMode: /^(?:OPAQUE|MASK|BLEND)$/, interpolation: /^(?:LINEAR|STEP|CUBICSPLINE)$/, path: /^(?:translation|rotation|scale|weights)$/ };
 
 function round(x) {
   return Number(x.toPrecision(4));
@@ -430,6 +431,52 @@ function outside(where, what, fix = say(307)) {
   return problem(say(356, where, what), fix);
 }
 
+// What numbers are for, and the only kinds of them that we take for it: how many at a time, which type, and `n` if they stand for 0 to 1 or -1 to 1.
+// That is what real models use. The format knows more, with gaps and corners of their own, and those are refused.
+const BYTE = 5120, UBYTE = 5121, SHORT = 5122, USHORT = 5123, UINT = 5125, FLOAT = 5126;
+const USES = {
+  POSITION: [`VEC3 ${FLOAT}`, `VEC3 ${SHORT} n`],
+  NORMAL: [`VEC3 ${FLOAT}`, `VEC3 ${SHORT} n`, `VEC3 ${BYTE} n`],
+  TANGENT: [`VEC4 ${FLOAT}`],
+  TEXCOORD: [`VEC2 ${FLOAT}`, `VEC2 ${USHORT} n`, `VEC2 ${SHORT} n`],
+  COLOR: [`VEC3 ${FLOAT}`, `VEC4 ${FLOAT}`, `VEC4 ${UBYTE} n`, `VEC4 ${USHORT} n`],
+  JOINTS: [`VEC4 ${UBYTE}`, `VEC4 ${USHORT}`],
+  WEIGHTS: [`VEC4 ${FLOAT}`, `VEC4 ${UBYTE} n`, `VEC4 ${USHORT} n`],
+  indices: [`SCALAR ${UBYTE}`, `SCALAR ${USHORT}`, `SCALAR ${UINT}`],
+  'a target': [`VEC3 ${FLOAT}`],
+  bind: [`MAT4 ${FLOAT}`],
+  times: [`SCALAR ${FLOAT}`],
+  translation: [`VEC3 ${FLOAT}`],
+  scale: [`VEC3 ${FLOAT}`],
+  rotation: [`VEC4 ${FLOAT}`],
+  weights: [`SCALAR ${FLOAT}`],
+};
+
+/** Each accessor is of a kind that we take for each purpose it has. Only points may have a step between them, and it is a multiple of four. */
+function checkUses(json, problems) {
+  const wrong = new Set();
+  const use = (index, what, points = false) => {
+    const a = pick(json.accessors, index);
+    if (!a) return;
+    const step = pick(json.bufferViews, a.bufferView)?.byteStride, size = own(KINDS, a.componentType)?.[0] * own(WIDTH, a.type);
+    const fits = own(USES, what)?.includes(`${a.type} ${a.componentType}${a.normalized ? ' n' : ''}`) && (points ? (step ?? size) % 4 === 0 : step === undefined);
+    if (!fits) wrong.add(index);
+  };
+  for (const prim of (json.meshes ?? []).flatMap((m) => m.primitives ?? [])) {
+    for (const [name, index] of Object.entries(prim.attributes ?? {})) use(index, name.replace(/_\d+$/, ''), true);
+    if (prim.indices !== undefined) use(prim.indices, 'indices');
+    for (const target of prim.targets ?? []) for (const [name, index] of Object.entries(target)) use(index, /^(?:POSITION|NORMAL)$/.test(name) ? 'a target' : 'nothing', true);
+  }
+  for (const skin of json.skins ?? []) if (skin.inverseBindMatrices !== undefined) use(skin.inverseBindMatrices, 'bind');
+  for (const clip of json.animations ?? []) for (const [i, sampler] of (clip.samplers ?? []).entries()) {
+    use(sampler.input, 'times');
+    const moves = (clip.channels ?? []).filter((c) => c.sampler === i);
+    if (!moves.length) use(sampler.output, 'nothing');
+    for (const c of moves) use(sampler.output, c.target?.path);
+  }
+  for (const index of [...wrong].slice(0, MAX_PROBLEMS)) problems.push(problem(say(451, index), say(452)));
+}
+
 /**
  * The one rule for every number in a model that points somewhere: `long` things from `from` on lie inside something of `size`. All three are
  * whole numbers and none is below 0. Nothing in this file is read at a place that hasn't passed here.
@@ -457,7 +504,7 @@ function accessorFit(accessor, views, binLen) {
   const view = pick(views, accessor.bufferView), span = view && viewSpan(view, binLen);
   if (!span) return { error: 'outside' };
   const stride = view.byteStride || need, skip = accessor.byteOffset ?? 0;
-  if (!Number.isSafeInteger(stride) || stride < need) return { error: 'broken' };
+  if (!Number.isSafeInteger(stride) || stride < need || stride > 252) return { error: 'broken' };
   // Counted from the front of its own view, and up to the end of it.
   if (!within(skip, (accessor.count - 1) * stride + need, view.byteLength)) return { error: 'outside' };
   return { from: span.from + skip, stride, ...said };
@@ -612,7 +659,13 @@ function unusedInViews(json, bin, problems) {
     if (seen.has(key)) continue;
     seen.add(key);
     if (fit.stride === need) mark(fit.from, need * fit.count);
-    else for (let i = 0; i < fit.count && left >= 0; i++) mark(fit.from + i * fit.stride, need);
+    else {
+      // Between numbers with a step there are gaps, up to the end of the last step.
+      const end = Math.min(fit.from + fit.stride * fit.count, viewSpan(views[accessor.bufferView], bin.length).to);
+      left -= end - fit.from;
+      if (left >= 0) for (let at = fit.from; at < end; at++) used[at] ||= 2;
+      for (let i = 0; i < fit.count && left >= 0; i++) mark(fit.from + i * fit.stride, need);
+    }
   }
   if (left < 0) { problems.push(problem(say(446), say(369))); return; }
   for (const [i, view] of views.entries()) {
@@ -620,7 +673,12 @@ function unusedInViews(json, bin, problems) {
     if (!span) continue;
     left -= view.byteLength;
     if (left < -bin.length * 16) { problems.push(problem(say(446), say(369))); return; }
-    for (let at = span.from; at < span.to; at++) if (!used[at] && bin[at]) { problems.push(problem(say(447, i), say(372))); return; }
+    let run = 0;
+    for (let at = span.from; at < span.to; at++) {
+      run = used[at] ? 0 : run + 1;
+      // Up to three bytes fill a view up to four. More would make it longer than its numbers ask for.
+      if ((used[at] !== 1 && bin[at]) || run > 3) { problems.push(problem(say(447, i), say(372))); return; }
+    }
   }
 }
 
@@ -826,14 +884,11 @@ function lookAtNormals(json, bin, looks) {
   let read = 0;
   let bad = 0;
   let stopped = false;
-  let odd = false;
   for (const i of used) {
     const accessor = pick(json.accessors, i);
     const fit = accessor && accessorFit(accessor, json.bufferViews ?? [], bin.length);
     if (!fit || fit.error) continue;
-    if (fit.wide !== 3) { odd = true; continue; }
-    // After the stop only the way they are written is looked at.
-    if (stopped || fit.count > MAX_POINTS - read) { stopped = true; continue; }
+    if (fit.count > MAX_POINTS - read) { stopped = true; break; }
     read += fit.count;
     // Without a part of the file behind them, all of them are zero.
     if (fit.zeros) { bad += fit.count; continue; }
@@ -843,7 +898,6 @@ function lookAtNormals(json, bin, looks) {
   }
   if (bad) looks.push({ what: say(388, bad, stopped ? say(385, read) : say(386, read), stopped ? say(387) : ''), fix: say(389) });
   else if (stopped) looks.push({ what: say(390, read), fix: say(391) });
-  if (odd) looks.push({ what: say(392), fix: say(393) });
 }
 
 function sliceView(json, bin, index) {
@@ -979,7 +1033,10 @@ export function look(bytes, name, opts = {}) {
     const before = problems.length;
     checkPointers(json, cap, problems);
     checkValues(json, problems);
+    checkUses(json, problems);
     const astray = problems.length > before;
+    // The binary part is its one buffer, filled up to four bytes.
+    if ((json.buffers ?? []).length > 1 || bin.length !== Math.ceil((json.buffers?.[0]?.byteLength ?? 0) / 4) * 4) problems.push(problem(say(450), say(310)));
     unusedBin(json, bin, problems);
     unusedInViews(json, bin, problems);
     unusedViews(json, problems);
