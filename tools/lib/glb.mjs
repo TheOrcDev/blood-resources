@@ -722,8 +722,8 @@ function measure(json, bin, problems) {
   return { triangles, metres, lowest, longest, points, aborted };
 }
 
-/** Normals say which way a surface looks, and light is worked out from them. One that isn't one long gives no direction or a wrong one. */
-function lookAtNormals(json, bin, problems, looks) {
+/** Normals say which way a surface looks, and light is worked out from them. One that isn't one long gives no direction or a wrong one. Only a hint: where there are too many to read, it stops and refuses nothing. */
+function lookAtNormals(json, bin, looks) {
   const used = new Set((json.meshes ?? []).flatMap((mesh) => (mesh.primitives ?? []).map((prim) => prim.attributes?.NORMAL)).filter((i) => i !== undefined));
   let read = 0;
   let all = 0;
@@ -734,8 +734,8 @@ function lookAtNormals(json, bin, problems, looks) {
     const got = visitPositions(accessor, i, json, bin, MAX_POINTS - read, (x, y, z) => {
       const long = Math.hypot(x, y, z);
       if (!(long > 0.9 && long < 1.1)) bad += 1;
-    }, problems);
-    if (!got.ok) return;
+    }, []);
+    if (!got.ok) break;
     read += got.count;
     all += got.count;
   }
@@ -899,7 +899,7 @@ export function look(bytes, name, opts = {}) {
         });
       }
     }
-    if (!measured.aborted) lookAtNormals(json, bin.subarray(0, cap), problems, looks);
+    if (!measured.aborted) lookAtNormals(json, bin.subarray(0, cap), looks);
     lookAtPictures(json, bin, name, opts, problems, looks);
     return { facts, looks, problems };
   } catch (e) {
