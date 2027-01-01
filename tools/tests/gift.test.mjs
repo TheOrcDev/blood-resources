@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { crc32, deflateSync } from 'node:zlib';
 import { checkGift, linesOf, messageOf } from '../check-gift.mjs';
 import { addressInCommit, headOf } from '../lib/commit.mjs';
 import * as realGlb from '../lib/glb.mjs';
@@ -40,6 +41,10 @@ test('a gift is one commit with plain files in one folder, and no other shape is
   // The same name twice in one folder, as no honest Git writes it.
   const made2 = (text) => spawnSync('git', ['-C', repo, 'hash-object', '-t', 'tree', '-w', '--literally', '--stdin'], { input: Buffer.concat(text) }).stdout.toString().trim(), line = (mode, name, hash) => Buffer.concat([Buffer.from(`${mode} ${name}\0`), Buffer.from(hash, 'hex')]);
   const good = gift(one), [mp3, json] = [`${good}:${D}a.mp3`, `${good}:${E}`].map((x) => git('rev-parse', x)), readme = git('rev-parse', `${ours}:things/README.md`), tools = git('rev-parse', `${ours}:tools`), secret = git('rev-parse', `${gift({ ...one, [E]: entry({ how: `Ask ${REAL}` }) })}:${E}`);
+  // A folder with nothing in it, in the gift, beside it and elsewhere: no list of files names it.
+  const empty = made2([]), bolt = [line('100644', 'a.mp3', mp3), line('100644', 'entry.json', json)], whole = (inBolt, inThings = [], above = []) => git('commit-tree', made2([...above, line('40000', 'things', made2([line('100644', 'README.md', readme), line('40000', 'door-bolt', made2([...bolt, ...inBolt])), ...inThings])), line('40000', 'tools', tools)]), '-p', ours, '-m', 'x');
+  assert.equal((await run(whole([]))).code, 0);
+  for (const c of [whole([line('40000', 'extra', empty)]), whole([], [line('40000', 'two-two', empty)]), whole([], [], [line('40000', 'a', empty)]), whole([line('40000', 'extra', made2([line('40000', 'in', empty)]))])]) shaped(await run(c), PLAIN);
   for (const pair of [[json, secret], [secret, json]]) { const bolt = made2([line('100644', 'a.mp3', mp3), ...pair.map((x) => line('100644', 'entry.json', x))]), things = made2([line('100644', 'README.md', readme), line('40000', 'door-bolt', bolt)]), tree = made2([line('40000', 'things', things), line('40000', 'tools', tools)]); const r = await run(git('commit-tree', tree, '-p', ours, '-m', 'x')); assert.equal(r.code, 3, r.out); }
 });
 
@@ -301,6 +306,10 @@ test('a file with more in it than what shows or plays it is never merged, and no
   for (const files of [{ [E]: '{' }, {}, { [E]: entry() }, { [E]: e, [`${D}Big Name.glb`]: 'x' }]) silent(await run(gift({ ...files, [`${D}a.glb`]: bad })), /a\.glb" holds something besides/, Object.keys(files).join(' '));
   waits(await run(gift({ [E]: entry({ how: `Ask ${REAL}` }), [`${D}a.glb`]: bad })), /in entry\.json/);
   const many = await run(gift(Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`${D}a${i}.txt`, 'x'])))); silent(many, /40 of its files hold something/); assert.equal(many.out.match(/holds something besides/g).length, 20);
+  // A picture with one byte more in a table than it needs.
+  const part = (type, d) => { const b = Buffer.alloc(12 + d.length); b.writeUInt32BE(d.length); b.write(type, 4); d.copy(b, 8); b.writeUInt32BE(crc32(b.subarray(4, 8 + d.length)), 8 + d.length); return b; }, head = Buffer.alloc(13); head.writeUInt32BE(8, 0); head.writeUInt32BE(8, 4); head[8] = 8; head[9] = 2;
+  const png = (n) => Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), part('IHDR', head), part('tRNS', Buffer.alloc(n)), part('IDAT', deflateSync(Buffer.alloc(8 * 25))), part('IEND', Buffer.alloc(0))]);
+  silent(await run(gift({ ...one, [`${D}b.png`]: png(7) })), /its tRNS part/); assert.equal((await run(gift({ ...one, [`${D}b.png`]: png(6) }))).code, 1);
   // What is only too long, too large or named wrong was read to its end, so the giver may hear of it.
   const long = await run(gift({ ...one, [`${D}a.mp3`]: Buffer.concat(Array(1300).fill(SOUND)) })); assert.equal(long.code, 1, long.out); assert.match(long.out, /seconds, and 30 is the limit/);
   // A sound is known by its bytes. With the wrong ending it was read to its end as well, and with a tag in it it wasn't.

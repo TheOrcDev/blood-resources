@@ -394,7 +394,7 @@ test('PNG tRNS means the picture can be seen through', () => {
     makePng({
       wide: 8,
       high: 8,
-      extra: [{ type: 'tRNS', data: Buffer.from([0, 0]) }],
+      extra: [{ type: 'tRNS', data: Buffer.alloc(6) }],
     }),
     'a.png',
   );
@@ -777,4 +777,11 @@ test('ten megabytes of very many parts are read in a moment', () => {
   const body = Buffer.concat([Buffer.from('WEBP'), many(vp8l, 300_000), many(alph, 500_000)]), head = Buffer.alloc(8); head.write('RIFF'); head.writeUInt32LE(body.length, 4);
   const t0 = performance.now(), r = preview(Buffer.concat([head, body]), 'preview.webp');
   assert.ok(r.problems.length); assert.ok(performance.now() - t0 < 8000, `${performance.now() - t0} ms`);
+});
+
+test('each table of a PNG is exactly as long as its kind of colours needs', () => {
+  const picture = (kind, bits, extra) => { const b = Buffer.from(makePng({ wide: 8, high: 8, colorType: 2, extra, idat: deflateSync(Buffer.alloc(8 * (1 + Math.ceil(8 * bits * { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[kind] / 8)))) })); b[24] = bits; b[25] = kind; b.writeUInt32BE(crc32(b.subarray(12, 29)), 29); return thing(b, 'a.png').problems.map((p) => p.what); };
+  const T = (n) => ({ type: 'tRNS', data: Buffer.alloc(n) }), P = (n) => ({ type: 'PLTE', data: Buffer.alloc(n * 3) });
+  for (const [kind, bits, ...extra] of [[0, 8], [0, 1, T(2)], [0, 16, T(2)], [2, 8, T(6)], [2, 16, T(6)], [3, 8, P(256), T(256)], [3, 1, P(2), T(1)], [3, 4, P(16)], [4, 8], [6, 16]]) assert.deepEqual(picture(kind, bits, extra), [], `${kind}, ${bits}`);
+  for (const [kind, bits, ...extra] of [[0, 8, T(1)], [0, 8, T(3)], [0, 8, T(0)], [2, 8, T(2)], [2, 8, T(5)], [2, 8, T(7)], [2, 8, T(256)], [3, 8, P(2), T(3)], [3, 8, T(1), P(2)], [3, 8, P(2), T(0)], [3, 1, P(3)], [3, 4, P(17)], [3, 8, P(0)], [4, 8, T(2)], [6, 8, T(8)], [0, 8, P(2)], [2, 8, P(2)], [4, 8, P(2)], [6, 8, P(2)]]) assert.ok(picture(kind, bits, extra).some((w) => /part is there twice or has the wrong length/.test(w)), `${kind}, ${bits}, ${extra.map((e) => e.data.length)}`);
 });

@@ -30,14 +30,25 @@ It reads the one folder of that commit through Git, puts it into an empty place 
 ```sh
 git cat-file commit COMMIT
 git show COMMIT:things/ID/entry.json
-git show COMMIT:things/ID/NAME.glb | head -c 1000000 | strings | grep -oE '"(name|generator)" *: *"[^"]*"'   # as many as the check counts, clips too
+git show COMMIT:things/ID/NAME.glb | node -e 'const b = require("fs").readFileSync(0); JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)), (k, v) => { if (k === "name" || k === "generator") console.log(JSON.stringify(v)); return v; })'   # all names in a model
 ```
 
 **If it ends with 3, the gift waits:** its commit shows a mail address, or something in it is read by nobody, where one may stand, or it has another shape. Its last line says which. Don't merge it, make no commit of ours from it, and don't write to the giver. No comment and no review. That is the owner's word, and only the owner changes it. 1 means that something in it is wrong, and 2 that it was not checked to its end. Each end but 0 has a last line that says not to merge.
 
+**A gift that showed a real mail address once stays on hold**, also after a clean new commit and in a new pull request, until the owner says otherwise. The check sees only the newest commit, so before a merge look at each earlier one. Never write an address down, not in a comment, a message or a note.
+
+```sh
+gh api graphql --paginate -F n=NUMBER -f query='query($n: Int!, $endCursor: String) { repository(owner: "TheOrcDev", name: "blood-resources") { pullRequest(number: $n) { timelineItems(first: 100, after: $endCursor, itemTypes: HEAD_REF_FORCE_PUSHED_EVENT) { pageInfo { hasNextPage endCursor } nodes { ... on HeadRefForcePushedEvent { beforeCommit { oid } } } } } } }' --jq '.data.repository.pullRequest.timelineItems.nodes[] | .beforeCommit.oid // "gone"'
+gh pr list --state all --author GIVER --json number,headRefOid,title   # earlier requests for the same thing
+git fetch origin OLD                                                  # for each commit that these two name
+git log -p --format=raw origin/main..OLD | sed -E 's/^@@ [^@]* @@//; s/[^ <>@]+@users\.noreply\.github\.com//g; s/noreply@github\.com//g' | grep -ciE '@|u0040|uff20|%40|&#(64|x40);'
+```
+
+The last one prints only a number. 0 is good. With any other, or if a commit is gone, the gift waits for the owner.
+
 Files are not searched for words. Each has to be made of the parts that show or play it and of nothing else, and the check says only which file has more and of which kind. Don't look up what it says, and don't repeat it. The packed points of a JPEG or WebP, the samples of a sound and the numbers of a model are not read as words either.
 
-A mend comes as a new single commit in place of the old one, and is checked anew from the start. A gift that showed a real mail address once stays on hold also if the new commit doesn't: no tool sees the old one, so look at the pull request's history. No tool can know whether `maker` is the one who opened the pull request and whether `as` is their own name: look at that yourself.
+A mend comes as a new single commit in place of the old one, and is checked anew from the start.  No tool can know whether `maker` is the one who opened the pull request and whether `as` is their own name: look at that yourself.
 
 Then stop: a gift from somebody else waits for the owner's own approval on GitHub. Our own things go in after the same reading. Merge only the hash that was checked: `gh pr merge NUMBER --merge --match-head-commit COMMIT --author-email HIDDEN-ADDRESS`, with the hidden address of whoever merges: without it GitHub may write the real one into the public merge commit.
 

@@ -19,7 +19,7 @@ const PNG_OK = new Set([
 ]);
 // How long each of these parts is. Longer, it would carry something else.
 const PNG_LONG = { gAMA: 4, cHRM: 32, sRGB: 1, pHYs: 9, IEND: 0 };
-const PNG_MOST = { PLTE: 768, tRNS: 256 };
+const PNG_TABLES = new Set(['PLTE', 'tRNS']);
 // Parts that programs write and we don't take. Any other name is a stranger's word, so nobody repeats it.
 const KNOWN = new Set(['bKGD', 'hIST', 'oFFs', 'pCAL', 'sBIT', 'sCAL', 'sPLT', 'sTER', 'vpAg', 'caNv', 'orNT', 'dSIG']);
 const known = (type) => (KNOWN.has(type) ? say(500, type) : say(501));
@@ -348,8 +348,8 @@ function readPng(bytes) {
       once.add(type);
     }
 
-    if (Object.hasOwn(PNG_MOST, type)) {
-      if (length > PNG_MOST[type] || once.has(type) || (type === 'PLTE' && length % 3)) {
+    if (PNG_TABLES.has(type)) {
+      if (once.has(type) || !pngTableFits(type, length, chunks)) {
         problems.push(
           issue(say(530, type), say(529)),
         );
@@ -420,10 +420,22 @@ function readPng(bytes) {
   return { wide, high, clear, problems, chunks, sawIEND, rest: i };
 }
 
+/**
+ * Whether a table of a PNG is as long as its kind of colours needs. Only a picture with a palette has one, with no more colours than its points
+ * can name. What can be seen through is one colour of two or six bytes, or one byte for each colour of the palette, which stands before it.
+ */
+function pngTableFits(type, length, chunks) {
+  const head = chunks[0].data, kind = head[9], colours = (chunks.find((c) => c.type === 'PLTE')?.data.length ?? 0) / 3;
+  if (type === 'PLTE') return kind === 3 && length > 0 && length % 3 === 0 && length / 3 <= 2 ** head[8];
+  return kind === 0 ? length === 2 : kind === 2 ? length === 6 : kind === 3 && length > 0 && length <= colours;
+}
+
 /** How many bytes the packed points of a PNG have to give: a line begins with one more, and an interlaced picture is seven small ones. */
 function pngRaw(head, wide, high) {
   const bits = head[8] * ({ 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[head[9]] ?? NaN);
   const part = (w, h) => (w && h ? h * (1 + Math.ceil((w * bits) / 8)) : 0);
+  // How it is packed and filtered is always 0.
+  if (head[10] || head[11]) return NaN;
   if (head[12] === 0) return part(wide, high);
   const passes = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]];
   return head[12] === 1 ? passes.reduce((all, [x, y, dx, dy]) => all + part(Math.ceil((wide - x) / dx), Math.ceil((high - y) / dy)), 0) : NaN;

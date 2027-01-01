@@ -797,7 +797,7 @@ function lookAtPictures(json, bin, opts, problems, looks) {
       problems.push(problem(say(400, where), say(401)));
       continue;
     }
-    for (const item of result?.problems ?? []) problems.push((item.limit ? tooMuch : problem)(`${where}: ${item.what}`, item.fix));
+    for (const item of result?.problems ?? []) problems.push((item.limit ? tooMuch : problem)(say(402, where, item.what), item.fix));
     for (const item of result?.looks ?? []) looks.push({ what: say(402, where, item.what), fix: item.fix });
   }
 }

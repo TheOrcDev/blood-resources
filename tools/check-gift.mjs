@@ -105,6 +105,24 @@ function ourMain(repo) {
 }
 
 /**
+ * Whether the commit is main's own one with these files put in, as Git itself writes it, to the last bit. So nothing else is in it that a list
+ * of changes doesn't name: a folder with nothing in it, a name twice, or an odd mode. All that is written lands in a place of its own.
+ */
+function isWhole(repo, parent, commit, id, files) {
+  const place = fs.mkdtempSync(path.join(os.tmpdir(), 'tree-')), objects = path.join(place, 'objects');
+  try {
+    fs.mkdirSync(objects);
+    const ask = (...a) => gitOf(repo, a, { GIT_NO_LAZY_FETCH: '1', GIT_INDEX_FILE: path.join(place, 'index'), GIT_OBJECT_DIRECTORY: objects, GIT_ALTERNATE_OBJECT_DIRECTORIES: ours }).toString('utf8').trim();
+    const ours = git(repo, ['rev-parse', '--path-format=absolute', '--git-path', 'objects']).toString('utf8').trim();
+    ask('read-tree', parent);
+    try { ask('update-index', '--add', ...[...files].flatMap(([name, blob]) => ['--cacheinfo', `100644,${blob},things/${id}/${name}`])); } catch { return false; }
+    return ask('write-tree', '--missing-ok') === git(repo, ['rev-parse', `${commit}^{tree}`]).toString('utf8').trim();
+  } finally {
+    fs.rmSync(place, { recursive: true, force: true });
+  }
+}
+
+/**
  * What a gift brings: the folder in things/ and its files, each with its name and the hash of its bytes. Or `why` it has another shape. Only
  * one shape is taken: a single commit on top of one of main, in which each change adds or changes a plain file in one folder of things/. So
  * nothing can lie underneath it, and nothing is searched in any other shape.
@@ -132,6 +150,7 @@ function shapeOf(repo, ours, commit) {
   }
   if (ids.size === 0) return { why: say(987) };
   const [id] = ids;
+  if (files.size <= MOST_FILES && !isWhole(repo, parents[0], commit, id, files)) return { why: say(978) };
   return { id, files, there: [ours, parents[0]].some((one) => ask('ls-tree', '--name-only', one, '--', `things/${id}`).trim()) };
 }
 
