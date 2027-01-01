@@ -235,6 +235,7 @@ async function readGift(repo, commit, { write, modules, show, slip }) {
   // Nothing is said before it is clear whether the gift waits: then nothing says how it could be mended. The second of two
   // sentences is the one without that.
   const said = [];
+  let shown = null;
   const tell = (all, bare = all) => said.push([all, bare]);
   // The first line of a mistake says what is wrong, and the second what to do about it.
   const tellError = (e) => { broken ||= !(e instanceof Stop); tell(told(e), e instanceof Stop && e.fix ? say(6, e.what) : told(e)); };
@@ -257,10 +258,17 @@ async function readGift(repo, commit, { write, modules, show, slip }) {
   const silent = waits.size > 0 || inFile || unread.size > 0;
   // Only of a gift that is good from end to end, and before its first line: if that goes wrong, the check wasn't done to its end. What is
   // laid out stands right behind the sentence that says to look at it.
-  if (show && !silent && !broken && !refused && code === 0) said.splice(2, 0, ...layOut(repo, shape.files).map((line) => [line, line]));
+  if (show && !silent && !broken && !refused && code === 0) {
+    shown = layOut(repo, shape.files);
+    said.splice(2, 0, ...shown.lines.map((line) => [line, line]));
+  }
   for (const how of waits) print(say(955, commit.slice(0, 12), how, HOLD), write);
   for (const [name, kinds] of [...unread].slice(0, MOST_LINES)) print(say(956, showPath('things', shape.id, name), kinds.slice(0, 3).reduce((a, b) => say(3, a, b))), write);
-  for (const [all, bare] of said) print(silent ? bare : all, write);
+  // Whoever can't read the lines to the last one doesn't know how it ended: then what was laid out goes away again.
+  try { for (const [all, bare] of said) print(silent ? bare : all, write); } catch (e) {
+    if (shown) fs.rmSync(shown.done, { recursive: true, force: true });
+    throw e;
+  }
   // The last line is the one that people read, so it says what counts most.
   if (waits.size || inFile) {
     print(say(965, [...waits].some((how) => how.startsWith(SHOWS)) ? say(962) : inFile ? say(963) : say(964)), write);
@@ -284,7 +292,7 @@ async function readGift(repo, commit, { write, modules, show, slip }) {
 const picturesOf = (name, bytes) => (name.endsWith('.glb') ? picturesIn(bytes) : /\.(?:png|jpg)$/.test(name) ? [{ bytes }] : []);
 
 /**
- * Lays out the pictures and sounds of a gift under names of our own, 01.png or 02.wav, and gives the lines that say what each one is. Pictures
+ * Lays out the pictures and sounds of a gift under names of our own, 01.png or 02.wav, and gives the folder and the lines that say what each one is. Pictures
  * are unpacked and written anew, and so is a WAV. An MP3 is copied: it holds only frames that the check has read. One after the other, in a
  * folder that gets its name when all of it is there. If anything goes wrong, nothing stays.
  */
@@ -306,13 +314,13 @@ function layOut(repo, files) {
         const number = String(n += 1).padStart(2, '0');
         for (const part of paint(picture)) {
           const file = put(`${number}${part.name}.png`, part.bytes);
-          lines.push(part.name.startsWith('-through') ? say(1009, file) : part.name ? say(1010, file) : index === undefined ? say(1004, file, showPath(name)) : say(1005, file, index, showPath(name)));
+          lines.push(part.name === '-through-fine' ? say(1011, file) : part.name === '-through' ? say(1009, file) : part.name ? say(1010, file) : index === undefined ? say(1004, file, showPath(name)) : say(1005, file, index, showPath(name)));
         }
       }
       if (ending === '.wav' || ending === '.mp3') lines.push(say(1004, put(`${String(n += 1).padStart(2, '0')}${ending}`, ending === '.wav' ? rewrite(bytes) : bytes), showPath(name)));
     }
     fs.renameSync(place, done);
-    return [...lines, say(1006, showPath(path.basename(done)))];
+    return { done, lines: [...lines, say(1006, showPath(path.basename(done)))] };
   } catch (e) {
     fs.rmSync(place, { recursive: true, force: true });
     throw e;
