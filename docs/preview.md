@@ -20,7 +20,7 @@ node docs/preview.mjs ../orc-blood things/ID/NAME.glb
 node tools/check.mjs things/ID
 ```
 
-Put a `night` behind the first line for a dark ground. It writes `preview.png` beside your model and nothing else. Look at it before you commit.
+Put a `night` behind the first line for a dark ground. It writes `preview.png` beside your model and nothing else. While it works it needs a folder among your computer's temporary files, and takes it away again. Look at it before you commit.
 
 ## For a model with bones, or a view of your own
 

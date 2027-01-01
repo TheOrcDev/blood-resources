@@ -40,15 +40,18 @@ function pointsOf(file) {
   };
   for (const index of json.scenes[json.scene ?? 0].nodes) walk(index, (p) => p);
   if (!points.length) stop('There is no model in this file');
+  if (!points.flat().every(Number.isFinite)) stop('Some of its points are no numbers. Export it again');
   return points;
 }
 
 /** How large the model is drawn, how high it stands, and where the camera is, so that it takes four fifths of the picture. */
-function standing(points) {
+function standing(everything) {
+  // What is under the ground isn't seen, so nobody makes room for it.
+  const points = everything.filter((p) => night || p[1] >= 0);
+  if (!points.length) stop('All of it is under the ground. Its foot belongs at 0');
   const ends = (of) => points.reduce(([low, high], p) => [Math.min(low, of(p)), Math.max(high, of(p))], [Infinity, -Infinity]);
   const box = [0, 1, 2].map((i) => ends((p) => p[i])), size = 3 / Math.hypot(...box.map(([low, high]) => high - low)), up = night ? 0.25 - box[1][0] * size : 0;
-  // What is under the ground isn't seen.
-  const all = points.map((p) => [p[0] * size, (night ? p[1] : Math.max(p[1], 0)) * size + up, p[2] * size]);
+  const all = points.map((p) => [p[0] * size, p[1] * size + up, p[2] * size]);
   // The front looks to -z. 32 degrees to the side and 16 up.
   const side = 32 * Math.PI / 180, high = 16 * Math.PI / 180, back = [-Math.sin(side) * Math.cos(high), Math.sin(high), -Math.cos(side) * Math.cos(high)];
   const ahead = back.map((x) => -x), right = unit(cross(ahead, [0, 1, 0])), over = cross(right, ahead), ty = Math.tan(LENS * Math.PI / 360), tx = ty * 4 / 3;
