@@ -1,0 +1,13 @@
+{
+  "name": "Table cauldron",
+  "kind": "model",
+  "what": "A shallow iron cauldron with a copper band, made to be let into a table: its flat ring lies on the top, 35 cm above the foot. One side of the rim is low. Two metres wide in the file, so scale it down.",
+  "maker": "TheOrcDev",
+  "as": "OrcDev",
+  "licence": "CC0-1.0",
+  "ai": "all",
+  "how": "Shaped by a script that AI agents wrote (Claude, Gemini and Codex), with Bloodshot. No pictures or models by others.",
+  "tags": ["cauldron", "magic", "kitchen"],
+  "files": ["cauldron.glb"],
+  "from": []
+}
