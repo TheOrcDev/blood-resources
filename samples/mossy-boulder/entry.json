@@ -5,7 +5,7 @@
   "maker": "your-github-name",
   "licence": "CC0-1.0",
   "ai": "none",
-  "how": "Sculpted and painted by hand in Blender.",
+  "how": "Sculpted and painted by hand.",
   "tags": ["stone", "forest"],
   "files": ["boulder.glb"],
   "from": []

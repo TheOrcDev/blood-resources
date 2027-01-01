@@ -29,7 +29,7 @@ Open an issue, or write to orc@orcdev.com. [docs/rules.md](docs/rules.md) says w
 
 | | |
 |---|---|
-| `docs/` | What an entry is, and the rules |
+| `docs/` | What an entry is, how to make a preview, and the rules |
 | `samples/` | Made-up entries and lists to build and test with |
 | `things/` | What people give, one folder each |
 | `listed.json` | The ids that stand on the page |

@@ -74,6 +74,8 @@ test("builds samples/index.json into a folder that works from a web server", () 
     "hear.js",
     "look/look.css",
     "look/logo.svg",
+    "look/icon.svg",
+    "look/icon.ico",
     "look/blood-wide.webp",
     "look/blood-phone.webp",
     "look/big-shoulders-display.ttf",
