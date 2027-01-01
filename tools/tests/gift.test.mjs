@@ -248,7 +248,7 @@ test('a gift with an address in the name of a file waits, also if the file is go
   }
   // The @ of a picture is none, and is not shown as one either.
   await assert.rejects(run(gift({ ...one, 'things/door-bolt/bolt@2x.png': 'x' })), /bolt\\u\{40\}2x\.png: that is not a name we take/);
-  const pic = await run(beside(() => { step({ ...one, 'things/door-bolt/bolt@2x.png': 'x' }); step({}, ['things/door-bolt/bolt@2x.png']); })); assert.equal(pic.code, 0, pic.out); assert.match(pic.out, /bolt\\u\{40\}2x\.png: an earlier commit/);
+  const pic = await run(beside(() => { step({ ...one, 'things/door-bolt/bolt@2x.png': 'x' }); step({}, ['things/door-bolt/bolt@2x.png']); })); assert.equal(pic.code, 1, pic.out); assert.match(pic.out, /bolt\\u\{40\}2x\.png: an earlier commit/);
 });
 
 test('a gift of very many things asks Git for no more than a few hundred files', async () => {
@@ -323,8 +323,15 @@ test('an address in entry.json makes the gift wait, in every field and however i
   const field = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n\0\0\0\x1atEXtAuthor\0', 'latin1'), Buffer.from(REAL.replace('example', 'EXAMPLE')), Buffer.alloc(9000, 1)]); field.writeUInt32BE(7 + REAL.length, 8);
   waits(await gone('a.png', field), /inside another file/);
   const many2 = Buffer.from(`${'\u6728'.repeat(3000)} ${REAL} ${'\u6728'.repeat(3000)}`, 'utf16le'); waits(await gone('notes.txt', many2), /inside another file/); waits(await gone('notes.txt', Buffer.from(many2).swap16()), /inside another file/);
-  // What goes again stays in our history, so it may not weigh more than a gift either.
-  const heavy = await gone('a.mp3', Buffer.concat([SOUND, Buffer.alloc(10_500_000)])); assert.equal(heavy.code, 1, heavy.out); assert.match(heavy.out, /\n {7}Files that its later commits change or take away hold over 10 MB, [^\n]*\n$/);
+  // What no check of its kind reads never passes, also if nothing is found in it: a file that goes again, and one that is changed.
+  const never = (r, n = 1) => { assert.equal(r.code, 1, r.out); assert.match(r.out, new RegExp(`all well\\nWRONG {2}Don't merge this gift[^\\n]*\\n {7}${n} of its files stand only in an earlier commit: [^\\n]*\\n$`)); };
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xda, 0, 2, 1, 2, 0xff, 0xfe, 0, 21]), Buffer.from(['someone', 'eXamPle.com'].join('@')), Buffer.alloc(9000, 1)]);
+  for (const [name, bytes] of [['a.jpg', jpeg], ['a.png', 'x'], ['b.mp3', SOUND], ['b.glb', 'x'], ['notes.txt', 'plain words'], ['xentry.json', '{}']]) { const all = { [`${D}${name}`]: Buffer.concat([Buffer.from(bytes), Buffer.from([0])]) }; never(await run(beside(() => { good('x', { ...one, ...all }); good('y', {}, Object.keys(all)); }))); }
+  never(await run(beside(() => { good('x', { ...one, [`${D}a.mp3`]: Buffer.concat([SOUND, SOUND]) }); good('y', one); })));
+  never(await run(beside(() => { good('x', { ...one, [`${D}b.txt`]: '1', [`${D}c.txt`]: '2' }); good('y', {}, [`${D}b.txt`, `${D}c.txt`]); })), 2);
+  // An entry.json that is mended later is fine, and so is a file that only gets another name.
+  const mended = await run(beside(() => { good('x', { ...one, [E]: entry({ name: 'Two' }) }); good('y', one); })); assert.equal(mended.code, 0, mended.out);
+  const renamed = await run(beside(() => { good('x', { ...one, [`${D}b.mp3`]: one[`${D}a.mp3`] }); good('y', {}, [`${D}b.mp3`]); })); assert.equal(renamed.code, 0, renamed.out); assert.match(renamed.out, /b\.mp3: an earlier commit/);
   // A model whose description is longer than is read never passes, whether or not an address is met in it.
   const model = (words) => { const b = Buffer.from(JSON.stringify({ asset: { version: '2.0' }, extras: words }).padEnd(1_200_000)), h = Buffer.alloc(20); h.write('glTF'); h.writeUInt32LE(2, 4); h.writeUInt32LE(20 + b.length, 8); h.writeUInt32LE(b.length, 12); h.write('JSON', 16); return Buffer.concat([h, b, Buffer.from([4, 0, 0, 0, 66, 73, 78, 0, 255, 0, 0, 0])]); };
   for (const words of ['x', `${' '.repeat(1_100_000)}someone\\u0040example.com`]) { const r = await gone('a.glb', model(words)); assert.equal(r.code, 1, r.out); assert.match(r.out, /\n {7}1 of the files in its commits were not looked through for a mail address, or not to their end[^\n]*\n$/); }
