@@ -138,3 +138,19 @@ test('a signature is nothing that the check can read', () => {
   }
   const set = clone(); set.git('config', 'commit.gpgsign', 'true'); well(set.see(), /^LOOK {2}Git is set to sign your commits/m); assert.doesNotMatch(set.see().out, NONE);
 });
+
+test('the commands of the guide push nothing that shows an address', { skip: process.platform === 'win32' && 'the guide is for a shell' }, () => {
+  const root = path.resolve(import.meta.dirname, '../..'), guide = fs.readFileSync(path.join(root, 'CONTRIBUTING.md'), 'utf8'), blocks = [...guide.matchAll(/```sh\n([^]*?)```/g)].map((m) => m[1]); assert.equal(blocks.length, 5);
+  // A fork with our tools in it, and the giver's own computer.
+  const c = clone(), fork = path.join(at, 'hub/blood-resources.git'), from = path.join(at, 'from'); spawnSync('git', ['init', '-q', '--bare', '-b', 'main', fork], { env: CLEAN });
+  for (const f of ['tools', 'docs', '.gitattributes', '.gitignore', 'CONTRIBUTING.md']) fs.cpSync(path.join(root, f), path.join(from, f), { recursive: true }); fs.mkdirSync(path.join(from, 'things')); fs.writeFileSync(path.join(from, 'things/README.md'), 'Things\n');
+  const run = (words, cwd, env = CLEAN) => spawnSync('bash', ['-c', words.replaceAll('https://github.com/YOUR-NAME/blood-resources.git', pathToFileURL(fork).href).replaceAll('HIDDEN-ADDRESS', HIDDEN).replaceAll('YOUR-NAME', 'some-one').replaceAll('ID', 'door-bolt')], { cwd, env: { ...CLEAN, ...env }, encoding: 'utf8' });
+  const first = run(`git init -q -b main . && git add -A && git -c user.name=us -c user.email=${HIDDEN} commit -qm main && git push -q "${fork}" main`, from); assert.equal(first.status, 0, first.stderr);
+  const there = () => spawnSync('git', ['-C', fork, 'for-each-ref', '--format=%(refname) %(objectname)'], { encoding: 'utf8', env: CLEAN }).stdout.trim().split('\n'), before = there(); assert.equal(before.length, 1);
+  const [get, look, keep, send, mend] = blocks, here = path.join(at, 'blood-resources'), r = run(get, at); assert.equal(r.status, 0, r.stderr); fs.cpSync(path.join(c.repo, 'things/door-bolt'), path.join(here, 'things/door-bolt'), { recursive: true });
+  // All pasted at once, with a real address out of the surroundings: that is stronger than what the guide sets.
+  for (const key of ['GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_EMAIL']) for (const all of [look + keep + send, mend]) { const bad = run(all, here, { [key]: REAL }); assert.notEqual(bad.status, 0); assert.match(bad.stdout, SHOWN); assert.doesNotMatch(bad.stdout, READY); assert.deepEqual(there(), before); }
+  const good = run(mend, here); assert.equal(good.status, 0, good.stdout + good.stderr); assert.match(good.stdout, READY); assert.equal(there().length, 2); assert.match(there()[0], /^refs\/heads\/door-bolt /);
+  // And once more as if nothing had gone wrong.
+  spawnSync('git', ['-C', fork, 'update-ref', '-d', 'refs/heads/door-bolt'], { env: CLEAN }); fs.rmSync(here, { recursive: true }); run(get, at); fs.cpSync(path.join(c.repo, 'things/door-bolt'), path.join(here, 'things/door-bolt'), { recursive: true }); const plain = run(look + keep + send, here); assert.equal(plain.status, 0, plain.stdout + plain.stderr); assert.equal(there().length, 2);
+});

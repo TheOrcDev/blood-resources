@@ -363,7 +363,7 @@ test('the guide and the rules say that such a gift waits, and promise nothing', 
   for (const text of all) { assert.match(text, /A gift with a commit that shows another mail address waits\. We don't merge it and make no commit of our own from it/); } assert.doesNotMatch([...all, read('.github/PULL_REQUEST_TEMPLATE.md')].join('\n'), /a commit of ours|fifth/);
   assert.match(read('AGENTS.md'), /If it ends with 3, the gift waits:.*Don't merge it, make no commit of ours from it, and don't write to the giver\./); assert.doesNotMatch(read('AGENTS.md'), /as a commit of ours/); assert.match(read('docs/entry.md'), /No mail address in any field/);
   // It says how to make one commit out of several, and that only one is taken.
-  assert.match(all[0], /exactly one commit on top of `main`/); assert.match(all[0], /git reset --soft "\$\(git merge-base origin\/main HEAD\)"\ngit commit -m "Add ID"\ngit push --force origin ID/); assert.doesNotMatch(all[0], /may change in a later commit/);
+  assert.match(all[0], /exactly one commit on top of `main`/); assert.match(all[0], /git reset --soft "\$\(git merge-base origin\/main HEAD\)"\ngit commit -m "Add ID"\nnode tools\/check\.mjs --ready things\/ID && git push --force origin HEAD /); assert.doesNotMatch(all[0], /may change in a later commit/);
 });
 
 test('a thing that is there already is not replaced', async () => {
