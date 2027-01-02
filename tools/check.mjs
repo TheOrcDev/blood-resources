@@ -1,11 +1,12 @@
 import { lstatSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { clean, exitCode, listThings, read, strays } from './lib/entry.mjs';
+import { ownCommits } from './lib/own.mjs';
 import { print, run, say, showPath, started, told } from './lib/say.mjs';
 
 function parseArgs(argv) {
-  const paths = argv.filter((a) => a !== '--clean');
-  return { bad: paths.some((a) => a.startsWith('-')), doClean: argv.includes('--clean'), paths };
+  const paths = argv.filter((a) => a !== '--clean' && a !== '--ready');
+  return { bad: paths.some((a) => a.startsWith('-')), doClean: argv.includes('--clean'), ready: argv.includes('--ready'), paths };
 }
 
 const comma = (all) => all.reduce((a, b) => say(4, a, b));
@@ -56,6 +57,10 @@ export async function main(argv = process.argv.slice(2), io = {}) {
   const parsed = parseArgs(argv);
   if (parsed.bad) {
     print(say(850), write);
+    return 2;
+  }
+  if (parsed.ready && (parsed.paths.length !== 1 || !io.own)) {
+    print(say(899), write);
     return 2;
   }
 
@@ -110,9 +115,17 @@ export async function main(argv = process.argv.slice(2), io = {}) {
     printResult(write, result);
   }
 
+  // Only for a giver at their own computer. The check of a gift runs in an empty place and reads the commit itself.
+  if (io.own && parsed.paths.length === 1) {
+    const { wrong, looks } = ownCommits(resolve(cwd, parsed.paths[0]), code === 0, parsed.ready);
+    for (const sentence of [...wrong, ...looks]) print(sentence, write);
+    nWrong += wrong.length;
+    if (wrong.length && code === 0) code = 1;
+  }
+
   print(summary(folders.length, nWrong, nUnchecked), write);
 
   return code;
 }
 
-if (started(import.meta.url)) run(main, 2);
+if (started(import.meta.url)) run(() => main(process.argv.slice(2), { own: true }), 2);

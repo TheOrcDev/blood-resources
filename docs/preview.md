@@ -1,5 +1,7 @@
 # How to make a preview
 
+**Any picture of your thing will do, made with whatever you like:** a picture out of your modelling program, a screenshot, a few lines of your own code. You need no game engine for it.
+
 A model and a picture need one: `preview.png` or `preview.jpg` in the same folder, four wide to three high, 640 to 1280 wide, at most 300 KB. It is what people see on the card, before they take your thing.
 
 ## What a good one shows
@@ -11,9 +13,9 @@ A model and a picture need one: `preview.png` or `preview.jpg` in the same folde
 - **A dark ground instead**, if it glows or belongs in space or in the night. In daylight such a thing burns out
 - **No words, no logo, no frame**, and nothing painted over it afterwards
 
-## For a model, in one command
+## A help for a model, if you have ORC BLOOD
 
-[preview.mjs](preview.mjs) lets ORC BLOOD draw it like the other cards: same angle, same light, same ground. You need a clone of [ORC BLOOD](https://github.com/TheOrcDev/orc-blood) beside this one, set up as its README says.
+Only if you want it. [preview.mjs](preview.mjs) lets ORC BLOOD draw the picture like the other cards: same angle, same light, same ground. For that you need a clone of [ORC BLOOD](https://github.com/TheOrcDev/orc-blood) beside this one, set up as its README says.
 
 ```sh
 node docs/preview.mjs ../orc-blood things/ID/NAME.glb
@@ -22,7 +24,7 @@ node tools/check.mjs things/ID
 
 Put a `night` behind the first line for a dark ground. It writes `preview.png` beside your model and nothing else. While it works it needs a folder among your computer's temporary files, and takes it away again. Look at it before you commit.
 
-## For a model with bones, or a view of your own
+## The same for a model with bones, or a view of your own
 
 Put it into a scene of a game of yours, and draw that scene:
 
@@ -32,7 +34,7 @@ orc see --scene NAME --at 0.5s --size 960x720 --no-words --out preview.png
 
 If the file is over 300 KB, draw it with `--size 640x480`.
 
-The engine adds a fine grain to some materials: [entry.md](entry.md) says when to name that in `how`. A picture from any other tool is fine too, if it has the right size.
+The engine adds a fine grain to some materials: [entry.md](entry.md) says when to name that in `how`.
 
 ## For a picture
 

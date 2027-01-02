@@ -46,7 +46,7 @@ function pointsOf(file) {
       for (const p of own) if (night || p[1] >= 0) points.push(p);
       const corners = night || (prim.mode ?? 4) < 4 ? [] : cornersOf(prim, a.count), strip = (prim.mode ?? 4) > 4;
       for (let i = 2; i < corners.length; i += strip ? 1 : 3) {
-        const three = [corners[i - 2], corners[i - 1], corners[i]].map((k) => own[k]);
+        const three = [corners[prim.mode === 6 ? 0 : i - 2], corners[i - 1], corners[i]].map((k) => own[k]);
         three.forEach((p, k) => { const q = three[(k + 1) % 3]; if (p[1] < 0 !== q[1] < 0) { const t = p[1] / (p[1] - q[1]); points.push([p[0] + (q[0] - p[0]) * t, 0, p[2] + (q[2] - p[2]) * t]); } });
       }
     }

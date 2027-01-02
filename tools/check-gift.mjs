@@ -15,6 +15,7 @@ import { besides } from './lib/entry.mjs';
 import { picturesIn } from './lib/glb.mjs';
 import { paint, pointsIn } from './lib/paint.mjs';
 import { rewrite } from './lib/sound.mjs';
+import { isWhole } from './lib/tree.mjs';
 import { print, run, say, showPath, started, Stop, told } from './lib/say.mjs';
 import { addressesIn, bytesHoldAddress, nameHoldsAddress, notPlain, signs } from './lib/words.mjs';
 
@@ -110,31 +111,13 @@ function ourMain(repo) {
 }
 
 /**
- * Whether the commit is main's own one with these files put in, as Git itself writes it, to the last bit. So nothing else is in it that a list
- * of changes doesn't name: a folder with nothing in it, a name twice, or an odd mode. All that is written lands in a place of its own.
- */
-function isWhole(repo, parent, commit, id, files) {
-  const place = fs.mkdtempSync(path.join(os.tmpdir(), 'tree-')), objects = path.join(place, 'objects');
-  try {
-    fs.mkdirSync(objects);
-    const ask = (...a) => gitOf(repo, a, { GIT_NO_LAZY_FETCH: '1', GIT_INDEX_FILE: path.join(place, 'index'), GIT_OBJECT_DIRECTORY: objects, GIT_ALTERNATE_OBJECT_DIRECTORIES: ours }).toString('utf8').trim();
-    const ours = git(repo, ['rev-parse', '--path-format=absolute', '--git-path', 'objects']).toString('utf8').trim();
-    ask('read-tree', parent);
-    try { ask('update-index', '--add', ...[...files].flatMap(([name, blob]) => ['--cacheinfo', `100644,${blob},things/${id}/${name}`])); } catch { return false; }
-    return ask('write-tree', '--missing-ok') === git(repo, ['rev-parse', `${commit}^{tree}`]).toString('utf8').trim();
-  } finally {
-    fs.rmSync(place, { recursive: true, force: true });
-  }
-}
-
-/**
  * What a gift brings: the folder in things/ and its files, each with its name and the hash of its bytes. Or `why` it has another shape. Only
  * one shape is taken: a single commit on top of one of main, in which each change adds or changes a plain file in one folder of things/. So
  * nothing can lie underneath it, and nothing is searched in any other shape.
  */
 function shapeOf(repo, ours, commit) {
   const ask = (...a) => git(repo, a).toString('utf8');
-  if (ask('rev-parse', '--is-shallow-repository').trim() !== 'false') stop(say(952), say(953));
+  if (ask('rev-parse', '--is-shallow-repository').trim() !== 'false') stop(say(952), say(954));
   const chain = ask('rev-list', '--parents', '--max-count=2', `${ours}..${commit}`).split('\n').filter(Boolean);
   if (chain.length === 0) stop(say(974), say(975));
   if (chain.length > 1) return { why: say(976) };

@@ -215,6 +215,12 @@ test('of a gift that waits it is not said how the giver could mend it', async ()
   assert.equal(held.code, 3, held.out); assert.match(held.out, wrong); assert.doesNotMatch(held.out, mend);
 });
 
+test('in a clone without all of its history it says how to fetch the rest', async () => {
+  const good = gift(one), cut = path.join(repo, '.git/shallow'); fs.writeFileSync(cut, `${ours}\n`);
+  try { await assert.rejects(run(good), /not all of it is in this clone\n {7}Fetch the rest: git fetch --unshallow origin main\. /); } finally { fs.rmSync(cut); }
+  assert.equal((await run(good)).code, 0);
+});
+
 test('an entry whose bytes are no whole words is not read', async () => {
   const at = entry().indexOf('door') + 4, [before, after] = [entry().slice(0, at), entry().slice(at)].map((t) => Buffer.from(t));
   for (const odd of [[0xff], [0xc3], [0xed, 0xa0, 0x80], [0xc0, 0x80]]) { const r = await run(gift({ ...one, [E]: Buffer.concat([before, Buffer.from(odd), after]) })); assert.equal(r.code, 3, r.out); assert.match(r.out, /it is no plain text/); }
@@ -357,7 +363,7 @@ test('the guide and the rules say that such a gift waits, and promise nothing', 
   for (const text of all) { assert.match(text, /A gift with a commit that shows another mail address waits\. We don't merge it and make no commit of our own from it/); } assert.doesNotMatch([...all, read('.github/PULL_REQUEST_TEMPLATE.md')].join('\n'), /a commit of ours|fifth/);
   assert.match(read('AGENTS.md'), /If it ends with 3, the gift waits:.*Don't merge it, make no commit of ours from it, and don't write to the giver\./); assert.doesNotMatch(read('AGENTS.md'), /as a commit of ours/); assert.match(read('docs/entry.md'), /No mail address in any field/);
   // It says how to make one commit out of several, and that only one is taken.
-  assert.match(all[0], /exactly one commit on top of `main`/); assert.match(all[0], /git reset --soft "\$\(git merge-base origin\/main HEAD\)"\ngit commit -m "Add ID"\ngit push --force origin ID/); assert.doesNotMatch(all[0], /may change in a later commit/);
+  assert.match(all[0], /exactly one commit on top of `main`/); assert.match(all[0], /git reset --soft "\$\(git merge-base origin\/main HEAD\)"\ngit commit -m "Add ID"\nnode tools\/check\.mjs --ready things\/ID && git push --force origin HEAD /); assert.doesNotMatch(all[0], /may change in a later commit/);
 });
 
 test('a thing that is there already is not replaced', async () => {

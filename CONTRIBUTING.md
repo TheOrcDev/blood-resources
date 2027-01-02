@@ -1,10 +1,49 @@
 # How to give something
 
-1. Make the folder `things/ID/`
-2. Write `entry.json`
-3. Add a preview if it is a model or a picture: [how to make one](docs/preview.md)
-4. Run the check
-5. Open a draft pull request
+A model, a picture, a sound or music that you made. You need a GitHub account, Git and Node 22 or newer. You install nothing else, and you need no game engine. Without Git: [in the browser](#in-the-browser).
+
+## The short way
+
+**1. Hide your mail address.** On GitHub open Settings → Emails, switch on **Keep my email addresses private**, and copy the address there that ends with `users.noreply.github.com`. Every commit shows its address to everybody, for good.
+
+**2. Fork this repo** on GitHub, then clone your fork. `ID` is the name of your thing: `a` to `z`, digits and `-`, such as `mossy-boulder`.
+
+```sh
+git clone --depth=1 https://github.com/YOUR-NAME/blood-resources.git
+cd blood-resources
+git config user.name YOUR-NAME
+git config user.email HIDDEN-ADDRESS
+git checkout -b ID
+mkdir things/ID
+```
+
+**3. Put three things into `things/ID`:** your file, an `entry.json` like [this one](docs/entry.md), and for a model or a picture a `preview.png` or `preview.jpg`. [Any picture of it will do](docs/preview.md): four wide to three high, 640 to 1280 wide. `entry.json` names the licence too. We suggest CC0: anybody may use your thing for anything, and you can't take that back.
+
+**4. Check it, then commit.** The check names what is wrong and how to mend it, also in the name and the address that Git knows of you. Go on when it says `all well`.
+
+```sh
+node tools/check.mjs things/ID
+node docs/names.mjs things/ID        # a model: the names in it that everybody will see
+```
+
+```sh
+git add things/ID
+git commit -m "Add ID"
+```
+
+**5. Send it.** What was pushed once, everybody can see. So this reads your commit first, and pushes only if it can say `READY`.
+
+```sh
+node tools/check.mjs --ready things/ID && git push -u origin HEAD
+```
+
+**6. Open the pull request:** on the page of your fork click **Compare & pull request**, tick the first four boxes, open the menu on the green button and pick **Create draft pull request**.
+
+**You cloned this repo and not your fork?** Keep the clone. Fork on GitHub, type `git remote add fork https://github.com/YOUR-NAME/blood-resources.git`, and write `fork` instead of `origin` wherever you push.
+
+**The check found files with more in them than what shows or plays?** `node tools/check.mjs --clean things/ID` takes most of it out. **It found something in your commit?** [Mend it](#mend-it) before you push.
+
+## Before you give
 
 `ID` is the folder's name: `a` to `z`, digits and `-`, 3 to 40 signs. The first who takes it keeps it.
 
@@ -20,11 +59,9 @@ Your gift is read, and then the owner of this repo approves it themselves. That 
 
 Fields and limits: [docs/entry.md](docs/entry.md). What we take and don't: [docs/rules.md](docs/rules.md). `maker` is your GitHub name, without `@`.
 
-The pull request asks four ticks: you may give it, `from` names others, the licence can't be taken back, and the AI field is true.
+The four ticks of the pull request: you may give it, `from` names others, the licence can't be taken back, and the AI field is true.
 
 One more is up to you: to be named in [ORC BLOOD's repo](https://github.com/TheOrcDev/orc-blood) too. Once your thing is listed, a commit there has you as its author, and from its next version on GitHub counts you as a contributor. To see it on your own profile as well, GitHub also asks that you have forked that repo or opened an issue or a pull request in it.
-
-Every commit shows an address of yours to everybody, for good. To keep your own one private, switch on **Keep my email addresses private** in GitHub under Settings → Emails before you begin. Uploading in the browser then uses GitHub's hidden address by itself. For Git on your computer, copy that hidden address from the same page: you need it below.
 
 **Look before your first commit.** A gift with a commit that shows another mail address waits. We don't merge it and make no commit of our own from it. That goes for an address in a message too, such as in `Signed-off-by`, in `entry.json`, and in the name of a file.
 
@@ -37,38 +74,12 @@ Every commit shows an address of yours to everybody, for good. To keep your own 
 
 ## In the browser
 
-1. **Fork** this repo.
-2. **Make the folder on your computer:** name it `ID`. Write `entry.json` into it, from the sample in [docs/entry.md](docs/entry.md), and put the thing itself there. For a model or a picture, add `preview.jpg` (or `.png`): four wide to three high, 640 to 1280 wide. [docs/preview.md](docs/preview.md) shows how to make one.
+1. **Hide your mail address** as in step 1 above. GitHub then uses the hidden one by itself. **Fork** this repo.
+2. **Make the folder on your computer:** name it `ID`. Write `entry.json` into it, from the sample in [docs/entry.md](docs/entry.md), and put the thing itself there. For a model or a picture, add `preview.jpg` (or `.png`): four wide to three high, 640 to 1280 wide. [Any picture of it will do](docs/preview.md).
 3. **Upload all of it at once:** on your fork open `things/`, Add file → Upload files, and drag the whole folder `ID` into the page. Each name in the list has to begin with `ID/`. Pick **Create a new branch for this commit** and commit. That is your one commit.
 4. Open a pull request to `main`. Open the menu on the green button and pick **Create draft pull request**. Tick the first four boxes, and the last if you like.
 
 If you can't run the check, save your files without metadata as above and say so in the pull request. A maintainer runs it.
-
-## With Git
-
-Fork, then clone only what you need. You need Node 22 or newer. There is nothing to install.
-
-```sh
-git clone --depth=1 --filter=blob:none --sparse https://github.com/YOUR-NAME/blood-resources.git
-cd blood-resources
-git config user.email HIDDEN-ADDRESS        # for this clone only, see above
-git sparse-checkout set things tools docs   # the clone has only the files at the top
-git checkout -b ID
-mkdir things/ID
-```
-
-Write `things/ID/entry.json`. Put the files in that folder. For a model or a picture, add a preview as above.
-
-```sh
-node tools/check.mjs things/ID
-node tools/check.mjs --clean things/ID
-git config user.email                       # this address everybody will see: is it the hidden one?
-git add things/ID
-git commit -m "Add ID"
-git push -u origin ID
-```
-
-Then open a **draft** pull request to `main`. If you can't run the check, say so there. A maintainer runs it.
 
 ## Mend it
 
@@ -78,7 +89,7 @@ After a review, or if you have more than one commit, change the files in `things
 git add things/ID
 git reset --soft "$(git merge-base origin/main HEAD)"
 git commit -m "Add ID"
-git push --force origin ID                  # replaces the old commit in your own pull request
+node tools/check.mjs --ready things/ID && git push --force origin HEAD   # replaces the old commit in your own pull request
 ```
 
 In the browser that can't be done. Upload the whole folder once more, from `main` and to another new branch, open a new pull request and close the old one.

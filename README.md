@@ -1,6 +1,6 @@
 # Blood resources
 
-Models, pictures, sounds and music for games written in [Blood](https://blood-lang.org/), given by the people who made them. They work with [ORC BLOOD](https://github.com/TheOrcDev/orc-blood) and without it.
+Models, pictures, sounds and music for games written in [Blood](https://blood-lang.org/), given by the people who made them. They work with [ORC BLOOD](https://github.com/TheOrcDev/orc-blood) and without it, in any other engine too.
 
 The page is [resources.orcblood.dev](https://resources.orcblood.dev). What has been read stands there; `listed.json` is that list.
 
