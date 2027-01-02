@@ -744,7 +744,7 @@ test('the smallest step counts for small numbers too', () => {
 
 test('lists that read the same bytes again and again are stopped at the first limit', () => {
   const size = 100_000, bin = Buffer.alloc(size), often = (many) => whats(look(buildGlb(modelJson({ accessors: Array.from({ length: many }, (_, i) => ({ bufferView: 0, componentType: 5126, count: size / 4 - i, type: 'SCALAR' })), bufferViews: [{ buffer: 0, byteLength: size }], buffers: [{ byteLength: size }] }), bin), 'a.glb', {})).includes('its parts read the same bytes far too often');
-  assert.equal(often(27), true); assert.equal(often(20), false);
+  assert.equal(often(27), true); assert.equal(often(26), false);
 });
 
 test('a word in the wrong place is not repeated, even one that the check knows', () => {
