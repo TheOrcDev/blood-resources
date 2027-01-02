@@ -25,7 +25,7 @@ Welcome, and always marked. In many places nobody owns what an AI made alone. A 
 ## Read, approved, merged, listed
 Every gift is read first. Then it waits until the owner of this repo has approved it on GitHub themselves, and only then it is merged. Our own things go through the same reading.
 
-Every commit has to show GitHub's hidden address. A gift with a commit that shows another mail address waits. We don't merge it and make no commit of our own from it. How to hide yours stands in [CONTRIBUTING.md](../CONTRIBUTING.md).
+Every commit has to show GitHub's hidden address. A gift with a commit that shows another mail address waits. We don't merge it and make no commit of our own from it. The same goes for a signed commit, since a signature can show one. Only the signature that GitHub itself makes in the browser is fine. How to hide yours stands in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 A file holds only what shows or plays it. Words beside that are not read, so nobody knows whether an address stands there. We only look once through its bytes for something like a mail address. Such a gift is not merged either, and we don't write to its giver about it.
 

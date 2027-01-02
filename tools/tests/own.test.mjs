@@ -162,7 +162,9 @@ test('the commands of the guide push nothing that shows an address', { skip: pro
   const [get, look, keep, send, mend] = blocks, here = path.join(at, 'blood-resources'), r = run(get, at); assert.equal(r.status, 0, r.stderr); fs.cpSync(path.join(c.repo, 'things/door-bolt'), path.join(here, 'things/door-bolt'), { recursive: true });
   // All pasted at once, with a real address out of the surroundings: that is stronger than what the guide sets.
   for (const key of ['GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_EMAIL']) for (const all of [look + keep + send, mend]) { const bad = run(all, here, { [key]: REAL }); assert.notEqual(bad.status, 0); assert.match(bad.stdout, SHOWN); assert.doesNotMatch(bad.stdout, READY); assert.deepEqual(there(), before); }
+  // A tag of the giver's own has an address as well, and some have Git send it along.
+  const tag = () => { for (const words of ['config push.followTags true', `-c user.email=${REAL} tag -a mine -m mine origin/main`]) assert.equal(run(`git ${words}`, here).status, 0); }; tag();
   const good = run(mend, here); assert.equal(good.status, 0, good.stdout + good.stderr); assert.match(good.stdout, READY); assert.equal(there().length, 2); assert.match(there()[0], /^refs\/heads\/door-bolt /);
   // And once more as if nothing had gone wrong.
-  spawnSync('git', ['-C', fork, 'update-ref', '-d', 'refs/heads/door-bolt'], { env: CLEAN }); fs.rmSync(here, { recursive: true }); run(get, at); fs.cpSync(path.join(c.repo, 'things/door-bolt'), path.join(here, 'things/door-bolt'), { recursive: true }); const plain = run(look + keep + send, here); assert.equal(plain.status, 0, plain.stdout + plain.stderr); assert.equal(there().length, 2);
+  spawnSync('git', ['-C', fork, 'update-ref', '-d', 'refs/heads/door-bolt'], { env: CLEAN }); fs.rmSync(here, { recursive: true }); run(get, at); tag(); fs.cpSync(path.join(c.repo, 'things/door-bolt'), path.join(here, 'things/door-bolt'), { recursive: true }); const plain = run(look + keep + send, here); assert.equal(plain.status, 0, plain.stdout + plain.stderr); assert.equal(there().length, 2);
 });

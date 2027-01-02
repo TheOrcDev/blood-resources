@@ -31,10 +31,12 @@ git add things/ID
 git commit -m "Add ID"
 ```
 
+Does your Git sign commits by itself? Then type `git commit --no-gpg-sign -m "Add ID"` instead: a signature can show the address of your key, so a signed gift waits.
+
 **5. Send it.** What was pushed once, everybody can see. So this reads your commit first, and pushes only if it can say `READY`.
 
 ```sh
-node tools/check.mjs --ready things/ID && git push -u origin HEAD
+node tools/check.mjs --ready things/ID && git push --no-follow-tags -u origin HEAD
 ```
 
 **6. Open the pull request:** on the page of your fork click **Compare & pull request**, tick the first four boxes, open the menu on the green button and pick **Create draft pull request**.
@@ -65,6 +67,8 @@ One more is up to you: to be named in [ORC BLOOD's repo](https://github.com/TheO
 
 **Look before your first commit.** A gift with a commit that shows another mail address waits. We don't merge it and make no commit of our own from it. That goes for an address in a message too, such as in `Signed-off-by`, in `entry.json`, and in the name of a file.
 
+**Don't sign the commit.** That goes for any signature but the one that GitHub itself makes in the browser.
+
 **Save without metadata before your first commit.** A picture, a sound or a model holds only what shows or plays it: no comment, no camera data, no tag with a title or a name, no colour profile, no copyright line. We don't read such words, so we can't know whether they hold an address. A gift with a file like that is not merged, and we don't write to you about it. So look yourself:
 
 - **With Node:** `node tools/check.mjs things/ID` names each file that carries more, and `node tools/check.mjs --clean things/ID` takes most of it out. Run the check again afterwards: a picture inside a model isn't cleaned, so save that one without metadata and export the model again.
@@ -89,7 +93,7 @@ After a review, or if you have more than one commit, change the files in `things
 git add things/ID
 git reset --soft "$(git merge-base origin/main HEAD)"
 git commit -m "Add ID"
-node tools/check.mjs --ready things/ID && git push --force origin HEAD   # replaces the old commit in your own pull request
+node tools/check.mjs --ready things/ID && git push --no-follow-tags --force origin HEAD   # replaces the old commit in your own pull request
 ```
 
 In the browser that can't be done. Upload the whole folder once more, from `main` and to another new branch, open a new pull request and close the old one.

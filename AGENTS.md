@@ -33,7 +33,7 @@ git show COMMIT:things/ID/entry.json
 git show COMMIT:things/ID/NAME.glb | node -e 'const b = require("fs").readFileSync(0); JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)), (k, v) => { if (k === "name" || k === "generator") console.log(JSON.stringify(v)); return v; })'   # all names in a model
 ```
 
-**If it ends with 3, the gift waits:** a mail address shows, or may show: in its commit, in the name of a file, in `entry.json`, or in a part of a file that nobody reads. Its last line says which. Don't merge it, make no commit of ours from it, and don't write to the giver. No comment and no review. That is the owner's word, and only the owner changes it.
+**If it ends with 3, the gift waits:** a mail address shows, or may show: in its commit, in its signature, in the name of a file, in `entry.json`, or in a part of a file that nobody reads. Its last line says which. Don't merge it, make no commit of ours from it, and don't write to the giver. No comment and no review. That is the owner's word, and only the owner changes it.
 
 1 means that it can't be merged, whatever the reason, and 2 that it was not checked to its end. Don't write to the giver then either, not even the sentence of the check: the guide says it beforehand, and the owner decides about every word to a giver. Each end but 0 has a last line that says not to merge. A gift of another shape was not searched, so nobody knows whether an address shows in it.
 
