@@ -365,3 +365,7 @@ test('the check sum of the first MP3 frame counts too, when it holds no sound', 
   const first = (right) => { const b = Buffer.alloc(96); b.set([0xff, 0xfa, 0x15, 0xc0]); b.write('Info', 23); if (right) { let c = 0xffff; for (const x of [0x15, 0xc0, ...Array(17).fill(0)]) { c ^= x << 8; for (let k = 0; k < 8; k++) c = c & 0x8000 ? ((c << 1) ^ 0x8005) & 0xffff : c << 1; } b.writeUInt16BE(c, 4); } return b; };
   assert.notEqual(first(true).readUInt16BE(4), 0); assert.deepEqual(sees(first(true), frame(), frame()), []); assert.match(sees(first(false), frame(), frame()).join(), BROKEN);
 });
+
+test('the name of a strange part is not repeated, even one that the check knows', () => {
+  for (const id of ['name', 'zorb']) { const all = look(goodWav(undefined, { extra: [Buffer.concat([Buffer.from(id), u32(4), Buffer.alloc(4)])] }), 'a.wav', { kind: 'sound' }).problems.map((p) => p.what); assert.ok(all.some((w) => /it has a unknown part/.test(w)), all.join('\n')); assert.ok(!all.join('\n').includes(id), all.join('\n')); }
+});
