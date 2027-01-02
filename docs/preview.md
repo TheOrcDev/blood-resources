@@ -34,7 +34,7 @@ orc see --scene NAME --at 0.5s --size 960x720 --no-words --out preview.png
 
 If the file is over 300 KB, draw it with `--size 640x480`.
 
-The engine adds a fine grain to some materials: [entry.md](entry.md) says when to name that in `how`.
+The engine adds a fine grain to some materials: [limits.md](limits.md) says when to name that in `how`.
 
 ## For a picture
 

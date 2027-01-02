@@ -393,7 +393,16 @@ test('a hidden address in entry.json is no reason to wait, and no @ of it is sho
 test('the guide and the rules say that such a gift waits, and promise nothing', () => {
   const read = (f) => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8'), all = ['CONTRIBUTING.md', 'docs/rules.md'].map(read);
   for (const text of all) { assert.match(text, /A gift with a commit that shows another mail address waits\. We don't merge it and make no commit of our own from it/); } assert.doesNotMatch([...all, read('.github/PULL_REQUEST_TEMPLATE.md')].join('\n'), /a commit of ours|fifth/);
-  assert.match(read('AGENTS.md'), /If it ends with 3, the gift waits:.*Don't merge it, make no commit of ours from it, and don't write to the giver\./); assert.doesNotMatch(read('AGENTS.md'), /as a commit of ours/); assert.match(read('docs/entry.md'), /No mail address in any field/);
+  assert.match(read('docs/reading-gifts.md'), /If it ends with 3, the gift waits:.*Don't merge it, make no commit of ours from it, and don't write to the giver\./); assert.doesNotMatch(read('docs/reading-gifts.md'), /as a commit of ours/); assert.match(read('docs/entry.md'), /No mail address in any field/); assert.match(read('docs/limits.md'), /No mail address in any field/);
+  // It stays on hold also after a mend, and somebody who gives something hears that before the first push.
+  const held = all[0].indexOf('It stays on hold until the owner of this repo decides, also after a clean new commit'); assert.ok(held > 0 && held < all[0].indexOf('&& git push'));
+  // No check sees what a picture shows, so each way says it before anything is public.
+  const browser = read('docs/in-the-browser.md'), look = all[0].indexOf('Look at every picture and listen to every sound yourself'); assert.ok(look > 0 && look < all[0].indexOf('git commit -m')); assert.ok(browser.includes('Look at every picture and listen to every sound yourself') && browser.indexOf('Look at every picture') < browser.indexOf('Upload all of it at once'));
+  for (const f of ['docs/entry.md', 'docs/limits.md']) assert.match(read(f), /look and listen yourself/, f);
+  // Each page that a guide names is there.
+  for (const f of ['AGENTS.md', 'CONTRIBUTING.md', 'README.md', ...fs.readdirSync(new URL('../../docs', import.meta.url)).filter((n) => n.endsWith('.md')).map((n) => `docs/${n}`)]) for (const [, to, part] of read(f).matchAll(/\]\((?!https?:)([^)#]*)(#[^)]*)?\)/g)) { const there = new URL(`../../${to ? path.posix.join(path.posix.dirname(f), to) : f}`, import.meta.url); assert.ok(fs.existsSync(there), `${f}: ${to}`); if (part) assert.ok([...fs.readFileSync(there, 'utf8').matchAll(/^#+ (.*)$/gm)].some((m) => `#${m[1].toLowerCase().replaceAll(' ', '-')}` === part), `${f}: ${to}${part}`); }
+  // What an agent of somebody who gives has to read stays short.
+  assert.ok(['AGENTS.md', 'CONTRIBUTING.md', 'docs/entry.md'].map((f) => read(f).split(/\s+/).filter(Boolean).length).reduce((a, b) => a + b) <= 1500);
   // It says how to make one commit out of several, and that only one is taken.
   assert.match(all[0], /exactly one commit on top of `main`/); assert.match(all[0], /git reset --soft "\$\(git merge-base origin\/main HEAD\)"\ngit commit -m "Add ID"\nnode tools\/check\.mjs --ready things\/ID && git push --no-follow-tags --force origin HEAD /); assert.doesNotMatch(all[0], /may change in a later commit/);
 });

@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   openSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -17,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { formatResult, main } from '../check.mjs';
 import { say } from '../lib/say.mjs';
 import { clean, exitCode, listThings, read } from '../lib/entry.mjs';
+import { brokenLine } from '../lib/json.mjs';
 import { hidden } from '../lib/words.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -26,8 +28,8 @@ function goodEntry(over = {}) {
   return {
     name: 'Mossy boulder',
     kind: 'model',
-    what: 'A boulder with moss on one side, knee high, for woods and hills.',
-    maker: 'your-github-name',
+    what: 'A grey boulder with moss on its north side, for woods and hills.',
+    maker: 'some-one',
     licence: 'CC0-1.0',
     ai: 'none',
     how: 'Sculpted and painted by hand in Blender.',
@@ -40,10 +42,10 @@ function goodEntry(over = {}) {
 
 function goodFrom() {
   return {
-    what: 'the rain under the thunder',
-    maker: 'Their name',
+    what: 'the wind in the trees',
+    maker: 'Some One',
     licence: 'CC0-1.0',
-    page: 'https://example.com/the-page-that-says-so',
+    page: 'https://example.com/wind',
   };
 }
 
@@ -632,6 +634,34 @@ test('CLI on the sample says boulder.glb and the preview are missing', () => {
   assert.match(ran.stdout, /preview/);
   assert.match(ran.stdout, /^WRONG  "samples\/mossy-boulder\/entry\.json":/m);
   assert.doesNotMatch(ran.stdout, /\/workspace\//);
+});
+
+test('a broken entry.json is refused with the line, and nothing of it is shown', async () => {
+  const good = `${JSON.stringify({ ...goodEntry(), from: [goodFrom()] }, null, 2)}\n`, lines = good.split('\n');
+  const broken = (change) => { const own = [...lines]; change(own); return own.join('\n'); };
+  const cases = [[3, broken((l) => { l[1] = l[1].slice(0, -1); })], [4, broken((l) => { l[3] = l[3].replace('": "', '": '); })], [4, broken((l) => { l[3] = l[3].replace('",', ','); })], [2, broken((l) => { l[1] = l[1].replaceAll('"', '\u201c'); })], [3, broken((l) => { l[2] = l[2].replace(':', ''); })], [5, broken((l) => { l[4] = l[4].replace('"maker"', 'maker'); })],
+    [lines.length - 1, `${good.trimEnd().slice(0, -1)},\n}\n`.replace('\n,', ',')], [lines.length - 1, good.trimEnd().slice(0, -1)], [1, ''], [1, 'Zebra'], [lines.length - 1, `${good.trimEnd()} Zebra`]];
+  for (const [line, text] of cases) {
+    assert.throws(() => JSON.parse(text)); assert.equal(brokenLine(text), line, text);
+    await withFolder({ ...modelFiles(), 'entry.json': text }, async (dir) => { const [p] = (await read(dir, { modules: STUBS })).problems.filter((one) => /not JSON/.test(one.what)); assert.equal(p.what, `entry.json is not JSON, and line ${line} is where it goes wrong`); assert.doesNotMatch(JSON.stringify(p), /Zebra|boulder with/); });
+  }
+  // A line ends as on Windows, on Linux or as on an old Mac.
+  for (const end of ['\n', '\r\n', '\r']) assert.equal(brokenLine(['{', '"a": 1,', 'b', '}'].join(end)), 3);
+  // It calls the same texts JSON as JSON.parse does: each sign taken out of a good one, and each of these put in its place.
+  const small = '{"a":[1,-2.5e+3,{"b":"c\\u00e9\\n"},[],{}],"d":true,"e":null}';
+  for (let i = 0; i <= small.length; i++) for (const put of ['', '"', ',', ':', '{', '}', '[', ']', '\\', '0', '-', '.', 'e', ' ', '\n', '\t', 'x', '\u00a0']) for (const cut of [0, 1]) { const text = small.slice(0, i) + put + small.slice(i + cut); let is = true; try { JSON.parse(text); } catch { is = false; } assert.equal(brokenLine(text) === 0, is, text); }
+});
+
+test('the words of the samples in the guide are refused, each in its field', async () => {
+  const guide = readFileSync(join(root, 'docs/entry.md'), 'utf8'), sample = JSON.parse(/```json\n(\{[^]*?\n\})\n```/.exec(guide)[1]), { from: [part] } = JSON.parse(`{${/```json\n("from": [^]*?)\n```/.exec(guide)[1]}}`);
+  const says = async (change) => { let all; await withFolder(modelFiles(change), async (dir) => { all = (await read(dir, { modules: STUBS })).problems.filter((p) => /still has the words of the sample/.test(p.what)).map((p) => /^"([^"]+)"/.exec(p.what)[1]); }); return all; };
+  for (const key of ['what', 'maker', 'how']) for (const words of [sample[key], ` ${sample[key].toUpperCase()} `]) assert.deepEqual(await says({ [key]: words }), [key], words);
+  for (const maker of ['YOUR-NAME', 'your-name', 'their-name']) assert.deepEqual(await says({ maker }), ['maker']);
+  assert.deepEqual(await says({ from: [goodFrom(), part] }), ['from[2].what', 'from[2].maker', 'from[2].page']);
+  const fixes = async (change) => { let all; await withFolder(modelFiles(change), async (dir) => { all = (await read(dir, { modules: STUBS })).problems.filter((p) => /still has the words of the sample/.test(p.what)).map((p) => /your GitHub name/.test(p.fix)); }); return all; };
+  assert.deepEqual(await fixes({ maker: 'your-name' }), [true]); assert.deepEqual(await fixes({ from: [part] }), [false, false, false]);
+  // What may well be meant passes: a boulder with that name and its tags, and words that only hold those of the sample.
+  assert.deepEqual(await says({ name: sample.name, tags: sample.tags, maker: 'not-your-name', how: `${sample.how} Then scanned.` }), []);
 });
 
 test('--clean is not PASS when a file has no checker', async () => {
