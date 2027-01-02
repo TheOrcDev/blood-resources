@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync, spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,9 +8,10 @@ import { test } from 'node:test';
 import { crc32, deflateSync } from 'node:zlib';
 import { checkGift, linesOf, messageOf } from '../check-gift.mjs';
 import { addressInCommit, headOf } from '../lib/commit.mjs';
-import * as realGlb from '../lib/glb.mjs';
+import { GITHUB_KEY, signatureOf } from '../lib/github-signature.mjs';
 import { addressesIn } from '../lib/words.mjs';
-import { asHead, at, beside, entry, git, gift, GITHUB, HIDDEN, made, one, ours, PGP, put, REAL, repo, run, SIGNATURES, SOUND, step } from './gift-repo.mjs';
+import * as realGlb from '../lib/glb.mjs';
+import { asHead, at, beside, BY_GITHUB, entry, git, gift, GITHUB, HIDDEN, KEY, made, one, ours, PGP, put, REAL, repo, run, SIGNATURES, signedAs, SOUND, step } from './gift-repo.mjs';
 
 const wordsOf = (...all) => linesOf(...all).map((line) => `${line}\n`).join('');
 
@@ -197,7 +199,7 @@ test('whatever else stands in a header is counted and never repeated', () => {
 
 test('a signature is named and not shown, and whatever in it is no signature is', () => {
   for (const [kind, text] of Object.entries(SIGNATURES)) {
-    const all = wordsOf(made({ more: asHead(text) })); assert.match(all, /is signed, with \d{3,4} letters that nobody read\n/, kind); assert.doesNotMatch(all, /more in its header/, kind);
+    const all = wordsOf(made({ more: asHead(text) })); assert.match(all, /is signed, with \d{3,4} letters\n/, kind); assert.doesNotMatch(all, /more in its header/, kind);
     assert.match(wordsOf(made({ more: `${asHead(text)}x-two b\n` })), /holds 7 signs more in its header/); assert.match(wordsOf(made({ more: `${asHead(text)} Dear reader\n` })), /holds 12 signs more in its header/);
     assert.doesNotMatch(wordsOf(made({ more: asHead(text) + asHead(text, 'gpgsig-sha256') })), /more in its header/); assert.throws(() => wordsOf(made({ more: asHead(text).repeat(2) })), /signed more than once/);
   }
@@ -206,6 +208,36 @@ test('a signature is named and not shown, and whatever in it is no signature is'
   for (const text of [put('Dear', 'reader'), put('Dear reader'), put('Dear='), SIGNATURES['gpg rsa4096'].replace(/\n\n(.*)\n/, '\n\n$1\nDear\n'), rows.filter((l, i) => i < at || l.startsWith('-')).join('\n').replace('\n\n', '\n\nDear\n'), PGP.replace('-----END', 'Dear reader\n-----END'), PGP.replace('END PGP', 'END SSH'), PGP.replace('PGP SIGNATURE', 'DEAR READER')]) {
     const all = wordsOf(made({ more: asHead(text) })); assert.match(all, /holds \d+ signs more in its header/, text); assert.doesNotMatch(all, /is signed|Dear|DEAR|END SSH/, text);
   }
+});
+
+test('the key of GitHub is the one with that fingerprint', () => {
+  const number = (b) => { const long = Buffer.alloc(2); long.writeUInt16BE(b.length * 8 - Math.clz32(b[0]) + 24); return Buffer.concat([long, b]); }, made = Buffer.alloc(4); made.writeUInt32BE(GITHUB_KEY.made);
+  const body = Buffer.concat([Buffer.from([4]), made, Buffer.from([1]), ...[GITHUB_KEY.n, GITHUB_KEY.e].map((x) => number(Buffer.from(x, 'base64url')))]), print = crypto.createHash('sha1').update(Buffer.from([0x99, body.length >> 8, body.length & 255])).update(body).digest('hex');
+  assert.equal(print, '968479a1aff927e37d1a566bb5690eeebb952194'); assert.equal(print.slice(-16), GITHUB_KEY.id);
+});
+
+test('only a signature that GitHub made for just this commit counts, to the last bit', () => {
+  assert.equal(signatureOf(made()), undefined); assert.equal(signatureOf(BY_GITHUB), 'github'); assert.equal(signatureOf(BY_GITHUB, KEY), 'other');
+  // Each byte of the commit, one after the other. A name that is no longer gpgsig is no signature, and the line is shown as any other.
+  for (let i = 0; i < BY_GITHUB.length; i++) for (const flip of [1, 32]) { const b = Buffer.from(BY_GITHUB); b[i] ^= flip; assert.notEqual(signatureOf(b), 'github', `byte ${i}`); }
+  for (const [kind, text] of Object.entries(SIGNATURES)) for (const key of ['gpgsig', 'gpgsig-sha256']) assert.equal(signatureOf(made({ more: asHead(text, key) })), 'other', kind);
+  const good = signedAs(made()); assert.equal(signatureOf(good, KEY), 'github'); assert.equal(signatureOf(good), 'other');
+  // The same shape, filled with words instead of the numbers, and with another key that calls itself GitHub's.
+  for (const words of [REAL, 'a@a.b.c.d.e.f.g.h.i.example.com', 'a\uff20example.com']) assert.equal(signatureOf(signedAs(made(), { turn: (b) => { Buffer.from(words).copy(b, 60); return b; } }), KEY), 'other', words);
+  assert.equal(signatureOf(signedAs(made(), { privateKey: crypto.generateKeyPairSync('rsa', { modulusLength: 4096 }).privateKey }), KEY), 'other'); assert.equal(signatureOf(signedAs(made(), { id: '0123456789abcdef' }), KEY), 'other');
+  // What a signature of GnuPG doesn't cover: its first bytes, the two that only help to find a mistake, and the letters around it.
+  for (const at of [0, 25, 26, 27, 28, 29, 30]) assert.equal(signatureOf(signedAs(made(), { turn: (b) => { b[at] ^= 1; return b; } }), KEY), 'other', `byte ${at}`);
+  // A second one that was there when the good one was made, so that the good one covers it, behind it in the header. And the word alone in a message.
+  const both = signedAs(made({ more: asHead(PGP, 'gpgsig-sha256') })).toString(), from = both.indexOf('gpgsig '), turned = both.replace(both.slice(from, both.indexOf('\n\n') + 1), '').replace('gpgsig-sha256', () => `${both.slice(from, both.indexOf('\n\n') + 1)}gpgsig-sha256`); assert.equal(turned.length, both.length); for (const odd of [both, turned]) assert.equal(signatureOf(Buffer.from(odd), KEY), 'other');
+  assert.equal(signatureOf(made({ says: 'gpgsig is a word\n' })), undefined);
+  const text = good.toString(), end = ' -----END PGP SIGNATURE-----\n'; for (const [from, to] of [[end, `${end} Dear reader\n`], [`${end} \n`, end], [end, `${end} \n`], [`${end} \n`, `${end} \n \n`], ['SIGNATURE-----\n \n', 'SIGNATURE-----\n Comment: Dear reader\n \n'], ['SIGNATURE-----\n \n', 'SIGNATURE-----\n'], [/\n =.{4}\n/, '\n'], [/\n =.{4}\n/, '\n =AAAA\n'], [/\n =/, '\n Dear! reader\n ='], ['\n\n', '\ngpgsig Dear reader\n\n'], ['\n\n', `\n${asHead(PGP, 'gpgsig-sha256')}\n`], ['gpgsig ', 'GPGSIG '], ['author Some', 'author Dear'], ['Add a door bolt', 'Add a door bolT'], ['\ngpgsig', '\nx-note a\ngpgsig']]) { const odd = text.replace(from, () => to); assert.notEqual(odd, text, String(from)); assert.equal(signatureOf(Buffer.from(odd), KEY), 'other', `${from} -> ${to}`); }
+});
+
+test('a signed gift waits, but for one that GitHub signed, and nothing of it is said', async () => {
+  const raw = Buffer.from(spawnSync('git', ['-C', repo, 'cat-file', 'commit', gift(one)]).stdout), put = (bytes) => { const r = spawnSync('git', ['-C', repo, 'hash-object', '-t', 'commit', '-w', '--literally', '--stdin'], { input: bytes, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  const genuine = put(signedAs(raw)), good = await run(genuine, undefined, KEY); assert.equal(good.code, 0, good.out); assert.match(good.out, /is signed, with \d+ letters\n/);
+  const gap = raw.indexOf('\n\n') + 1, others = Object.values(SIGNATURES).map((text) => put(Buffer.concat([raw.subarray(0, gap), Buffer.from(asHead(text)), raw.subarray(gap)])));
+  for (const commit of [genuine, ...others]) { const r = await run(commit); assert.equal(r.code, 3, r.out); assert.match(r.out, /has a signature that is not GitHub's own, and a mail address may stand in it/); assert.match(r.out, /its commit may show something like/); assert.doesNotMatch(r.out, /@|SHOW/); }
 });
 
 test('of a gift that waits it is not said how the giver could mend it', async () => {

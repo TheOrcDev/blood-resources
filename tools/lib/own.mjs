@@ -4,11 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { git } from '../index.mjs';
 import { addressInCommit, headerFits, headOf } from './commit.mjs';
-import { say, Stop } from './say.mjs';
+import { signatureOf } from './github-signature.mjs';
+import { say, showPath, Stop } from './say.mjs';
 import { isWhole } from './tree.mjs';
 
-/** Whether the head of a commit has only what Git itself needs. A signature can hold its maker's address inside of its letters, where nobody sees it. */
-const plain = (bytes) => /^tree [^\n]*\n(?:parent [^\n]*\n)*author [^\n]*\ncommitter [^\n]*\n\n/.test(bytes.toString('latin1'));
+/** Whether the head of a commit has only what Git itself needs, and maybe a signature. */
+const plain = (bytes) => { try { return !headOf(bytes, (why) => { throw new Stop(why); }).unknown; } catch { return false; } };
 
 /**
  * Whether the commit is its parent with just those files put in that lie in the folder, each byte for byte. Only then the check of the folder
@@ -29,6 +30,9 @@ function same(raw, commit, top, id) {
   }
   return isWhole(top, parents[0], commit, id, files);
 }
+
+/** Whether main has a thing of that name already, or had it where the commit stands. Such a gift is refused. */
+const there = (raw, places, id) => places.some((one) => raw('ls-tree', '--name-only', '--full-tree', one, '--', `things/${id}`).length > 0);
 
 /**
  * Our sentences about the one folder of a gift and the repo around it: `wrong` has what makes a gift wait or keeps it out, `looks` the
@@ -55,23 +59,27 @@ export function ownCommits(folder, good, ready = false) {
   }
 
   const main = ask('rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main^{commit}');
-  const mine = main && ask('rev-list', '--max-count=1000', `${main}..HEAD`);
+  // One hash from here to the end, whatever moves in the meantime.
+  const tip = ask('rev-parse', '--verify', '--quiet', 'HEAD^{commit}'), mine = main && tip && ask('rev-list', '--max-count=1000', `${main}..${tip}`);
   if (mine === null) { unread(say(885), say(877)); return { wrong, looks }; }
   const made = mine.split('\n').filter(Boolean);
   const heads = made.map((one) => raw('cat-file', 'commit', one)), bare = heads.some((bytes) => !headerFits(bytes) || addressInCommit(bytes));
   if (made.length > 1) wrong.push(say(2, say(886, made.length), say(887)));
   if (bare) wrong.push(say(2, say(888), made.length > 1 ? say(889) : say(890)));
   if (made.length) {
-    if (ask('merge-base', main, 'HEAD') === null) { unread(say(952), say(954)); return { wrong, looks }; }
+    if (ask('merge-base', main, tip) === null) { unread(say(952), say(954)); return { wrong, looks }; }
     const id = /^things\/([a-z0-9-]{3,40})$/.exec(place)?.[1];
     let whole = false;
     // What can't be read is not the same.
-    try { whole = Boolean(id) && same(raw, 'HEAD', top, id); } catch { /* It stays false. */ }
+    try { whole = Boolean(id) && same(raw, tip, top, id); } catch { /* It stays false. */ }
     if (!whole) wrong.push(say(2, say(894), made.length > 1 ? say(887) : say(895)));
-    if (!heads.every(plain)) unread(say(874), say(875));
+    else if (id && there(raw, made.length > 1 ? [main] : [main, `${tip}^`], id)) wrong.push(say(2, say(989, showPath(id)), say(990)));
+    if (heads.some((bytes) => signatureOf(bytes) === 'other')) wrong.push(say(2, say(874), made.length > 1 ? say(887) : say(875)));
+    else if (!heads.every(plain)) unread(say(849), say(887));
+    if (ready && ask('rev-parse', 'HEAD') !== tip) wrong.push(say(2, say(847), say(898)));
     if (good && !wrong.length && !looks.length) looks.push(ready ? say(896) : say(891));
   } else if (ready) wrong.push(say(2, say(897), say(898)));
-  else if (ask('config', '--type=bool', 'commit.gpgsign') === 'true') looks.push(say(879, say(876), say(875)));
+  else if (ask('config', '--type=bool', 'commit.gpgsign') === 'true') looks.push(say(879, say(876), say(848)));
   else if (good && !wrong.length) looks.push(say(892));
   return { wrong, looks };
 }

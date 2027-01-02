@@ -12,6 +12,7 @@ import { git as gitOf } from './index.mjs';
 import { addressInCommit, headerFits, headOf, MOST_HEADER } from './lib/commit.mjs';
 import { addressInJson, isWords } from './lib/json.mjs';
 import { besides } from './lib/entry.mjs';
+import { signatureOf } from './lib/github-signature.mjs';
 import { picturesIn } from './lib/glb.mjs';
 import { paint, pointsIn } from './lib/paint.mjs';
 import { rewrite } from './lib/sound.mjs';
@@ -151,7 +152,7 @@ const LONG = say(937);
  * stands in it. Any other file has to be made of the parts that show or play it and of nothing else, and `unread` has those that aren't. Under
  * that lies one net: the plain bytes of each whole file are searched once. `missing` is true if something isn't in this clone: nothing is fetched, and nothing that was found is lost.
  */
-async function lookThrough(repo, commit, files, modules) {
+async function lookThrough(repo, commit, files, modules, key) {
   const waits = new Set(), unread = new Map();
   let missing = false;
   const from = async (work) => { try { await work(); } catch { missing = true; } };
@@ -161,7 +162,11 @@ async function lookThrough(repo, commit, files, modules) {
   else {
     const raw = git(repo, ['cat-file', 'commit', commit]);
     if (!headerFits(raw)) waits.add(say(940, LONG));
-    else if (addressInCommit(raw)) waits.add(say(941, SHOWS));
+    else {
+      if (addressInCommit(raw)) waits.add(say(941, SHOWS));
+      // The owner's word: in doubt it waits. Nobody reads what stands in a signature, so only the one counts that nobody but GitHub can have made.
+      if (signatureOf(raw, key) === 'other') waits.add(say(958));
+    }
   }
   if ([...files.keys()].some(nameHoldsAddress)) waits.add(say(942, SHOWS));
   const entry = files.get('entry.json');
@@ -200,7 +205,7 @@ export async function checkGift(repo, commit, io = {}) {
   }
 }
 
-async function readGift(repo, commit, { write, modules, show, slip }) {
+async function readGift(repo, commit, { write, modules, show, slip, key }) {
   if (slip) stop(say(1007), say(1008));
   if (!/^[0-9a-f]{40}$/.test(commit ?? '')) stop(say(948), say(949));
   const ours = ourMain(repo);
@@ -212,7 +217,7 @@ async function readGift(repo, commit, { write, modules, show, slip }) {
     print(say(980), write);
     return 1;
   }
-  const { waits, unread, missing } = await lookThrough(repo, commit, shape.files, modules);
+  const { waits, unread, missing } = await lookThrough(repo, commit, shape.files, modules, key);
   if (missing && !waits.size && !unread.size) stop(say(952), say(953));
 
   // Nothing is said before it is clear whether the gift waits: then nothing says how it could be mended. The second of two
