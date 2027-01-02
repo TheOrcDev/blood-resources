@@ -726,3 +726,18 @@ test('a skin without joints is refused in words of ours', () => {
   const bin = Buffer.concat([positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), Buffer.from([0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0])]), file = buildGlb(modelJson({ meshes: [{ primitives: [{ attributes: { POSITION: 0, JOINTS_0: 1, WEIGHTS_0: 2 } }] }], nodes: [{ mesh: 0, skin: 0 }], scenes: [{ nodes: [0] }], skins: [{}], accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }, { bufferView: 1, componentType: 5121, count: 3, type: 'VEC4' }, { componentType: 5126, count: 3, type: 'VEC4' }], bufferViews: [{ buffer: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: 12 }], buffers: [{ byteLength: 48 }] }), bin);
   assert.ok(whats(look(file, 'a.glb', {})).includes('nodes[0] has a joint that its skin does not have'));
 });
+
+test('the description is the first part of a model', () => {
+  const good = triangle(), head = good.subarray(0, 12), end = 20 + good.readUInt32LE(12), first = good.subarray(12, end), rest = good.subarray(end);
+  assert.deepEqual(whats(look(good, 'a.glb', {})), []); assert.ok(whats(look(Buffer.concat([head, rest, first]), 'a.glb', {})).includes('its description is not its first part'));
+});
+
+test('a stated step of 0 is refused, and so is one under 4', () => {
+  for (const byteStride of [0, 2]) assert.ok(whats(look(triangle(undefined, { bufferViews: [{ buffer: 0, byteLength: 36, byteStride }] }), 'a.glb', {})).includes('accessors[0] has impossible sizes'), String(byteStride));
+});
+
+test('what points nowhere is named, and not followed', () => {
+  for (const over of [{ meshes: [{ primitives: [{ attributes: { POSITION: 99 } }] }] }, { nodes: [{ mesh: 0, skin: 5 }] }, { meshes: [{ primitives: [{ attributes: { POSITION: 0 }, targets: [{ POSITION: 50 }] }] }] }]) {
+    const all = whats(look(triangle(undefined, over), 'a.glb', {})); assert.ok(all.some((w) => /points at \d+, which is not in the file/.test(w)), String(all)); assert.ok(!all.includes('it could not be read'), String(all));
+  }
+});
