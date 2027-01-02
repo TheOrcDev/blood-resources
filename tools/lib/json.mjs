@@ -25,6 +25,32 @@ export function twice(text) {
   return null;
 }
 
+const SPACE = /[ \t\n\r]*/y, WORD = /"[^"\\\0-\x1f]*(?:\\(?:["\\/bfnrt]|u[\da-fA-F]{4})[^"\\\0-\x1f]*)*"/y;
+const VALUE = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/y;
+
+/**
+ * The line in which `text` stops being JSON, from 1, or 0 if it is JSON to its end. JSON.parse says it only for some mistakes, and quotes the text, which a
+ * stranger may have written: a number tells nothing of it. A comma that is missing shows only at the next word, often one line below.
+ */
+export function brokenLine(text) {
+  const open = [];
+  let at = 0, wants = 'value';
+  const take = (piece) => { piece.lastIndex = at; if (!piece.test(text)) return false; at = piece.lastIndex; return true; };
+  for (;;) {
+    take(SPACE);
+    const sign = text[at], inside = open.at(-1);
+    if (wants === 'end' && inside === undefined) { if (at === text.length) return 0; break; }
+    if (wants === 'end' && sign === ',') { at++; wants = inside === '{' ? 'name' : 'value'; }
+    else if ((wants === 'end' || wants === 'first') && sign === (inside === '{' ? '}' : ']')) { at++; open.pop(); wants = 'end'; }
+    else if (wants === 'end') break;
+    else if (wants === 'name' || (wants === 'first' && inside === '{')) { if (!take(WORD)) break; take(SPACE); if (text[at] !== ':') break; at++; wants = 'value'; }
+    else if (sign === '{' || sign === '[') { open.push(sign); at++; wants = 'first'; }
+    else if (take(WORD) || take(VALUE)) wants = 'end';
+    else break;
+  }
+  return text.slice(0, at).split(/\r\n|\r|\n/).length;
+}
+
 /** Whether `bytes` are words to their end: UTF-8 without any sign that only a program writes. */
 export function isWords(bytes) {
   try { return !/[\0-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { return false; }

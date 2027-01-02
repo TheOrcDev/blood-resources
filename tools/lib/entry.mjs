@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve, sep } from 'node:path';
-import { addressInJson, twice } from './json.mjs';
+import { addressInJson, brokenLine, twice } from './json.mjs';
 import { say, showPath, told } from './say.mjs';
 import { addressesIn, bytesHoldAddress, hasLink, hidden, signs } from './words.mjs';
 
@@ -257,7 +257,24 @@ function checkId(root, shown, problems) {
   }
 }
 
+/**
+ * What stands in the samples of our guide for somebody else to fill in. Left standing it says nothing about the thing, and its maker would be nobody. A
+ * name like "Mossy boulder" and a tag like "stone" may well be meant, so they are not here.
+ */
+const SAMPLE = {
+  what: ['a boulder with moss on one side, knee high, for woods and hills.', 'the rain under the thunder'],
+  maker: ['your-github-name', 'your-name', 'their name', 'their-name'],
+  how: ['sculpted and painted by hand.'],
+  page: ['https://example.com/the-page-that-says-so'],
+};
+
+/** The same for a field of an entry or of a part: `key` is its name there, `shown` how a message calls it. */
+function checkSample(where, key, value, shown = key) {
+  return typeof value === 'string' && SAMPLE[key].includes(value.trim().toLowerCase()) ? [problem(where, say(238, shown), shown === key ? say(239) : say(241))] : [];
+}
+
 function checkTextFields(where, entry, problems) {
+  for (const key of ['what', 'maker', 'how']) problems.push(...checkSample(where, key, entry[key]));
   problems.push(...checkLine(where, 'name', entry.name, { min: 2, max: 40 }));
   if (typeof entry.name === 'string' && entry.name.length <= 80) {
     const bad = refusedName(entry.name);
@@ -386,6 +403,7 @@ function checkFrom(where, from, problems) {
         problems.push(problem(where, say(164, item, key), say(159)));
       }
     }
+    for (const key of ['what', 'maker', 'page']) problems.push(...checkSample(where, key, part[key], `${item}.${key}`));
     problems.push(...checkLine(where, `${item}.what`, part.what, { min: 1, max: 80 }));
     problems.push(...checkLine(where, `${item}.maker`, part.maker, { min: 1, max: 60 }));
     if (part.licence !== 'CC0-1.0') {
@@ -489,7 +507,7 @@ function parseEntry(jsonPath, raw, problems) {
   try {
     data = JSON.parse(raw);
   } catch {
-    problems.push(problem(where, say(186), say(187)));
+    problems.push(problem(where, say(186, brokenLine(raw)), say(240)));
     return null;
   }
   if (data == null || typeof data !== 'object' || Array.isArray(data)) {

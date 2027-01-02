@@ -99,7 +99,7 @@ export const SENTENCES = {
   183: 'No SVG, no archives, no .gltf, .fbx or .blend, no scripts.',
   184: '"{}" "{}" is written twice',
   185: 'Name each file once.',
-  186: 'entry.json is not JSON',
+  186: 'entry.json is not JSON, and line {} is where it goes wrong',
   187: 'Write a JSON object with the fields in docs/entry.md.',
   188: 'entry.json has to be a set of fields',
   189: '"{}"',
@@ -151,6 +151,10 @@ export const SENTENCES = {
   235: 'the whole folder, because it is over the size we read',
   236: '{} or {}',
   237: 'its bytes hold something like a mail address',
+  238: '"{}" still has the words of the sample in our guide',
+  239: 'Write your own there. "maker" is your GitHub name.',
+  240: 'Look at that line and the one above it: often a comma or a quotation mark is missing, or a comma stands behind the last field.',
+  241: 'Write there what is true of that part, or [] in "from" if nobody else has a part in it.',
 
   // Models: lib/glb.mjs
   300: 'This file carries text besides the model. Export it again without metadata, or run the check with --clean.',
