@@ -208,6 +208,18 @@ test('a signature is named and not shown, and whatever in it is no signature is'
   }
 });
 
+test('of a gift that waits it is not said how the giver could mend it', async () => {
+  const odd = { ...one, [`${D}A b.mp3`]: SOUND }, mend = / {7}Use a to z, digits, - and _/, wrong = /that is not a name we take/;
+  const free = await run(gift(odd)), held = await run(gift({ ...odd, [`${D}b.mp3`]: 'nobody reads this' }));
+  assert.equal(free.code, 1, free.out); assert.match(free.out, wrong); assert.match(free.out, mend);
+  assert.equal(held.code, 3, held.out); assert.match(held.out, wrong); assert.doesNotMatch(held.out, mend);
+});
+
+test('an entry whose bytes are no whole words is not read', async () => {
+  const at = entry().indexOf('door') + 4, [before, after] = [entry().slice(0, at), entry().slice(at)].map((t) => Buffer.from(t));
+  for (const odd of [[0xff], [0xc3], [0xed, 0xa0, 0x80], [0xc0, 0x80]]) { const r = await run(gift({ ...one, [E]: Buffer.concat([before, Buffer.from(odd), after]) })); assert.equal(r.code, 3, r.out); assert.match(r.out, /it is no plain text/); }
+});
+
 test('a header far too long is not taken apart', () => {
   const t0 = performance.now();
   for (const more of ['a\n'.repeat(3_000_000), `x-note ${'a '.repeat(3_000_000)}\n`, `parent ${ours}\n`.repeat(100_000), asHead(PGP.replace('\n\n', `\n\n${`${'aB3+'.repeat(16)}\n`.repeat(100_000)}`))]) assert.throws(() => wordsOf(made({ more })), /longer than any that Git/);

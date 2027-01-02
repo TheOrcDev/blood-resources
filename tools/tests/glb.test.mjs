@@ -726,3 +726,35 @@ test('a skin without joints is refused in words of ours', () => {
   const bin = Buffer.concat([positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), Buffer.from([0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0])]), file = buildGlb(modelJson({ meshes: [{ primitives: [{ attributes: { POSITION: 0, JOINTS_0: 1, WEIGHTS_0: 2 } }] }], nodes: [{ mesh: 0, skin: 0 }], scenes: [{ nodes: [0] }], skins: [{}], accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }, { bufferView: 1, componentType: 5121, count: 3, type: 'VEC4' }, { componentType: 5126, count: 3, type: 'VEC4' }], bufferViews: [{ buffer: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: 12 }], buffers: [{ byteLength: 48 }] }), bin);
   assert.ok(whats(look(file, 'a.glb', {})).includes('nodes[0] has a joint that its skin does not have'));
 });
+
+test('the description is the first part of a model', () => {
+  const good = triangle(), head = good.subarray(0, 12), end = 20 + good.readUInt32LE(12), first = good.subarray(12, end), rest = good.subarray(end);
+  assert.deepEqual(whats(look(good, 'a.glb', {})), []); assert.ok(whats(look(Buffer.concat([head, rest, first]), 'a.glb', {})).includes('its description is not its first part'));
+});
+
+test('a stated step of 0 is refused', () => {
+  assert.ok(whats(look(triangle(undefined, { bufferViews: [{ buffer: 0, byteLength: 36, byteStride: 0 }] }), 'a.glb', {})).includes('accessors[0] has impossible sizes'));
+});
+
+test('the smallest step counts for small numbers too', () => {
+  // A list of corners with two bytes each and a step of two: wrong for another reason as well, so the sentence itself is looked for.
+  const bin = Buffer.concat([positions([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), Buffer.from([0, 0, 1, 0, 2, 0, 0, 0])]), see = (more) => whats(look(buildGlb(modelJson({ meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }], accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }, { bufferView: 1, componentType: 5123, count: 3, type: 'SCALAR' }], bufferViews: [{ buffer: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: 6, ...more }], buffers: [{ byteLength: 44 }] }), bin), 'a.glb', {}));
+  assert.ok(see({ byteStride: 2 }).includes('accessors[1] has impossible sizes')); assert.ok(!see({}).includes('accessors[1] has impossible sizes'));
+});
+
+test('lists that read the same bytes again and again are stopped at the first limit', () => {
+  const size = 100_000, bin = Buffer.alloc(size), often = (many) => whats(look(buildGlb(modelJson({ accessors: Array.from({ length: many }, (_, i) => ({ bufferView: 0, componentType: 5126, count: size / 4 - i, type: 'SCALAR' })), bufferViews: [{ buffer: 0, byteLength: size }], buffers: [{ byteLength: size }] }), bin), 'a.glb', {})).includes('its parts read the same bytes far too often');
+  assert.equal(often(27), true); assert.equal(often(20), false);
+});
+
+test('a word in the wrong place is not repeated, even one that the check knows', () => {
+  const see = (over) => whats(look(triangle(undefined, over), 'a.glb', {})).join('\n');
+  const word = see({ nodes: [{ mesh: 'name' }] }); assert.match(word, /nodes\[0\]\.mesh is no whole number/); assert.doesNotMatch(word, /points at/);
+  for (const [primitive, place] of [[{ attributes: { POSITION: 0, 'name.name': 99 } }, 'attributes'], [{ attributes: { POSITION: 0 }, targets: [{ 'name.name': 99 }] }, 'targets[0]']]) { const all = see({ meshes: [{ primitives: [primitive] }] }); assert.ok(all.includes(`${place}.unknown points at 99`), all); assert.ok(!all.includes('name.name'), all); }
+});
+
+test('what points nowhere is named, and not followed', () => {
+  for (const over of [{ meshes: [{ primitives: [{ attributes: { POSITION: 99 } }] }] }, { nodes: [{ mesh: 0, skin: 5 }] }, { meshes: [{ primitives: [{ attributes: { POSITION: 0 }, targets: [{ POSITION: 50 }] }] }] }]) {
+    const all = whats(look(triangle(undefined, over), 'a.glb', {})); assert.ok(all.some((w) => /points at \d+, which is not in the file/.test(w)), String(all)); assert.ok(!all.includes('it could not be read'), String(all));
+  }
+});
