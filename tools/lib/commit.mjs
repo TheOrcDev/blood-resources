@@ -43,7 +43,7 @@ function signatureAt(lines, at) {
   return { end: i, letters: rows.join('').length, words };
 }
 
-/** Reads the header in the raw bytes of a commit. `odd(why, address)` has to throw; `address` is true if it is for a mail address. `more` are the lines that Git itself doesn't need, each as it stands there. */
+/** Reads the header in the raw bytes of a commit. `odd(why, address)` has to throw; `address` is true if it is for a mail address. `more` are the lines that Git itself doesn't need, each as it stands there, and `unknown` says how many of them are not words of a signature. */
 export function headOf(raw, odd) {
   const gap = raw.subarray(0, MOST_HEADER + 2).indexOf('\n\n');
   if (gap < 0) odd(say(804));
@@ -58,18 +58,18 @@ export function headOf(raw, odd) {
   if (!lines[i - 1].startsWith('author ')) odd(say(807));
   const committer = person(lines[i++] ?? '', odd);
   if (!lines[i - 1].startsWith('committer ')) odd(say(808));
-  const more = [];
+  const more = [], unknown = [];
   const signed = {};
   while (i < lines.length) {
     const s = signatureAt(lines, i);
-    if (!s) { more.push(lines[i++]); continue; }
+    if (!s) { unknown.push(lines[i]); more.push(lines[i++]); continue; }
     const key = lines[i].split(' ')[0];
     if (signed[key]) odd(say(809));
     signed[key] = s.letters;
     more.push(...s.words);
     i = s.end;
   }
-  return { author, committer, other: committer.name !== author.name || committer.mail !== author.mail, more: more.join('\n'), signed: Object.values(signed).reduce((a, b) => a + b, 0) };
+  return { author, committer, other: committer.name !== author.name || committer.mail !== author.mail, more: more.join('\n'), unknown: unknown.length, signed: Object.values(signed).reduce((a, b) => a + b, 0) };
 }
 
 /** Whether the header in the raw bytes of a commit is short enough to be read. Else nothing takes it apart. */

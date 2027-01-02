@@ -122,6 +122,12 @@ test('--ready ends well only for a commit that it has read', () => {
   const none = clone(); fs.rmSync(path.join(none.repo, '.git'), { recursive: true }); wrong(none.see('--ready'), /^WRONG {2}there is no Git around this folder/m);
   const apart = clone(); apart.give(); apart.git('checkout', '-q', '--orphan', 'else'); apart.git('commit', '-q', '-m', 'Add door-bolt'); wrong(apart.see('--ready'), /^WRONG {2}not all of it is in this clone\n {7}Fetch the rest/m);
   const two = clone(); two.give(); two.git('commit', '-q', '--allow-empty', '-m', 'more'); wrong(two.see('--ready'), MANY);
+  // A thing that main has already: where the commit stands, and only on the newest main.
+  const TAKEN = /^WRONG {2}"things\/door-bolt" is there already\n {7}A new thing needs a name of its own\./m;
+  const old = clone(); old.give(); old.git('update-ref', 'refs/remotes/origin/main', 'HEAD'); fs.writeFileSync(path.join(old.repo, 'things/door-bolt/entry.json'), entry({ tags: ['gate'] })); old.give(); wrong(old.see('--ready'), TAKEN); wrong(old.see(), TAKEN);
+  const late = clone(); late.give(); const mine = late.git('rev-parse', 'HEAD'); late.git('commit', '-q', '--amend', '-m', 'theirs'); late.git('update-ref', 'refs/remotes/origin/main', 'HEAD'); late.git('reset', '-q', '--soft', mine); wrong(late.see('--ready'), TAKEN);
+  // And one that main had where the commit stands, and has taken away since.
+  const past = clone(); past.give(); const had = past.git('rev-parse', 'HEAD'), without = past.git('commit-tree', 'HEAD^^{tree}', '-p', had, '-m', 'Take it away'); fs.writeFileSync(path.join(past.repo, 'things/door-bolt/entry.json'), entry({ tags: ['gate'] })); past.give(); past.git('update-ref', 'refs/remotes/origin/main', without); wrong(past.see('--ready'), TAKEN);
   // The folder went away after it was checked.
   const went = ownCommits(path.join(at, 'went'), true, true); assert.equal(went.wrong.length, 1); assert.match(went.wrong[0], /the folder is not there any more/);
   // Started somewhere else, it is the repo of the folder that counts, and not the place.
@@ -130,13 +136,19 @@ test('--ready ends well only for a commit that it has read', () => {
   for (const more of [[], ['things/door-bolt', 'things/door-bolt']]) { const one = spawnSync(process.execPath, [tool, '--ready', ...more], { cwd: good.repo, encoding: 'utf8', env: good.env }); assert.equal(one.status, 2); assert.match(one.stdout, /name one folder behind --ready/); }
 });
 
-test('a signature is nothing that the check can read', () => {
-  const SIGNED = /^(?:LOOK|WRONG) {2}your commit has a signature, or something else in its header that nobody here can read/m;
-  for (const more of [...Object.values(SIGNATURES).map((s) => asHead(s)), asHead(PGP, 'gpgsig-sha256'), 'change-id kkmp\n']) {
-    const c = clone(); c.give(); const text = c.git('cat-file', 'commit', 'HEAD').replace('\n\n', () => `\n${more}\n`), made = spawnSync('git', ['-C', c.repo, 'hash-object', '-t', 'commit', '-w', '--literally', '--stdin'], { input: `${text}\n`, encoding: 'utf8', env: c.env }); c.git('update-ref', 'HEAD', made.stdout.trim());
-    well(c.see(), SIGNED); assert.doesNotMatch(c.see().out, GOOD); wrong(c.see('--ready'), SIGNED); c.git('reset', '-q', '--soft', 'origin/main'); c.git('commit', '-q', '-m', 'Add ID'); well(c.see('--ready'), READY);
-  }
-  const set = clone(); set.git('config', 'commit.gpgsign', 'true'); well(set.see(), /^LOOK {2}Git is set to sign your commits/m); assert.doesNotMatch(set.see().out, NONE);
+test('a branch that moves while it is read is not ready', { skip: process.platform === 'win32' && 'the stand-in for Git is a shell script' }, () => {
+  // A stand-in for Git that makes the commit anew, with a real address, as soon as the tree of the old one was compared.
+  const c = clone(); c.give(); const bin = path.join(at, 'bin'), real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim(); fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\ncase "$*" in *write-tree*) (unset GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES; "${real}" -C "${c.repo}" -c user.email=${REAL} commit -q --amend --reset-author -m else);; esac\nexec "${real}" "$@"\n`, { mode: 0o755 });
+  c.env.PATH = `${bin}${path.delimiter}${c.env.PATH}`; wrong(c.see('--ready'), /^WRONG {2}your branch moved while this check was reading/m);
+});
+
+test('a signed commit holds up the push, and one command makes it anew without', () => {
+  const BAD = /^WRONG {2}your commit is signed\. [^\n]*\n {7}Make it without one: git commit --amend --no-gpg-sign -m "Add ID"\./m, MORE = /^(?:LOOK|WRONG) {2}your commit has something in its header that Git does not need/m;
+  const signed = (...more) => { const c = clone(); c.give(); const text = c.git('cat-file', 'commit', 'HEAD').replace('\n\n', () => `\n${more.join('')}\n`), r = spawnSync('git', ['-C', c.repo, 'hash-object', '-t', 'commit', '-w', '--literally', '--stdin'], { input: `${text}\n`, encoding: 'utf8', env: c.env }); c.git('update-ref', 'HEAD', r.stdout.trim()); return c; };
+  for (const more of [...Object.values(SIGNATURES).map((text) => asHead(text)), asHead(PGP, 'gpgsig-sha256')]) { const c = signed(more); wrong(c.see(), BAD); wrong(c.see('--ready'), BAD); c.git('commit', '-q', '--amend', '--no-gpg-sign', '-m', 'Add ID'); well(c.see('--ready'), READY); }
+  const c = signed('change-id kkmp\n'); well(c.see(), MORE); assert.doesNotMatch(c.see().out, GOOD); wrong(c.see('--ready'), MORE); c.git('reset', '-q', '--soft', 'origin/main'); c.git('commit', '-q', '-m', 'Add ID'); well(c.see('--ready'), READY);
+  const set = clone(); set.git('config', 'commit.gpgsign', 'true'); well(set.see(), /^LOOK {2}Git is set to sign your commits[^\n]*\n {7}Commit without one: git commit --no-gpg-sign -m "Add ID"\./m); assert.doesNotMatch(set.see().out, NONE);
 });
 
 test('the commands of the guide push nothing that shows an address', { skip: process.platform === 'win32' && 'the guide is for a shell' }, () => {
@@ -150,7 +162,9 @@ test('the commands of the guide push nothing that shows an address', { skip: pro
   const [get, look, keep, send, mend] = blocks, here = path.join(at, 'blood-resources'), r = run(get, at); assert.equal(r.status, 0, r.stderr); fs.cpSync(path.join(c.repo, 'things/door-bolt'), path.join(here, 'things/door-bolt'), { recursive: true });
   // All pasted at once, with a real address out of the surroundings: that is stronger than what the guide sets.
   for (const key of ['GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_EMAIL']) for (const all of [look + keep + send, mend]) { const bad = run(all, here, { [key]: REAL }); assert.notEqual(bad.status, 0); assert.match(bad.stdout, SHOWN); assert.doesNotMatch(bad.stdout, READY); assert.deepEqual(there(), before); }
+  // A tag of the giver's own has an address as well, and some have Git send it along.
+  const tag = () => { for (const words of ['config push.followTags true', `-c user.email=${REAL} tag -a mine -m mine origin/main`]) assert.equal(run(`git ${words}`, here).status, 0); }; tag();
   const good = run(mend, here); assert.equal(good.status, 0, good.stdout + good.stderr); assert.match(good.stdout, READY); assert.equal(there().length, 2); assert.match(there()[0], /^refs\/heads\/door-bolt /);
   // And once more as if nothing had gone wrong.
-  spawnSync('git', ['-C', fork, 'update-ref', '-d', 'refs/heads/door-bolt'], { env: CLEAN }); fs.rmSync(here, { recursive: true }); run(get, at); fs.cpSync(path.join(c.repo, 'things/door-bolt'), path.join(here, 'things/door-bolt'), { recursive: true }); const plain = run(look + keep + send, here); assert.equal(plain.status, 0, plain.stdout + plain.stderr); assert.equal(there().length, 2);
+  spawnSync('git', ['-C', fork, 'update-ref', '-d', 'refs/heads/door-bolt'], { env: CLEAN }); fs.rmSync(here, { recursive: true }); run(get, at); tag(); fs.cpSync(path.join(c.repo, 'things/door-bolt'), path.join(here, 'things/door-bolt'), { recursive: true }); const plain = run(look + keep + send, here); assert.equal(plain.status, 0, plain.stdout + plain.stderr); assert.equal(there().length, 2);
 });
